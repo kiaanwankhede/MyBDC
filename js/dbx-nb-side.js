@@ -6,7 +6,7 @@
   const nameOf = (o, id, pos) => { const i = NB.at(o, id); if (o.file && i >= 0) return `Line ${o.cells[i].t.slice(0, pos || 0).split('\n').length}`; return i < 0 ? 'Deleted cell' : o.cells[i].ti ? esc(o.cells[i].ti) : `Cell ${i + 1}`; };
   // on a phone a pane lies over the notebook, so it closes when the notebook has to be seen
   const bare = c => { if (FR.narrow()) FR.panel(c.ws, ''); };
-  const goTo = (c, o, id, from, to) => { const x = NB.cellOf(o, id); if (!x) return; bare(c); const r = rt(o); if (NB.hidden(o).has(id)) o.cells.forEach(y => { delete y.fold; }); r.seen.add(id); if (r.focus && r.focus !== id) r.focus = ''; if (x.col) delete x.col; if (x.hc === 'hide' && to > from) delete x.hc; if (NB.kind(o, x) === 'md' && to > from && lvl(c.ws, o) >= 3) r.md = id; r.sel = id; r.multi.clear(); r.mode = 'cmd'; render(); NB.show(o, id, 'center');
+  const goTo = NB.goTo = (c, o, id, from, to) => { const x = NB.cellOf(o, id); if (!x) return; bare(c); const r = rt(o); if (NB.hidden(o).has(id)) o.cells.forEach(y => { delete y.fold; }); r.seen.add(id); if (r.focus && r.focus !== id) r.focus = ''; if (x.col) delete x.col; if (x.hc === 'hide' && to > from) delete x.hc; if (NB.kind(o, x) === 'md' && to > from && lvl(c.ws, o) >= 3) r.md = id; r.sel = id; r.multi.clear(); r.mode = 'cmd'; render(); NB.show(o, id, 'center');
     if (to > from) DX.codeDo(NB.key(o, x), v => setTimeout(() => { if (to <= v.state.doc.length) DX.codeSee(NB.key(o, x), from); }, 30)); };
 
   /* ---------- comments ---------- */

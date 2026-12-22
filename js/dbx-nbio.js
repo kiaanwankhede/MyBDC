@@ -76,6 +76,8 @@
   IO.set = (w, o, text) => { const x = IO.parse(WF.full(o), text); if (!x) return; NB.snap(o, 'restore'); settle(w, o, x); NB.touch(w, o); };
   // Git brings another text: everything that belongs to the old one goes, like its results, comments, versions and widgets
   IO.put = (w, o, text) => { const x = IO.parse(WF.full(o), text); if (!x) return false; const r = NB.rt(o); NB.clear(o, o.cells.map(c => c.id)); NB.versDel(o); Object.assign(r, { undo: [], redo: [], sel: '', vars: null, find: null }); r.multi.clear(); o.cm = []; o.prm = []; settle(w, o, x); OB.touch(w, o); return true; };
+  // a small change in the text of the file, for example replaced words: the cells keep their results, comments and versions
+  IO.patch = (w, o, text) => { let x = null; try { x = IO.parse(WF.full(o), text); } catch (e) { /* not a notebook any more */ } if (!x) return false; if (x.cells.length !== o.cells.length) return IO.put(w, o, text); NB.snap(o, 'replace'); o.lang = x.lang; o.cells.forEach((c, i) => { const y = x.cells[i]; if (y.ti) c.ti = y.ti; else delete c.ti; if (c.t === y.t) return; c.t = y.t; if (DX.codeOf(NB.key(o, c))) DX.codeSet(NB.key(o, c), c.t); }); NB.touch(w, o); return true; };
   IO.text = (w, o, fmt = o.fmt) => fmt === 'source' ? IO.source(o) : IO.ipynb(o);
   // the results of all cells, also those that are only in the browser store
   IO.outs = async o => { const M = new Map(); for (const c of o.cells) { const r = NB.rt(o).out[c.id]; const L = r !== undefined ? r : c.run && c.run.o !== 0 ? await DX.store.load(NB.okey(o, c.id)) : null; if (L && L.length) M.set(c.id, L); } return c => M.get(c.id); };

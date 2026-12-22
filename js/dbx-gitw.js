@@ -75,7 +75,7 @@
 
   /* ---------- the files of a Git folder: folders, files, notebooks, queries and alerts ---------- */
   const own = (w, o) => o.t === 'file' ? WF.now(o) ?? '' : o.t === 'notebook' && GW.outs(w, o) ? IO.ipynb(o, OUT.get(o) || (c => NB.rt(o).out[c.id])) : WF.content(w, o);
-  const files = (w, f) => { const L = Object.values(OB.all(w)); const by = new Map(); L.forEach(o => { if (!o.del && OB.kinds[o.t]) { const l = by.get(o.p) || []; l.push(o); by.set(o.p, l); } }); const m = new Map(); const walk = (id, pre) => (by.get(id) || []).forEach(o => { if (WF.isDir(o)) { if (!o.git) walk(o.id, `${pre}${o.n}/`); } else if (o.t === 'file' || o.t === 'notebook' || OB.kinds[o.t].fs) m.set(pre + WF.full(o), o); }); walk(f.id, ''); return m; };
+  const files = GW.files = (w, f) => { const L = Object.values(OB.all(w)); const by = new Map(); L.forEach(o => { if (!o.del && OB.kinds[o.t]) { const l = by.get(o.p) || []; l.push(o); by.set(o.p, l); } }); const m = new Map(); const walk = (id, pre) => (by.get(id) || []).forEach(o => { if (WF.isDir(o)) { if (!o.git) walk(o.id, `${pre}${o.n}/`); } else if (o.t === 'file' || o.t === 'notebook' || OB.kinds[o.t].fs) m.set(pre + WF.full(o), o); }); walk(f.id, ''); return m; };
   const work = (w, f, db) => {
     let M = null; const HS = new Map(); const map = () => M || (M = files(w, f));
     // o.gh = [content in Git, state of the object]. A notebook that nobody changed keeps its content, even if it would be written in another way today
