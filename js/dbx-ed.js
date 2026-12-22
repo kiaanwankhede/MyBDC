@@ -50,7 +50,7 @@
 
   /* ---------- left rail ---------- */
   // more panes for the left side: { k, icon, tip, when(c, g, o), html(c, g, o, close button) }
-  FR.left = [];
+  FR.left = []; FR.low = [];
   const NAR = FR.narrow = () => innerWidth < 900;
   const side = (c, g, o) => {
     const w = c.ws; const E = eds(w); const own = FR.left.find(y => y.k === E.side); if (!E.side || (own && !own.when(c, g, o))) return ''; const x = btn('', () => { E.side = ''; save(); render(); }, { icon: 'x', k: 'ghost', sm: 1, tip: 'Close' }); let h;
@@ -70,7 +70,7 @@
   const right = (c, g, o) => { const E = eds(c.ws); const K = o && FR.kinds[o.t]; const L = K && K.right ? K.right(c, o) : []; const main = K && K.main; const p = L.find(x => x.k === E.rail) || (main && !(NAR() ? !E.mainOn : E.mainOff) ? L.find(x => x.k === main) : null); const bare = document.body.classList.contains('dfull');
     const set = k => { const off = p && p.k === k; if (k === main) { E.mainOff = off; E.mainOn = !off; } E.rail = off || k === main ? '' : k; if (NAR()) E.side = ''; save(); render(); };
     return `${p ? `${DX.split('edr', { min: 240, max: 640, rev: true })}<aside class="dqs r" data-k="dqr-${p.k}-${esc(o.id)}" style="width:${DX.splitW('edr', p.w || 320)}px" aria-label="${esc(p.tip)}">${p.bare ? '' : `<header><b>${esc(p.title || p.tip)}</b>${p.head ? p.head() : ''}<span class="grow"></span>${btn('', () => set(p.k), { icon: 'x', k: 'ghost', sm: 1, tip: 'Close' })}</header>`}${p.html(() => set(p.k))}</aside>` : ''}
-      <nav class="dqr r" aria-label="Tools">${btn('', () => { document.body.classList.toggle('dfull'); render(); }, { icon: bare ? 'chevron-down' : 'chevron-up', k: 'ghost', tip: bare ? 'Show the top bar' : 'Hide the top bar' })}${L.filter(x => !x.hide).map(x => btn('', () => set(x.k), { icon: x.icon, k: 'ghost', tip: x.tip, on: !!p && p.k === x.k, id: 'dqR-' + x.k })).join('')}<span class="grow"></span>${btn('', () => FR.palette(), { icon: 'command', k: 'ghost', tip: 'Command palette', id: 'dqCmd' })}</nav>`; };
+      <nav class="dqr r" aria-label="Tools">${btn('', () => { document.body.classList.toggle('dfull'); render(); }, { icon: bare ? 'chevron-down' : 'chevron-up', k: 'ghost', tip: bare ? 'Show the top bar' : 'Hide the top bar' })}${L.filter(x => !x.hide).map(x => btn('', () => set(x.k), { icon: x.icon, k: 'ghost', tip: x.tip, on: !!p && p.k === x.k, id: 'dqR-' + x.k })).join('')}<span class="grow"></span>${FR.low.filter(x => o && x.show(c, o)).map(x => btn('', () => x.fn(c, o), { icon: x.icon, k: 'ghost', tip: x.tip, on: x.on(c, o), id: 'dqR-' + x.k })).join('')}${btn('', () => FR.palette(), { icon: 'command', k: 'ghost', tip: 'Command palette', id: 'dqCmd' })}</nav>`; };
   FR.panel = (w, k) => { const E = eds(w); const o = cur(w, gOf(DX.ctx())); if (o && FR.kinds[o.t].main === k) { E.mainOff = false; E.mainOn = true; E.rail = ''; } else E.rail = k; if (NAR()) E.side = ''; save(); render(); };
 
   /* ---------- the page ---------- */

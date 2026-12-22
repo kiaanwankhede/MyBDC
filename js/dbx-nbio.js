@@ -73,7 +73,7 @@
   const settle = (w, o, x) => { o.lang = x.lang; o.cells = x.cells.map((c, i) => ({ id: NB.cid(), ...c, ...(x.outs && x.outs[i] && x.outs[i].length ? { run: { at: now(), ms: 0, st: x.outs[i].some(y => y.k === 'err') ? 'err' : 'ok', by: DX.me(w), o: x.outs[i].length } } : {}) })); if (x.prm && x.prm.length) o.prm = x.prm; if (x.env) o.env = x.env; o.cells.forEach((c, i) => { if (x.outs && x.outs[i] && x.outs[i].length) DX.store.put(NB.okey(o, c.id), x.outs[i]); }); };
   // makes a notebook out of a file. was: the file that turns into the notebook
   IO.make = (w, { p, n, text, own, was, x }) => { let y; try { y = x || IO.parse(n, text); } catch (e) { return null; } if (!y) return null; if (was) OB.kill(w, was); const o = NB.make(w, { p, n: y.n, lang: y.lang, ...(own ? { own } : {}) }); o.fmt = y.fmt; settle(w, o, y); save(); return o; };
-  IO.set = (w, o, text) => { const x = IO.parse(WF.full(o), text); if (!x) return; NB.snap(o, 'restore'); settle(w, o, x); NB.touch(w, o); };
+  IO.set = (w, o, text, y) => { const x = y || IO.parse(WF.full(o), text); if (!x) return; NB.snap(o, 'restore'); settle(w, o, x); NB.touch(w, o); };
   // Git brings another text: everything that belongs to the old one goes, like its results, comments, versions and widgets
   IO.put = (w, o, text) => { const x = IO.parse(WF.full(o), text); if (!x) return false; const r = NB.rt(o); NB.clear(o, o.cells.map(c => c.id)); NB.versDel(o); Object.assign(r, { undo: [], redo: [], sel: '', vars: null, find: null }); r.multi.clear(); o.cm = []; o.prm = []; settle(w, o, x); OB.touch(w, o); return true; };
   // a small change in the text of the file, for example replaced words: the cells keep their results, comments and versions

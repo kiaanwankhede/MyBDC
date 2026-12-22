@@ -366,6 +366,10 @@ def _go(code):
 def echo(v):
     """Shows the value of the last line, like IPython."""
     ns["_"] = builtins._ = v
+    if state.get("plain"):  # ipython in the web terminal
+        text = pretty(v)
+        sys.stdout.write(f"\x1b[31mOut[{state['plain']}]: \x1b[0m" + ("\n" if "\n" in text else "") + text + "\n")
+        return
     if rich(v):
         return
     sys.stdout.write(pretty(v) + "\n")
@@ -967,6 +971,7 @@ def boot(ask_, out_, show_, info):
     time.sleep = sleep
     asyncio.set_event_loop_policy(Policy())
     asyncio.get_event_loop_policy().set_event_loop(Loop())
+    state["input"] = builtins.input  # for programs in the web terminal
     builtins.input = _input
     from pyspark import _rt
     _rt.call, _rt.where = ask, where

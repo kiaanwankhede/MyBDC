@@ -207,9 +207,13 @@
     };
     return X;
   };
-  DX.shx.git = async (a, io, s) => {
-    const w = s.w; const X = shell(w, s, io); const i = a.indexOf('-C'); const c = a.filter((x, j) => x[0] !== '-' && (i < 0 || j !== i + 1))[0]; if (!s.fs.stat(s.cwd)) { io.err('fatal: Unable to read current working directory: No such file or directory\n'); return 128; }
+  DX.shx.git = async (a, io0, s) => {
+    const w = s.w; const i = a.indexOf('-C'); const c = a.filter((x, j) => x[0] !== '-' && (i < 0 || j !== i + 1))[0];
+    // the web terminal: long answers go through less, and a message without -m is written in an editor
+    let long = ''; const tty = io0.tty && /^(log|diff|show|blame|reflog|shortlog|branch|tag|stash|grep|config|whatchanged)$/.test(c) && !a.includes('--no-pager') && (s.v.GIT_PAGER ?? s.v.PAGER ?? 'less') !== 'cat' ? io0.tty : null; const io = tty ? { ...io0, out: t => { long += H.text(t); } } : io0; const X = shell(w, s, io);
+    if (io.tty) X.edit = async t => { let v = t; const k = String(s.v.GIT_EDITOR || (X.glob || {})['core.editor'] || s.v.VISUAL || s.v.EDITOR || 'nano'); const n = /rebase/.test(c) ? '.git/rebase-merge/git-rebase-todo' : '.git/COMMIT_EDITMSG'; await DX.ttyEdit(/vi/.test(k) ? 'vim' : /emacs/.test(k) ? 'emacs' : 'nano', io.tty, { name: n, text: t, full: z => z, save: y => { v = y; return ''; } }); return v; };
+    if (!s.fs.stat(s.cwd)) { io.err('fatal: Unable to read current working directory: No such file or directory\n'); return 128; }
     const x = c === 'clone' || c === 'init' ? null : X.place(i >= 0 && a[i + 1] ? H.path(s, a[i + 1]) : s.cwd); const L = x && (x.f ? x.f.git : x.L);
     if (L) { if (x.f) await ready(w, x.f); else await load(L.db); const R = remOf(L); if (R.id && !DB.has(R.id)) await load(R.id); const mine = R.ext && a.find(y => (R.far || {})[y.replace(/^origin\//, '')]); try { if (R.ext && /^(fetch|pull|ls-remote)$/.test(c)) await GW.sync(R, L.cone); if (mine) { await GW.near(R, mine.replace(/^origin\//, ''), L.cone); L.rem[mine.replace(/^origin\//, '')] = R.heads[mine.replace(/^origin\//, '')]; } } catch (e) { io.err(`fatal: unable to access '${R.url}/': ${e.message}\n`); return 128; } }
-    const code = c === 'clone' ? await DXGITC.run(a, io, X) : await new Promise((ok, bad) => { let p; saveOnce(() => { p = DXGITC.run(a, io, X); }); p.then(ok, bad); }); render(); return code; };
+    const code = c === 'clone' ? await DXGITC.run(a, io, X) : await new Promise((ok, bad) => { let p; saveOnce(() => { p = DXGITC.run(a, io, X); }); p.then(ok, bad); }); render(); if (long) await DX.less(tty, long, '', { quit: true }); return code; };
 })();

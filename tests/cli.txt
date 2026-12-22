@@ -1,0 +1,991 @@
+=== help
+> databricks --version
+Databricks CLI v1.29.0
+> databricks version
+Databricks CLI v1.29.0
+> databricks -h
+The Databricks CLI: workspace, Unity Catalog, SQL and more from the command line
+
+Usage:
+  databricks [command]
+
+Databricks Workspace:
+  fs                         Files in volumes: list, copy, read and remove them
+  git-credentials            Sign-in data for Git providers
+  repos                      Git folders of the workspace: clone them and change their branch
+  secrets                    Secrets, secret scopes and who may read them
+  workspace                  Notebooks, files and folders of the workspace: list, import, export, delete
+
+Compute:
+  environments               Base environments with the libraries that many notebooks share
+
+Identity and Access Management:
+  current-user               The person who is signed in
+  groups                     Groups of the workspace and their members
+  permissions                Who may do what with an object of the workspace
+  service-principals         Identities for jobs, tools and other programs
+  users                      Users of the workspace
+
+Databricks SQL:
+  alerts                     SQL alerts of the older version; alerts-v2 has the ones of the Alerts page
+  alerts-v2                  SQL alerts: a query, a condition and a schedule
+  queries                    Saved SQL queries
+  query-history              The statements that ran on SQL warehouses and serverless compute
+  warehouses                 SQL warehouses, the compute for SQL statements
+
+Unity Catalog:
+  catalogs                   Catalogs, the top level for schemas, tables, volumes and models
+  credentials                Credentials for cloud storage and cloud services
+  entity-tag-assignments     Tags on catalogs, schemas, tables, columns and volumes
+  external-locations         Paths in cloud storage together with the credential that opens them
+  functions                  SQL and Python functions of a schema
+  grants                     Privileges on the objects of Unity Catalog
+  metastores                 The metastore, the top container of Unity Catalog
+  policies                   Row filters and column masks that work through tags
+  registered-models          Machine learning models in Unity Catalog
+  schemas                    Schemas, the second level of the names, inside a catalog
+  storage-credentials        Credentials that open cloud storage
+  system-schemas             Schemas with system tables, for example billing and access
+  tables                     Tables and views, the third level of the names
+  tag-policies               Governed tags with the values that they allow
+  volumes                    Volumes, the place for files in a schema
+  workspace-bindings         Which workspaces may open a catalog, a location or a credential
+
+Delta Sharing:
+  providers                  Organizations that share data with you
+  recipients                 Organizations that get data from you
+  shares                     Shares, the packages of tables, volumes and models for recipients
+
+Settings:
+  notification-destinations  Places for messages outside the workspace: email, Slack, Teams, webhook, PagerDuty
+  token-management           Access tokens of all people, for admins
+  tokens                     Your own access tokens
+  workspace-conf             Older settings of the workspace
+
+Additional Commands:
+  api                        Call any REST endpoint of the workspace
+  auth                       See how this command is signed in
+  completion                 Completion of commands with the Tab key
+  configure                  Create a configuration profile
+  help                       Help about any command
+  sync                       Copy a local directory into a folder of the workspace, one way
+  version                    Show the version of this command
+
+Flags:
+      --debug            enable debug logging
+  -h, --help             help for databricks
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+  -v, --version          version for databricks
+
+Use "databricks [command] --help" for more information about a command.
+> databricks catalogs
+Catalogs, the top level for schemas, tables, volumes and models.
+
+Usage:
+  databricks catalogs [command]
+
+Available Commands:
+  create  Create a catalog
+  delete  Delete a catalog
+  get     Show one catalog
+  list    List catalogs
+  update  Change a catalog
+
+Flags:
+  -h, --help   help for catalogs
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+
+Use "databricks catalogs [command] --help" for more information about a command.
+> databricks catalogs create --help
+Create a catalog.
+
+Usage:
+  databricks catalogs create NAME [flags]
+
+Flags:
+      --comment string           Text that describes the object
+      --connection-name string   Name of the connection
+  -h, --help                     help for create
+      --json JSON                either inline JSON string or @path/to/file.json with request body
+      --provider-name string     Name of the provider
+      --share-name string        Name of the share
+      --storage-root string      Cloud path for the managed tables
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+> databricks foo
+Error: unknown command "foo" for "databricks"
+
+Did you mean this?
+	fs
+
+[exit code 1]
+> databricks catalogs lst
+Error: unknown command "lst" for "databricks catalogs"
+
+Did you mean this?
+	get
+	list
+
+[exit code 1]
+> databricks catalogs get
+Error: accepts 1 arg(s), received 0
+
+Usage:
+  databricks catalogs get NAME [flags]
+
+Flags:
+  -h, --help             help for get
+      --include-browse   Also show objects for which you only have BROWSE
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+[exit code 1]
+> databricks catalogs list --nope
+Error: unknown flag: --nope
+
+Usage:
+  databricks catalogs list [flags]
+
+Flags:
+  -h, --help             help for list
+      --include-browse   Also show objects for which you only have BROWSE
+      --limit int        Stop after this number of results
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+[exit code 1]
+> databricks catalogs list -o xml
+Error: invalid argument "xml" for "-o, --output" flag: accepted arguments are "text" and "json"
+
+Usage:
+  databricks catalogs list [flags]
+
+Flags:
+  -h, --help             help for list
+      --include-browse   Also show objects for which you only have BROWSE
+      --limit int        Stop after this number of results
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+[exit code 1]
+> databricks completion bash | head -2
+# bash completion for databricks. The web terminal completes the commands by itself.
+complete -o default -F __start_databricks databricks
+
+=== signed in
+> databricks current-user me | head -12
+{
+  "active": true,
+  "displayName": "Alex Archer",
+  "emails": [
+    {
+      "primary": true,
+      "type": "work",
+      "value": "alex.archer@bestrun.example"
+    }
+  ],
+  "entitlements": [
+    {
+> databricks auth describe
+Host: https://dbc-ec594ced-c4db.cloud.databricks.example
+User: alex.archer@bestrun.example
+Authenticated with: pat
+-----
+Current configuration:
+  ✓ host: https://dbc-ec594ced-c4db.cloud.databricks.example (from DATABRICKS_HOST environment variable)
+  ✓ token: ******** (from DATABRICKS_TOKEN environment variable)
+  ✓ auth_type: pat
+> databricks auth env
+{
+  "env": {
+    "DATABRICKS_AUTH_TYPE": "pat",
+    "DATABRICKS_HOST": "https://dbc-ec594ced-c4db.cloud.databricks.example"
+  }
+}
+> databricks auth login
+Error: the web terminal signs you in as alex.archer@bestrun.example by itself, with environment variables. Configuration profiles are not supported here
+[exit code 1]
+> databricks auth token
+Error: the web terminal signs you in as alex.archer@bestrun.example by itself, with environment variables. Configuration profiles are not supported here
+[exit code 1]
+> databricks auth profiles
+Name  Host  Valid
+> databricks configure
+Error: the web terminal signs you in as alex.archer@bestrun.example by itself, with environment variables. Configuration profiles are not supported here
+[exit code 1]
+
+=== catalogs and schemas
+> databricks catalogs list
+Name               Type                  Comment
+bestrun_ml         MANAGED_CATALOG       Workspace catalog of bestrun-ml
+cashflow_share     DELTASHARING_CATALOG  Cash Flow: data product of HE4_400_BESTRUN
+companycode_share  DELTASHARING_CATALOG  Company Code: data product of HE4_400_BESTRUN
+samples            SYSTEM_CATALOG        Sample data for learning
+system             SYSTEM_CATALOG        System tables with usage, access and query data of the account
+> databricks catalogs list -o json | head -20
+[
+  {
+    "catalog_type": "MANAGED_CATALOG",
+    "comment": "Workspace catalog of bestrun-ml",
+    "created_at": <ms>,
+    "created_by": "_workspace_admins_bestrun_ml_2625772741951927",
+    "effective_predictive_optimization_flag": {
+      "inherited_from_name": "metastore_aws_eu_central_1",
+      "inherited_from_type": "METASTORE",
+      "value": "ENABLE"
+    },
+    "full_name": "bestrun_ml",
+    "isolation_mode": "ISOLATED",
+    "metastore_id": "<uuid>",
+    "name": "bestrun_ml",
+    "owner": "_workspace_admins_bestrun_ml_2625772741951927",
+    "provisioning_info": {
+      "state": "ACTIVE"
+    },
+    "securable_kind": "CATALOG_STANDARD",
+> databricks catalogs get bestrun_ml
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "Workspace catalog of bestrun-ml",
+  "created_at": <ms>,
+  "created_by": "_workspace_admins_bestrun_ml_2625772741951927",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "metastore_aws_eu_central_1",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "full_name": "bestrun_ml",
+  "isolation_mode": "ISOLATED",
+  "metastore_id": "<uuid>",
+  "name": "bestrun_ml",
+  "owner": "_workspace_admins_bestrun_ml_2625772741951927",
+  "provisioning_info": {
+    "state": "ACTIVE"
+  },
+  "securable_kind": "CATALOG_STANDARD",
+  "securable_type": "CATALOG",
+  "storage_location": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>",
+  "storage_root": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>",
+  "updated_at": <ms>,
+  "updated_by": "_workspace_admins_bestrun_ml_2625772741951927"
+}
+> databricks catalogs get nope
+Error: Catalog 'nope' does not exist.
+[exit code 1]
+> databricks catalogs create demo_cat --comment "For tests"
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "For tests",
+  "created_at": <ms>,
+  "created_by": "alex.archer@bestrun.example",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "metastore_aws_eu_central_1",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "full_name": "demo_cat",
+  "isolation_mode": "OPEN",
+  "metastore_id": "<uuid>",
+  "name": "demo_cat",
+  "owner": "alex.archer@bestrun.example",
+  "provisioning_info": {
+    "state": "ACTIVE"
+  },
+  "securable_kind": "CATALOG_STANDARD",
+  "securable_type": "CATALOG",
+  "storage_location": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>",
+  "storage_root": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>",
+  "updated_at": <ms>,
+  "updated_by": "alex.archer@bestrun.example"
+}
+> databricks schemas create raw demo_cat --comment "Raw data"
+{
+  "catalog_name": "demo_cat",
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "Raw data",
+  "created_at": <ms>,
+  "created_by": "alex.archer@bestrun.example",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "demo_cat",
+    "inherited_from_type": "CATALOG",
+    "value": "ENABLE"
+  },
+  "full_name": "demo_cat.raw",
+  "metastore_id": "<uuid>",
+  "name": "raw",
+  "owner": "alex.archer@bestrun.example",
+  "schema_id": "<uuid>",
+  "storage_location": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>/schemas/<uuid>",
+  "updated_at": <ms>,
+  "updated_by": "alex.archer@bestrun.example"
+}
+> databricks schemas list demo_cat
+Full Name                    Owner                        Comment
+demo_cat.default             alex.archer@bestrun.example  Default schema (auto-created)
+demo_cat.information_schema  System user                  Views that describe the objects of this catalog
+demo_cat.raw                 alex.archer@bestrun.example  Raw data
+> databricks catalogs update demo_cat --comment "Changed"
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "Changed",
+  "created_at": <ms>,
+  "created_by": "alex.archer@bestrun.example",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "metastore_aws_eu_central_1",
+    "inherited_from_type": "METASTORE",
+    "value": "ENABLE"
+  },
+  "full_name": "demo_cat",
+  "isolation_mode": "OPEN",
+  "metastore_id": "<uuid>",
+  "name": "demo_cat",
+  "owner": "alex.archer@bestrun.example",
+  "provisioning_info": {
+    "state": "ACTIVE"
+  },
+  "securable_kind": "CATALOG_STANDARD",
+  "securable_type": "CATALOG",
+  "storage_location": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>",
+  "storage_root": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>",
+  "updated_at": <ms>,
+  "updated_by": "alex.archer@bestrun.example"
+}
+> databricks catalogs delete demo_cat
+Error: Catalog 'demo_cat' is not empty. Use force to delete it with everything in it.
+[exit code 1]
+> databricks catalogs delete demo_cat --force
+> databricks catalogs list -o json | grep demo
+[exit code 1]
+> databricks schemas get bestrun_ml.procurement
+{
+  "catalog_name": "bestrun_ml",
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "Supplier data for the purchasing team",
+  "created_at": <ms>,
+  "created_by": "sam.ito@bestrun.example",
+  "effective_predictive_optimization_flag": {
+    "inherited_from_name": "bestrun_ml",
+    "inherited_from_type": "CATALOG",
+    "value": "ENABLE"
+  },
+  "full_name": "bestrun_ml.procurement",
+  "metastore_id": "<uuid>",
+  "name": "procurement",
+  "owner": "sam.ito@bestrun.example",
+  "schema_id": "<uuid>",
+  "storage_location": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>/schemas/<uuid>",
+  "updated_at": <ms>,
+  "updated_by": "sam.ito@bestrun.example"
+}
+> databricks tables list bestrun_ml procurement
+Full Name                                 Table Type
+bestrun_ml.procurement.supplier_contacts  MANAGED
+> databricks tables get bestrun_ml.procurement.supplier_contacts | head -30
+{
+  "catalog_name": "bestrun_ml",
+  "columns": [
+    {
+      "comment": "Supplier number",
+      "name": "supplier",
+      "nullable": false,
+      "position": 0,
+      "type_json": "{\"name\":\"supplier\",\"type\":\"string\",\"nullable\":false,\"metadata\":{\"comment\":\"Supplier number\"}}",
+      "type_name": "STRING",
+      "type_precision": 0,
+      "type_scale": 0,
+      "type_text": "string"
+    },
+    {
+      "comment": "Name of the company",
+      "name": "supplier_name",
+      "nullable": true,
+      "position": 1,
+      "type_json": "{\"name\":\"supplier_name\",\"type\":\"string\",\"nullable\":true,\"metadata\":{\"comment\":\"Name of the company\"}}",
+      "type_name": "STRING",
+      "type_precision": 0,
+      "type_scale": 0,
+      "type_text": "string"
+    },
+    {
+      "comment": "Contact person",
+      "name": "contact_name",
+      "nullable": true,
+      "position": 2,
+> databricks tables exists bestrun_ml.procurement.nope
+{
+  "table_exists": false
+}
+> databricks functions list bestrun_ml default
+[
+  {
+    "catalog_name": "bestrun_ml",
+    "comment": "Converts an amount to EUR with fixed practice rates",
+    "created_at": <ms>,
+    "created_by": "alex.archer@bestrun.example",
+    "data_type": "DOUBLE",
+    "full_data_type": "DOUBLE",
+    "full_name": "bestrun_ml.default.to_eur",
+    "function_id": "<uuid>",
+    "input_params": {
+      "parameters": [
+        {
+          "comment": "Amount in the currency",
+          "name": "amount",
+          "parameter_mode": "IN",
+          "parameter_type": "PARAM",
+          "position": 0,
+          "type_json": "\"double\"",
+          "type_name": "DOUBLE",
+          "type_text": "double"
+        },
+        {
+          "comment": "Currency key, for example USD",
+          "name": "currency",
+          "parameter_mode": "IN",
+          "parameter_type": "PARAM",
+          "position": 1,
+          "type_json": "\"string\"",
+          "type_name": "STRING",
+          "type_text": "string"
+        }
+      ]
+    },
+    "is_deterministic": true,
+    "is_null_call": false,
+    "metastore_id": "<uuid>",
+    "name": "to_eur",
+    "owner": "alex.archer@bestrun.example",
+    "parameter_style": "S",
+    "routine_body": "SQL",
+    "routine_definition": "amount / CASE currency WHEN 'EUR' THEN 1 WHEN 'USD' THEN 1.1 WHEN 'GBP' THEN 0.86 WHEN 'CHF' THEN 0.95 WHEN 'INR' THEN 92 WHEN 'JPY' THEN 160 WHEN 'CNY' THEN 7.8 END",
+    "schema_name": "default",
+    "security_type": "DEFINER",
+    "specific_name": "to_eur",
+    "sql_data_access": "CONTAINS_SQL",
+    "updated_at": <ms>,
+    "updated_by": "alex.archer@bestrun.example"
+  }
+]
+> databricks volumes read bestrun_ml.default.files
+{
+  "catalog_name": "bestrun_ml",
+  "comment": "Files for practice",
+  "created_at": <ms>,
+  "created_by": "alex.archer@bestrun.example",
+  "full_name": "bestrun_ml.default.files",
+  "metastore_id": "<uuid>",
+  "name": "files",
+  "owner": "alex.archer@bestrun.example",
+  "schema_name": "default",
+  "storage_location": "s3://managed-storage-bestrun-ml/unitystorage/catalogs/<uuid>/volumes/<uuid>",
+  "updated_at": <ms>,
+  "updated_by": "alex.archer@bestrun.example",
+  "volume_id": "<uuid>",
+  "volume_type": "MANAGED"
+}
+> databricks grants get schema bestrun_ml.procurement
+{
+  "privilege_assignments": [
+    {
+      "principal": "data-scientists",
+      "privileges": [
+        "MODIFY",
+        "APPLY_TAG"
+      ]
+    }
+  ]
+}
+> databricks grants update schema bestrun_ml.procurement --json '{"changes":[{"principal":"finance-analysts","add":["USE_SCHEMA","SELECT"]}]}'
+{
+  "privilege_assignments": [
+    {
+      "principal": "data-scientists",
+      "privileges": [
+        "MODIFY",
+        "APPLY_TAG"
+      ]
+    },
+    {
+      "principal": "finance-analysts",
+      "privileges": [
+        "USE_SCHEMA",
+        "SELECT"
+      ]
+    }
+  ]
+}
+> databricks grants get-effective table bestrun_ml.procurement.supplier_contacts --principal finance-analysts
+{
+  "privilege_assignments": [
+    {
+      "principal": "finance-analysts",
+      "privileges": [
+        {
+          "inherited_from_name": "bestrun_ml.procurement",
+          "inherited_from_type": "SCHEMA",
+          "privilege": "SELECT"
+        }
+      ]
+    }
+  ]
+}
+> databricks shares list; databricks providers list; databricks recipients list
+Error: unknown command "list" for "databricks shares"
+
+Did you mean this?
+	list-shares
+
+[
+  {
+    "authentication_type": "OIDC_FEDERATION",
+    "comment": "SAP S/4HANA Cloud Private Edition",
+    "created_at": <ms>,
+    "created_by": "System user",
+    "metastore_id": "<uuid>",
+    "name": "he4_400_bestrun",
+    "owner": "System user",
+    "updated_at": <ms>,
+    "updated_by": "System user"
+  },
+  {
+    "authentication_type": "OIDC_FEDERATION",
+    "comment": "SAP SuccessFactors",
+    "created_at": <ms>,
+    "created_by": "System user",
+    "metastore_id": "<uuid>",
+    "name": "sfbestrun01",
+    "owner": "System user",
+    "updated_at": <ms>,
+    "updated_by": "System user"
+  }
+]
+[
+  {
+    "activated": true,
+    "authentication_type": "OIDC_FEDERATION",
+    "comment": "SAP Business Data Cloud: shares for this recipient can be published as data products",
+    "created_at": <ms>,
+    "created_by": "System user",
+    "full_name": "sap-business-data-cloud",
+    "id": "<uuid>",
+    "metastore_id": "<uuid>",
+    "name": "sap-business-data-cloud",
+    "owner": "System user",
+    "securable_type": "RECIPIENT",
+    "updated_at": <ms>,
+    "updated_by": "System user"
+  }
+]
+
+=== files in volumes
+> databricks fs ls $V
+environments
+fx_rates.csv
+invoices
+open_invoices_export.csv
+policies
+supplier_feedback.json
+> databricks fs ls $V -l
+DIRECTORY 0 <time> environments
+FILE      2590 <time> fx_rates.csv
+DIRECTORY 0 <time> invoices
+FILE      4402 <time> open_invoices_export.csv
+DIRECTORY 0 <time> policies
+FILE      4845 <time> supplier_feedback.json
+> databricks fs ls $V/invoices --absolute
+dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1001.pdf
+dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1002.pdf
+dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1003.pdf
+dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1004.pdf
+> databricks fs ls dbfs:/Volumes/bestrun_ml/nope/x
+Error: no such directory: /Volumes/bestrun_ml/nope/x
+[exit code 1]
+> databricks fs ls dbfs:/
+Error: Public DBFS root is disabled. Access is denied on path: /
+[exit code 1]
+> databricks fs cat $V/fx_rates.csv | head -3
+RateDate,FromCurrency,ToCurrency,ExchangeRate
+2026-01-01,EUR,USD,1.1117
+2026-01-01,EUR,GBP,0.8563
+> echo hello > a.txt; databricks fs cp a.txt $V/a.txt; databricks fs cp a.txt $V/a.txt; databricks fs cp a.txt $V/a.txt --overwrite
+a.txt -> dbfs:/Volumes/bestrun_ml/default/files/a.txt
+a.txt -> dbfs:/Volumes/bestrun_ml/default/files/a.txt (skipped; already exists)
+a.txt -> dbfs:/Volumes/bestrun_ml/default/files/a.txt
+> mkdir -p d/e; echo 1 > d/one; echo 2 > d/e/two; databricks fs cp -r d $V/d
+d/e/two -> dbfs:/Volumes/bestrun_ml/default/files/d/e/two
+d/one -> dbfs:/Volumes/bestrun_ml/default/files/d/one
+> databricks fs mkdir $V/new/deep; databricks fs ls $V/new
+deep
+> databricks fs cp $V/d/e/two .; cat two
+dbfs:/Volumes/bestrun_ml/default/files/d/e/two -> ./two
+2
+> databricks fs rm $V/d; databricks fs rm -r $V/d; databricks fs rm $V/a.txt; databricks fs rm -r $V/new; databricks fs ls $V
+Error: directory not empty: /Volumes/bestrun_ml/default/files/d
+environments
+fx_rates.csv
+invoices
+open_invoices_export.csv
+policies
+supplier_feedback.json
+
+=== workspace files
+> databricks workspace list /
+ID                Type       Language  Path
+<id>  DIRECTORY            /Shared
+<id>  DIRECTORY            /Users
+> databricks workspace mkdirs $H/proj/sub; databricks workspace list $H
+ID                Type       Language  Path
+<id>  DIRECTORY            /Users/alex.archer@bestrun.example/Drafts
+<id>  DIRECTORY            /Users/alex.archer@bestrun.example/proj
+> databricks workspace mkdirs $H/proj; databricks workspace get-status $H/proj
+{
+  "object_id": <id>,
+  "object_type": "DIRECTORY",
+  "path": "/Users/alex.archer@bestrun.example/proj",
+  "resource_id": "<id>"
+}
+> printf 'print(1)\n' > a.py; databricks workspace import $H/proj/a --file a.py --language PYTHON
+> databricks workspace import $H/proj/a --file a.py --language PYTHON
+Error: Path (/Users/alex.archer@bestrun.example/proj/a) already exists.
+[exit code 1]
+> databricks workspace import $H/proj/a --file a.py --language PYTHON --overwrite
+> databricks workspace get-status $H/proj/a
+{
+  "created_at": <ms>,
+  "language": "PYTHON",
+  "modified_at": <ms>,
+  "object_id": <id>,
+  "object_type": "NOTEBOOK",
+  "path": "/Users/alex.archer@bestrun.example/proj/a",
+  "resource_id": "<id>"
+}
+> databricks workspace export $H/proj/a
+# Databricks notebook source
+print(1)
+> databricks workspace export $H/proj/a --format SOURCE --file b.py; cat b.py
+# Databricks notebook source
+print(1)
+> databricks workspace export $H/proj/a --format JUPYTER | head -5
+{
+ "cells": [
+  {
+   "cell_type": "code",
+   "execution_count": 0,
+> databricks workspace export $H/proj/nope
+Error: Path (/Users/alex.archer@bestrun.example/proj/nope) doesn't exist.
+[exit code 1]
+> mkdir src; echo '# Databricks notebook source' > src/nb.py; echo 'print(2)' >> src/nb.py; echo x > src/data.txt; databricks workspace import-dir src $H/proj/src
+Importing files from src
+src/data.txt -> /Users/alex.archer@bestrun.example/proj/src/data.txt
+src/nb.py -> /Users/alex.archer@bestrun.example/proj/src/nb
+Import complete
+> databricks workspace list $H/proj/src
+ID                Type      Language  Path
+<id>  FILE                /Users/alex.archer@bestrun.example/proj/src/data.txt
+<id>  NOTEBOOK  PYTHON    /Users/alex.archer@bestrun.example/proj/src/nb
+> databricks workspace export-dir $H/proj out; find out -type f | sort
+Exporting files from /Users/alex.archer@bestrun.example/proj
+/Users/alex.archer@bestrun.example/proj/a -> out/a.py
+/Users/alex.archer@bestrun.example/proj/src/data.txt -> out/src/data.txt
+/Users/alex.archer@bestrun.example/proj/src/nb -> out/src/nb.py
+Export complete
+out/a.py
+out/src/data.txt
+out/src/nb.py
+> databricks workspace delete $H/proj; databricks workspace delete $H/proj --recursive; databricks workspace list $H
+Error: Folder (/Users/alex.archer@bestrun.example/proj) is not empty
+ID                Type       Language  Path
+<id>  DIRECTORY            /Users/alex.archer@bestrun.example/Drafts
+> mkdir s; cd s; echo 1 > one.txt; echo 2 > two.txt; databricks sync . $H/s; ls $H/s
+Action: PUT: one.txt, two.txt
+Uploaded one.txt
+Uploaded two.txt
+Initial Sync Complete
+one.txt
+two.txt
+> rm two.txt; echo 3 > three.txt; databricks sync . $H/s; ls $H/s; ls -A
+Action: PUT: three.txt, DELETE: two.txt
+Deleted two.txt
+Uploaded three.txt
+Initial Sync Complete
+one.txt
+three.txt
+.databricks
+one.txt
+three.txt
+
+=== secrets
+> databricks secrets create-scope demo
+> databricks secrets create-scope demo
+Error: Scope demo already exists!
+[exit code 1]
+> databricks secrets put-secret demo token --string-value abc123
+> printf piped | databricks secrets put-secret demo second
+> databricks secrets list-secrets demo -o json
+[
+  {
+    "key": "second",
+    "last_updated_timestamp": <ms>
+  },
+  {
+    "key": "token",
+    "last_updated_timestamp": <ms>
+  }
+]
+> databricks secrets get-secret demo token
+{
+  "key": "token",
+  "value": "YWJjMTIz"
+}
+> databricks secrets get-secret demo nope
+Error: Secret does not exist with scope: demo and key: nope
+[exit code 1]
+> databricks secrets put-acl demo finance-analysts READ; databricks secrets list-acls demo
+Principal                    Permission
+finance-analysts             READ
+alex.archer@bestrun.example  MANAGE
+> databricks secrets delete-secret demo second; databricks secrets list-scopes
+Scope            Backend Type
+demo             DATABRICKS
+sap-connections  DATABRICKS
+> databricks secrets delete-scope demo; databricks secrets delete-scope demo
+Error: Scope demo does not exist!
+[exit code 1]
+
+=== SQL
+> databricks warehouses list
+ID                Name                          Size      State
+<hex>  Serverless Starter Warehouse  2X-Small  STOPPED
+> databricks warehouses get 50062d16c02d62e7 | head -12
+{
+  "auto_resume": true,
+  "auto_stop_mins": 10,
+  "channel": {
+    "name": "CHANNEL_NAME_CURRENT"
+  },
+  "cluster_size": "2X-Small",
+  "creator_name": "System user",
+  "enable_photon": true,
+  "enable_serverless_compute": true,
+  "health": {},
+  "id": "<hex>",
+> databricks api post /api/2.0/sql/statements --json '{"warehouse_id":"50062d16c02d62e7","statement":"SELECT count(*) AS n, max(l_quantity) AS q FROM samples.tpch.lineitem WHERE l_quantity > :lo","parameters":[{"name":"lo","value":"49","type":"INT"}],"wait_timeout":"30s"}'
+{
+  "manifest": {
+    "chunks": [
+      {
+        "chunk_index": 0,
+        "row_count": 1,
+        "row_offset": 0
+      }
+    ],
+    "format": "JSON_ARRAY",
+    "schema": {
+      "column_count": 2,
+      "columns": [
+        {
+          "name": "n",
+          "position": 0,
+          "type_name": "LONG",
+          "type_text": "BIGINT"
+        },
+        {
+          "name": "q",
+          "position": 1,
+          "type_name": "DECIMAL",
+          "type_text": "DECIMAL(18,2)"
+        }
+      ]
+    },
+    "total_chunk_count": 1,
+    "total_row_count": 1,
+    "truncated": false
+  },
+  "result": {
+    "chunk_index": 0,
+    "data_array": [
+      [
+        "61",
+        "50.00"
+      ]
+    ],
+    "row_count": 1,
+    "row_offset": 0
+  },
+  "statement_id": "<uuid>",
+  "status": {
+    "state": "SUCCEEDED"
+  }
+}
+> databricks api post /api/2.0/sql/statements --json '{"warehouse_id":"50062d16c02d62e7","statement":"SELECT nope FROM samples.tpch.lineitem"}'
+{
+  "statement_id": "<uuid>",
+  "status": {
+    "error": {
+      "error_code": "BAD_REQUEST",
+      "message": "[UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `nope` cannot be resolved. Did you mean one of the following? [`l_tax`, `l_comment`, `l_partkey`, `l_suppkey`, `l_orderkey`]. SQLSTATE: 42703; line 1 pos 7"
+    },
+    "state": "FAILED"
+  }
+}
+> databricks query-history list --max-results 2 | grep -E '"(query_text|status|client_application)"'
+      "client_application": "Databricks SQL Statement Execution API",
+      "query_text": "SELECT nope FROM samples.tpch.lineitem",
+      "status": "FAILED",
+      "client_application": "Databricks SQL Statement Execution API",
+      "query_text": "SELECT count(*) AS n, max(l_quantity) AS q FROM samples.tpch.lineitem WHERE l_quantity > :lo",
+      "status": "FINISHED",
+> databricks warehouses create --name "CLI warehouse" --cluster-size X-Small --auto-stop-mins 5 --no-wait
+{
+  "id": "<hex>"
+}
+> databricks warehouses list
+ID                Name                          Size      State
+<hex>  Serverless Starter Warehouse  2X-Small  RUNNING
+<hex>  CLI warehouse                 X-Small   STARTING
+> databricks api get /api/2.0/clusters/list
+Error: No API found for 'GET /2.0/clusters/list'
+[exit code 1]
+> databricks api get /api/2.1/unity-catalog/schemas?catalog_name=bestrun_ml | grep full_name
+      "full_name": "bestrun_ml.cash_flow",
+      "full_name": "bestrun_ml.clustering",
+      "full_name": "bestrun_ml.default",
+      "full_name": "bestrun_ml.information_schema",
+      "full_name": "bestrun_ml.procurement",
+
+=== people and rights
+> databricks users list
+<id>  alex.archer@bestrun.example  data-scientists admins users            ACTIVE
+<id>  dana.cole@bestrun.example    finance-analysts users                  ACTIVE
+<id>  sam.ito@bestrun.example      data-scientists finance-analysts users  ACTIVE
+> databricks groups list
+<id>  admins
+<id>  users
+<id>  data-scientists
+> databricks groups get 952377340213907 | head -20
+{
+  "displayName": "data-scientists",
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    },
+    {
+      "value": "databricks-sql-access"
+    }
+  ],
+  "id": "<id>",
+  "members": [
+    {
+      "$ref": "Users/<id>",
+      "display": "Alex Archer",
+      "value": "<id>"
+    },
+    {
+      "$ref": "Users/<id>",
+      "display": "Sam Ito",
+> databricks service-principals list
+<id>  <uuid>  bestrun-job-runner  users  ACTIVE
+> databricks permissions get warehouses 50062d16c02d62e7
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/sql/warehouses/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/sql/warehouses/<hex>",
+  "object_type": "warehouses"
+}
+> databricks tokens create --comment demo --lifetime-seconds 3600 | grep -v token_value
+{
+  "token_info": {
+    "comment": "demo",
+    "creation_time": <ms>,
+    "expiry_time": <ms>,
+    "token_id": "<key>"
+  },
+}
+> databricks tokens list | wc -l
+2
+
+=== the shell
+> pwd; whoami; id; hostname | cut -c1-11; echo $SHELL
+/root
+root
+uid=0(root) gid=0(root) groups=0(root)
+serverless-
+/bin/bash
+> alias hi='echo hello'; hi there; unalias hi; hi
+hello there
+bash: hi: command not found
+[exit code 127]
+> sleep 0.2 & echo started; wait; echo done
+[1] 4301
+started
+done
+> for i in 1 2 3; do echo -n "$i "; done; echo; printf '%s\n' {a..c}; printf '%0.s-' 1 2 3; echo
+1 2 3
+a
+b
+c
+---
+> cat <<< "a here string" | tr a-z A-Z
+A HERE STRING
+> ls -la / | head -5
+total 68
+drwxrwxrwx 2 root root 4096 <date> .
+drwxrwxrwx 2 root root 4096 <date> ..
+drwxr-xr-x 2 root root 4096 <date> bin
+drwxr-xr-x 2 root root 4096 <date> databricks
+> cd /nope; nope; cat nofile; echo $?
+bash: cd: /nope: No such file or directory
+bash: nope: command not found
+cat: nofile: No such file or directory
+1
+> printf 'echo one\nnope\nexit 4\n' > s.sh; bash s.sh; echo $?
+one
+s.sh: line 2: nope: command not found
+4
+> time sleep 0.1 2>&1 | grep -c real
+1
+> curl -s $DATABRICKS_HOST/api/2.0/secrets/scopes/list; echo
+{"error_code":401,"message":"Credential was not sent or was of an unsupported type for this API."}
+> curl -s -H "Authorization: Bearer $DATABRICKS_TOKEN" $DATABRICKS_HOST/api/2.0/secrets/scopes/list; echo
+{"scopes":[{"backend_type":"DATABRICKS","name":"sap-connections"}]}

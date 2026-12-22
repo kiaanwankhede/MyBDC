@@ -4,7 +4,7 @@
    Files under /Volumes and /Workspace are those of the page: a small file system passes on every access. */
 'use strict';
 /* global importScripts, loadPyodide */
-const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tune.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'dbruntime/__init__.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
+const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'dbruntime/__init__.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
   'pyspark/__init__.py', 'pyspark/_eval.py', 'pyspark/_rt.py', 'pyspark/dbutils.py', 'pyspark/errors.py', 'pyspark/pandas/__init__.py',
   ...['__init__', '_pandas', 'functions', 'observation', 'types', 'udtf', 'window'].map(n => `pyspark/sql/${n}.py`),
   ...['__init__', 'catalog', 'column', 'dataframe', 'group', 'merge', 'readwriter', 'session', 'streaming', 'udf'].map(n => `pyspark/sql/connect/${n}.py`)];
@@ -113,7 +113,7 @@ const init = async m => {
   const files = Promise.all(FILES.map(f => fetch(`${BASE}py/${f}?v=${m.v}`).then(r => { if (!r.ok) throw new Error(`${f} is missing (${r.status})`); return r.text(); })));
   P = await loadPyodide({ indexURL: m.py, stdout: t => say('out', t + '\n'), stderr: t => say('err', t + '\n'), env: { HOME: '/home/spark', MPLBACKEND: 'module://dbruntime.mpl', PLOTLY_RENDERER: 'databricks', DATABRICKS_RUNTIME_VERSION: 'client.5.7', IS_SERVERLESS: 'TRUE', PYTHONDONTWRITEBYTECODE: '1', TZ: 'UTC' } });
   (await files).forEach((t, i) => { const p = '/mybdc/' + FILES[i]; P.FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); P.FS.writeFile(p, t); });
-  ['/Volumes', '/Workspace', '/tmp', '/home/spark', '/local_disk0'].forEach(fileSystem);
+  ['/Volumes', '/Workspace', '/tmp', '/home/spark', '/root', '/local_disk0'].forEach(fileSystem);
   P.runPython("import sys\nsys.path.insert(0, '/mybdc')\nsys.dont_write_bytecode = True"); extra = [...(m.pkgs || [])];
   if (m.ml) Object.assign(LIBS, ML); (m.libs || '').split(',').filter(Boolean).forEach(x => { const [n, v] = x.split(' '); listed.set(n.toLowerCase().replace(/[-_.]+/g, '-'), [n, v]); });
   // first the dependencies of the environment, then what %pip installed before the restart of Python
@@ -137,8 +137,10 @@ const cell = async m => {
 const work = {
   init: m => init(m).catch(e => { console.error(e); post({ t: 'dead', m: String((e && e.message) || e) }); }), run: cell,
   pip: async m => { let ok = false; try { ok = await pip(m.line); } catch (e) { say('err', `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`); } flush(); post({ t: 'done', n: m.n, res: { ok }, pkgs: extra, got: [...added.values()] }); },
+  // python in the web terminal (py/_tty.py): m.f is its function, m.src a text with the imports that it needs
+  tty: async m => { let r = null; try { if (m.src) { const N = needs(m.src); if (N.length) { await load(N).catch(e => console.warn(e)); P.pyimport('_tune').before(N.join(' ')); } } running = true; chk = performance.now(); r = JSON.parse(P.pyimport('_tty')[m.f](...m.a)); } catch (e) { if (e && e.type === 'KeyboardInterrupt') r = 130; else { console.error(e); say('err', String(e.message || e) + '\n'); r = 1; } } finally { running = false; } flush(); post({ t: 'ret', n: m.n, r }); },
   // Python functions that a SQL statement needs while no cell runs
-  py: m => { let r; try { r = JSON.parse(P.pyimport('pyspark._eval').run_json(JSON.stringify(m.b))); } catch (e) { r = { err: { cls: 'INTERNAL_ERROR', msg: String(e.message || e), state: 'XX000' } }; } flush(); post({ t: 'pyres', n: m.n, r }); },
+  py: async m => { let r; if (m.src) { const N = needs(m.src); if (N.length) await load(N).catch(e => console.warn(e)); } try { r = JSON.parse(P.pyimport('pyspark._eval').run_json(JSON.stringify(m.b))); } catch (e) { r = { err: { cls: 'INTERNAL_ERROR', msg: String(e.message || e), state: 'XX000' } }; } flush(); post({ t: 'pyres', n: m.n, r }); },
   // the debugger at the error of a cell
   after: m => { let r = false; running = true; chk = performance.now(); try { r = KER.after(m.cell, JSON.stringify(m.dbg)); } catch (e) { console.error(e); } finally { running = false; } flush(); post({ t: 'ret', n: m.n, r }); },
   call: async m => { let r = null; try { if (m.f === 'complete' && /^\s*(from|import)\s/m.test(m.a[0])) await load(needs(m.a[0])); r = JSON.parse(KER[m.f](...m.a)); } catch (e) { r = null; } text = ''; post({ t: 'ret', n: m.n, r }); },

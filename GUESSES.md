@@ -74,3 +74,5 @@ Sources are SAP's guide for SAP Databricks, the Databricks documentation and the
 - **Configuration pane:** the text *Changes not applied*, the id `databricks_ml_v5` in exported files, the place of *Include in source file exports*, the list of packages in the older ML environment.
 - **Usage policies:** the layout of the page. Who creates a policy gets both roles.
 - **Import:** at most 20 MB in one go.
+- **Web terminal:** the texts of the prompt, of the start and the end of a session, the process list of `top` and `htop`, and the key bar on phones. The help texts of the `databricks` command are our own. It has the commands that fit SAP Databricks; commands for clusters, instance pools, Apps or Lakebase are missing on purpose. `man` has no pages.
+- **REST API:** answers have the documented fields, the wording of error messages is partly our own. A token of your own works for `curl` in the terminal as long as it is in the list of tokens, because MyBDC does not save the token itself.

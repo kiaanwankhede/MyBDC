@@ -30,6 +30,7 @@
     return a; };
   // a workspace that exists in the formation but not here yet (new systems, workspaces made in the account console)
   DX.allWs = () => systems().flatMap(s => { const a = DX.acc(s.id); return a.ws.map(w => ({ w, a, s })); });
+  DX.wsAt = host => (DX.allWs().find(x => x.w.host === host) || {}).w || null; // the workspace with this address
   DX.find = key => DX.allWs().find(x => x.w.key === key) || null;
   DX.userName = mail => { if (!mail) return '-'; if (mail === 'System user') return mail; for (const a of Object.values(st().acc)) { const u = a.users.find(x => x.mail === mail) || a.sps.find(x => x.id === mail); if (u) return u.name; } return mail; };
   DX.who = mail => `<span class="dwho">${av(DX.userName(mail), 20)}<span>${esc(mail === S.me.email ? S.me.email : mail)}</span></span>`;

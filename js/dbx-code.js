@@ -36,6 +36,8 @@
   };
   const langOf = o => ({ sql: () => [CM.sql({ dialect: DIA, upperCaseKeywords: true }), E.names], python: () => CM.python(), markdown: () => CM.markdown(), md: () => CM.markdown(), json: () => CM.json(), yaml: () => CM.yaml(), sh: () => CM.shell(), toml: () => CM.toml(), properties: () => CM.properties(), r: () => CM.r(), scala: () => CM.scala() }[o.lang] || (() => []))();
 
+  DX.codeLook = lang => [LOOK, langOf({ lang })]; // colours and language for an editor of its own (the web terminal)
+
   /* ---------- statements in a text ---------- */
   const bare = (o, t) => o && o.magic ? t.replace(/^(\s*)%[A-Za-z_]\w*/, (m, a) => a + ' '.repeat(m.length - a.length)) : t; DX.codeBare = t => bare({ magic: true }, t);
   const SP = { t: null, l: [] }; const split = t => { if (SP.t !== t) { SP.l = DXL.split(t); SP.t = t; } return SP.l; };

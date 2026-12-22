@@ -39,6 +39,7 @@
   // the text of a file in a volume or, later, in the workspace
   const readFile = (w, path) => /^\/Volumes\//.test(path) ? DX.volData(w, path).then(d => typeof d === 'string' ? d : new TextDecoder().decode(d)) : DX.wsText ? DX.wsText(w, path) : Promise.reject(new Error('The file does not exist.'));
   const build = (w, e) => { e.st = 'building'; e.until = Date.now() + 6000 + Math.random() * 5000; e.err = ''; save(); };
+  DX.envBuild = build;
   const busy = new Set(); const finish = (w, e) => { busy.add(e.id); const end = (st, x) => { busy.delete(e.id); Object.assign(e, { st, upd: now() }, x); if (st === 'ready') DX.meter(w, 'BASE_ENVIRONMENTS', 0.08 + 0.02 * ((e.deps || []).length), { base_environment_id: e.id }); save(); if (CTX.product === 'dbx') render(); };
     readFile(w, e.path).then(t => { const r = DX.envRead(t); if (r.err) end('failed', { err: r.err }); else if (r.ver === '1') end('failed', { err: 'Environment version 1 is not supported. Use version 2 or higher.' }); else return DX.pip(w, r.deps).then(p => p.err ? end('failed', { err: p.err }) : end('ready', { ver: r.ver, deps: r.deps, got: p.got })); return undefined; }).catch(x => end('failed', { err: x.message })); };
   DX.hooks.env = () => { Object.values(S.dbx.acc).forEach(a => a.ws.forEach(w => (w.envs || []).forEach(e => { if (e.st === 'building' && Date.now() >= e.until && !busy.has(e.id)) finish(w, e); }))); return false; };

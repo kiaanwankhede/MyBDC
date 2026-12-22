@@ -167,20 +167,20 @@ def _start(a, given, cwd):
         with open(path, "rb") as f:
             src = f.read()
     except OSError as e:
-        sys.stderr.write(f"python: can't open file '{path}': [Errno 2] {e.strerror or 'No such file or directory'}\n")
+        sys.stderr.write(f"{os.path.basename(os.environ.get('_') or 'python')}: can't open file '{path}': [Errno 2] {e.strerror or 'No such file or directory'}\n")
         raise SystemExit(2) from None
     return _program(src, a[0], a, os.path.dirname(path))
 
 
-def script(argv, cwd, stdin="", env=None):
-    """python <argv>. Gives [exit code, output, errors]."""
-    out, err = io.StringIO(), io.StringIO()
+def script(argv, cwd, stdin="", env=None, live=None):
+    """python <argv>. Gives [exit code, output, errors]. live: the keyboard of the web terminal, then everything is printed at once."""
+    out, err = (sys.stdout, sys.stderr) if live else (io.StringIO(), io.StringIO())
     keep = sys.stdout, sys.stderr, sys.stdin, sys.argv, list(sys.path), sys.modules.get("__main__"), os.getcwd(), dict(os.environ)
     mods, a, code = _drop(), list(argv), 0
     while a and a[0][:1] == "-" and a[0] not in ("-", "-c", "-m", "-V", "-VV", "--version"):
         a = a[2:] if a[0] in ("-W", "-X") else a[1:]
     try:
-        sys.stdout, sys.stderr, sys.stdin = out, err, io.StringIO(stdin or "")
+        sys.stdout, sys.stderr, sys.stdin = out, err, live or io.StringIO(stdin or "")
         if env is not None:
             os.environ.clear()
             os.environ.update(env)
@@ -192,6 +192,8 @@ def script(argv, cwd, stdin="", env=None):
         code = 0 if e.code is None else e.code & 255 if isinstance(e.code, int) else 1
     except KeyboardInterrupt:
         code = 130
+        if live:
+            err.write("KeyboardInterrupt\n")
     except BaseException as e:
         tb = e.__traceback__
         while tb is not None and tb.tb_frame.f_code.co_filename.endswith(("/_proc.py", "<frozen runpy>")):
@@ -211,7 +213,7 @@ def script(argv, cwd, stdin="", env=None):
             os.chdir(keep[6])
         except OSError:
             pass
-    return [code, out.getvalue(), err.getvalue()]
+    return [code, "", ""] if live else [code, out.getvalue(), err.getvalue()]
 
 
 def install():
