@@ -29,6 +29,7 @@ const DX = { nav: [], news: [], pages: {}, hooks: {} };
     folderfill: '<path d="M2.500 6a2 2 0 0 1 2-2h4.200a2 2 0 0 1 1.600.8L11.500 6.500h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z" fill="currentColor" stroke="none"/>',
     offline: '<path d="M18.500 5.500a9 9 0 0 0-13 12.500M7.500 19.600A9 9 0 0 0 20.300 8.200M20.500 3.500l-17 17"/><path d="M9 12.500a3 3 0 0 1 3.500-3.400"/>',
     pop: '<path d="M4 20v-4M9.300 20v-8M14.600 20V8" /><path d="M20 20V4" opacity=".3"/>',
+    dots9: [5, 12, 19].flatMap(y => [5, 12, 19].map(x => `<circle cx="${x}" cy="${y}" r="1.900" fill="currentColor" stroke="none"/>`)).join(''),
     dot: '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>',
     bubble: '<path d="M12 20c5 0 9-3.400 9-7.700S17 4.600 12 4.600s-9 3.400-9 7.700c0 1.900.8 3.600 2.100 4.900L4.500 20.500l3.700-1.200c1.200.5 2.500.7 3.800.7z"/><path d="M8 12.200h.01M12 12.200h.01M16 12.200h.01" stroke-width="2.600"/>',
     num: '<path d="M4 9l2.500-2v10M10.500 9a2.200 2.200 0 1 1 4 1.300L10.300 17h4.600M17.500 7.500a2 2 0 1 1 1.500 3.800 2.300 2.300 0 1 1-1.900 4.300"/>',
