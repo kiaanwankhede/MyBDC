@@ -42,7 +42,7 @@ const B = {
     return 'Partially Active';
   },
   busy: i => /Progress|Process|Activating|Updating|Pending/.test(B.status(i)),
-  ST: { Active: 'ok', Installed: 'ok', Success: 'ok', Connected: 'ok', Ready: 'ok', 'Partially Active': 'warn', 'Action Required': 'warn', 'Not Operational': 'err', 'Installation Failed': 'err', 'Activation Failed': 'err', Failure: 'err', Error: 'err', 'Data Loading Error': 'err', 'Active with Errors': 'err', 'Update Available': 'info', Available: 'info', Warning: 'warn', Indeterminate: 'warn' },
+  ST: { Current: 'ok', Outdated: 'warn', Unavailable: 'err', Published: 'ok', Active: 'ok', Installed: 'ok', Success: 'ok', Connected: 'ok', Ready: 'ok', 'Partially Active': 'warn', 'Action Required': 'warn', 'Not Operational': 'err', 'Installation Failed': 'err', 'Activation Failed': 'err', Failure: 'err', Error: 'err', 'Data Loading Error': 'err', 'Active with Errors': 'err', 'Update Available': 'info', Available: 'info', Warning: 'warn', Indeterminate: 'warn' },
   stat(t) {
     const k = B.ST[t]; const prog = /Progress|Process|Activating|Updating|Pending|Checking|Loading$|Provisioning$/.test(t);
     const ic = prog ? 'pending' : t === 'Update Available' ? 'refresh' : k === 'ok' ? 'sys-enter-2' : k === 'warn' ? 'alert' : k === 'err' ? 'error' : k === 'info' ? 'information' : 'rhombus-milestone';
@@ -102,6 +102,8 @@ Products.bdc = {
   nav: () => [
     { label: 'Home', icon: 'home', href: '#/bdc/home' },
     { label: 'Intelligent Content and Data Packages', icon: 'ic', href: '#/bdc/content' },
+    { label: 'Catalog & Marketplace', icon: 'course-book', children: [{ label: 'Search', icon: 'search', href: '#/bdc/catalog' }, { label: 'Data Product Access', icon: 'unlocked', href: '#/bdc/access' }] },
+    { label: 'Governance', icon: 'official-service', children: [{ label: 'Domains', icon: 'tree', href: '#/bdc/gov/domains' }, { label: 'Access Management', icon: 'unlocked', href: '#/bdc/gov/access' }, { label: 'Data Product Management', icon: 'product', href: '#/bdc/gov/products' }] },
     { label: 'System Landscape', icon: 'it-system', href: '#/bdc/landscape' },
     { label: 'Monitoring', icon: 'sys-monitor', href: '#/bdc/monitoring' },
   ],
@@ -164,14 +166,14 @@ B.support = () => infoDlg('Support', `<p>Before you create a case, check the ava
 B.THEMES = { 'Morning Horizon (Light)': 'sap_horizon', 'High Contrast White (Horizon)': 'sap_horizon_hcw', 'High Contrast Black (Horizon)': 'sap_horizon_hcb' };
 B.theme = () => { const t = B.THEMES[(S.set || {}).theme] || 'sap_horizon'; if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; window.UI5.setTheme(t); } };
 B.settings = () => {
-  const { d, close } = dialogShell('Settings', 'wide'); let tab = 'User Account'; const v = S.set = Object.assign({ lang: 'English', dlang: 'English', df: 'MMM d, yyyy', tf: 'H:mm:ss', nf: '1,234.56', sf: 'Default', cp: 'Default', mail: true, app: true, theme: 'Morning Horizon (Light)' }, S.set);
+  const { d, close } = dialogShell('Settings', 'wide'); let tab = 'User Account'; const v = S.set = Object.assign({ lang: 'English', dlang: 'English', df: 'MMM d, yyyy', tf: 'H:mm:ss', nf: '1,234.56', sf: 'Default', cp: 'Default', mail: false, app: true, nInc: true, nDec: true, nExp: true, theme: 'Morning Horizon (Light)' }, S.set);
   const sel = (k, label, opts) => `<div class="field"><ui5-label show-colon>${label}</ui5-label><ui5-select data-k="${k}">${opts.map(o => `<ui5-option value="${esc(o)}" ${v[k] === o ? 'selected' : ''}>${esc(o)}</ui5-option>`).join('')}</ui5-select></div>`;
   const L = ['English', 'Deutsch', 'Español', 'Français', 'Português', '日本語', '中文(简体)'];
   const T = {
     'User Account': () => `<div class="row" style="gap:1rem"><ui5-avatar size="L" initials="${S.me.initials}" color-scheme="Accent6"></ui5-avatar><div><b>${esc(S.me.name)}</b><br><span class="muted">${esc(S.me.email)}</span></div></div>`,
     'Language and Region': () => sel('lang', 'Display Language', L) + sel('dlang', 'Data Access Language', ['Default', ...L]) + sel('df', 'Date Format', ['MMM d, yyyy', 'yyyy.MM.dd', 'dd.MM.yyyy', 'MM/dd/yyyy', 'yyyy-MM-dd']) + sel('tf', 'Time Format', ['H:mm:ss', 'h:mm:ss a']) + sel('nf', 'Number Format', ['1,234.56', '1.234,56', '1 234,56', "1'234.56"]) + sel('sf', 'Scale Format', ['Default', 'k, m, bn', 'Thousand, Million, Billion']) + sel('cp', 'Currency Position', ['Default', 'Before the value', 'After the value']),
     Appearance: () => `<p class="muted">Choose the theme of the cockpit.</p><div class="field"><ui5-label show-colon>Theme</ui5-label><ui5-select data-k="theme">${Object.keys(B.THEMES).map(o => `<ui5-option value="${esc(o)}" ${v.theme === o ? 'selected' : ''}>${esc(o)}</ui5-option>`).join('')}</ui5-select></div>`,
-    Notifications: () => `<p class="muted">Choose how you are told about data product access requests and agreements.</p>${[['app', 'In-app notifications'], ['mail', 'Email notifications']].map(([k, l]) => `<div class="field row"><ui5-switch data-k="${k}" ${v[k] ? 'checked' : ''} accessible-name="${l}"></ui5-switch><ui5-label>${l}</ui5-label></div>`).join('')}`,
+    Notifications: () => `<p class="muted">Choose how you are told about data product access requests and agreements.</p>${[['app', 'In-app notifications'], ['mail', 'Email notifications'], ['nInc', 'Incoming Access Requests'], ['nDec', 'Access Request and Agreement Decisions'], ['nExp', 'Expiring Access Agreements']].map(([k, l]) => `<div class="field row"><ui5-switch data-k="${k}" ${v[k] ? 'checked' : ''} accessible-name="${l}"></ui5-switch><ui5-label>${l}</ui5-label></div>`).join('')}`,
   };
   const draw = () => {
     d.innerHTML = `<div class="settings-dlg"><div class="settings-nav"><ui5-list selection-mode="Single">${Object.keys(T).map(t => `<ui5-li ${t === tab ? 'selected' : ''} data-t="${t}">${t}</ui5-li>`).join('')}</ui5-list></div><div class="settings-body"><h2>${tab}</h2>${T[tab]()}</div></div><div slot="footer" class="dlg-foot"><ui5-button id="setX">Close</ui5-button></div>`;

@@ -10,3 +10,6 @@ These parts have no public source, or differ from it:
 - **Versions and version history** of packages are examples, and so are the record counts, run times and numbers in the stories.
 - **Stories.** Working Capital Insights uses the indicators from SAP's pictures. The other stories show general indicators.
 - **Test Connection.** The wording of the result messages is ours.
+- **Catalog.** Which data products hold personal data, their entities, columns and the lineage links are examples based on typical SAP objects.
+- **Access requests.** The people, spaces, schemas and requests are made up. You play both the person who asks and the steward who approves.
+- **Notifications about access.** The wording is ours.

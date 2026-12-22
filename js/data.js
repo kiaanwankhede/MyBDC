@@ -80,7 +80,7 @@ const DP_TEXT = {
   CndnContrMgmtConfigurationData: 'Condition Contract Management Configuration Data is a collection of information configured by customers, along with SAP defined code list values, for condition contract management.',
   ConditionContract: 'A condition contract is a document to manage conditions negotiated with a business partner. It represents an agreement on the conditions which can be settled.',
 };
-const dpLabel = n => n.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
+const dpLabel = n => n.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/ (Of|And|For|To) /g, m => m.toLowerCase());
 const dpDesc = n => DP_TEXT[n] || `Data Product ${dpLabel(n)}`;
 // every data product once: { n, sysType, ver, from: [sources], packs: [keys] }
 const DPS = (() => { const m = {};

@@ -120,9 +120,39 @@ test('notifications, support, settings, reset', async (h, p) => {
   await h.expect(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--sapBackgroundColor').trim()) === '#000', 'theme is applied'); await h.ok('Close');
   await prof('Reset sample data'); await h.ok('Reset'); await h.expect((await h.state()).notes.some(n => !n.read), 'sample data is back');
 });
+test('catalog: search, filters and views', async (h, p) => {
+  await h.fresh('#/bdc/catalog'); await p.locator('.sinp input').fill('cost'); await p.keyboard.press('Enter'); await h.wait(400); await h.has('Cost Center'); await h.hasNot('Bank Account');
+  await p.locator('.sinp input').fill(''); await p.keyboard.press('Enter'); await h.wait(300); await h.icon('Show filters'); await p.locator('.spanel ui5-checkbox[accessible-name="Lifecycle Status: Active"]').click(); await h.wait(400); await h.has('Filtered By: Lifecycle Status (Active)');
+  await p.locator('.sfil', { hasText: 'Line of Business' }).locator('.sfm').click(); await h.wait(400); await p.locator('ui5-dialog[open] .otabs a', { hasText: 'Define Conditions' }).click(); await p.locator('ui5-dialog[open] .fcond input').fill('human'); await h.ok('OK'); await h.has('Department'); await h.hasNot('Cost Center');
+  await h.icon('Display as Table'); await h.icon('Select Columns'); await p.locator('ui5-dialog[open] [data-c="cat"]').click(); await h.ok('OK'); await h.has('Category'); await h.icon('Display as List'); await h.icon('Show details'); await h.has('ORD ID');
+  await h.icon('Clear filters'); await h.icon('Sort'); await h.ok('OK'); await h.go('#/bdc/catalog?c=fav'); await h.has('Company Code');
+});
+test('catalog: data product page', async (h, p) => {
+  await h.fresh('#/bdc/catalog/dp/CashPosition%40s4'); await h.has('Derived'); await h.btn('Add to Cart'); await h.has('not Active', 'dlg'); await h.ok('Close');
+  await h.go('#/bdc/catalog/dp/Customer%40s4'); await h.has('Sensitive Personal Data'); await p.locator('.otabs a', { hasText: 'APIs' }).click(); await h.wait(300); await p.locator('.otab a.olink').click(); await h.wait(300); await h.btn('View Columns'); await h.has('TaxNumber1', 'dlg'); await h.ok('Close');
+  await h.go('#/bdc/catalog/dp/CompanyCode%40s4'); await h.icon('Open Impact and Lineage'); await h.wait(500); const n = await p.locator('.litem').count(); await h.expect(n >= 4, 'diagram shows impact: ' + n); await p.locator('#li').click(); await h.wait(300); await h.expect(await p.locator('.litem').count() < n, 'impact can be hidden'); await h.ok('Close');
+  await h.icon('View Version History'); await h.has('active version', 'dlg'); await h.ok('Close'); await p.locator('.otabs a', { hasText: 'Documentation' }).click(); await h.wait(300); await p.locator('a', { hasText: 'Default Condition' }).click(); await h.wait(300); await h.has('BestRun', 'dlg');
+});
+test('access: request, approve, install, end', async (h, p) => {
+  await h.fresh('#/bdc/catalog/dp/CostCenter%40s4'); await h.btn('Add to Cart'); await h.select('t', 'databricks'); await h.ok('Select'); await h.wait(500); await h.has('Remove from Cart').catch(async () => h.expect(await p.locator('ui5-button', { hasText: 'Remove from Cart' }).count(), 'in the cart'));
+  await h.icon('View Request Cart'); await h.wait(400); await p.locator('#ctP').click(); await h.wait(600); await h.ok('Send'); await h.expect(await h.dlg().count(), 'required fields are checked');
+  await h.select('loc', 'bestrun-ml'); await h.fill('c', 'Cost forecast'); await h.check('ok'); await h.ok('Send'); await h.wait(300); let s = await h.state(); await h.expect(s.acc[0].dp === 'CostCenter@s4' && s.acc[0].status === 'Awaiting Approval', 'request is saved'); const id = s.acc[0].id;
+  await h.go('#/bdc/gov/access?id=' + id); await h.btn('Approve'); await h.fill('c', 'Fine'); await h.ok('Approve'); s = await h.state(); await h.expect(s.acc.find(r => r.id === id).status === 'Current', 'approved');
+  await h.go('#/bdc/access?tab=agr&id=' + id); await h.has('Not Installed'); await h.btn('Install Data Product'); await h.ok('Install'); await p.waitForFunction(() => /Installation Status:\s*Installed/.test(document.querySelector('.apane').innerText), null, { timeout: 15000 });
+  await h.btn('Open Data Product'); await h.has('costcenter_v1', 'dlg'); await h.ok('Close'); await p.locator('.apane .otabs a', { hasText: 'Activity' }).click(); await h.wait(300); await h.has('approved the access request');
+  await h.icon('End Agreement'); await h.has('only agreement', 'dlg'); await h.ok('End'); s = await h.state(); await h.expect(s.acc.find(r => r.id === id).inst === 'Not Installed', 'uninstalled');
+});
+test('governance: reject, auto-approval, terms, domain', async (h, p) => {
+  await h.fresh('#/bdc/gov/access'); await p.locator('.acct a.olink', { hasText: 'Customer' }).click(); await h.wait(400); await h.btn('Reject'); await h.fill('c', 'Use the anonymous data'); await h.ok('Reject'); await h.expect((await h.state()).acc[0].status === 'Rejected', 'rejected');
+  await h.go('#/bdc/gov/products'); await p.locator('ui5-checkbox[accessible-name="Select Company Code"]').click(); await h.wait(300); await h.btn('Edit Auto-Approval'); await h.menu('Enable for Selection'); await h.expect((await h.state()).gov.auto['CompanyCode@s4'], 'auto-approval is on');
+  await h.btn('Edit Terms and Conditions'); await h.menu('Create Custom'); await p.locator('ui5-dialog[open] .tcN input').fill('Finance only'); await h.ok('Save'); await h.has('Custom');
+  await h.go('#/bdc/gov/products?tab=tc'); await h.icon('Edit'); await p.locator('.rta').click(); await p.keyboard.press('End'); await p.keyboard.type(' New rule'); await h.btn('Save'); await h.has('New rule');
+  await h.go('#/bdc/gov/domains'); await h.wait(300); await p.locator('ui5-input[data-k=name] input').fill('BestRun Domain'); await h.btn('Save'); await h.has('BestRun Domain');
+  await h.go('#/bdc/catalog/dp/CompanyCode%40s4'); await h.btn('Add to Cart'); await h.select('t', 'snowflake'); await h.ok('Select'); await h.wait(400); await h.icon('View Request Cart'); await h.wait(400); await p.locator('#ctP').click(); await h.wait(500); await h.fill('c', 'Report'); await h.check('ok'); await h.ok('Send'); await h.expect((await h.state()).acc[0].status === 'Current', 'approved automatically');
+});
 test('phone width', async (h, p) => {
   await p.setViewportSize({ width: 390, height: 800 });
-  for (const r of ['#/', '#/bdc', '#/bdc/content', '#/bdc/content/i-wci', '#/bdc/landscape', '#/bdc/monitoring', '#/bdc/monitoring/dp/Supplier%40s4']) { await h.go(r); await h.expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth + 1), 'no sideways scrolling on ' + r); }
+  for (const r of ['#/', '#/bdc', '#/bdc/content', '#/bdc/content/i-wci', '#/bdc/landscape', '#/bdc/monitoring', '#/bdc/monitoring/dp/Supplier%40s4', '#/bdc/catalog', '#/bdc/catalog/dp/Customer%40s4', '#/bdc/access', '#/bdc/gov/access', '#/bdc/gov/domains', '#/bdc/gov/products', '#/bdc/gov/products?tab=tc']) { await h.go(r); await h.expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth + 1), 'no sideways scrolling on ' + r); }
 });
 
 (async () => {

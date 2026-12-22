@@ -10,7 +10,7 @@ const OIC = {
 const oic = n => OIC[n] ? `<span class="oic">${OIC[n]}</span>` : `<ui5-icon name="${n}"></ui5-icon>`;
 
 const Orca = {
-  small: () => innerWidth <= 900, open: innerWidth > 900 && localStorage.getItem('mybdc-nav') !== '0', fly: null,
+  small: () => innerWidth <= 900, open: innerWidth > 900 && localStorage.getItem('mybdc-nav') !== '0', fly: null, tree: new Set(), best: null, // tree: open groups of the expanded menu
   draw(P, ctx, nav, tools) {
     $('#app').innerHTML = `<header class="obar">
         <ui5-button id="oHam" icon="menu2" design="Transparent" tooltip="Expand or collapse the side navigation"></ui5-button>
@@ -23,7 +23,7 @@ const Orca = {
         <ui5-button id="oGrid" icon="grid" design="Transparent" tooltip="Product Switch"></ui5-button>
       </header>
       <div class="body"><nav class="onav ${this.open ? '' : 'closed'}" id="onav" aria-label="Side navigation"></nav><main class="main omain" id="main"></main></div>`;
-    $('#oHam').onclick = () => { this.open = !this.open; if (!this.small()) localStorage.setItem('mybdc-nav', this.open ? '1' : '0'); $('#onav').classList.toggle('closed', !this.open); };
+    $('#oHam').onclick = () => { this.open = !this.open; if (!this.small()) localStorage.setItem('mybdc-nav', this.open ? '1' : '0'); $('#onav').classList.toggle('closed', !this.open); this.redraw(); };
     $('#oBack').onclick = () => history.back();
     $('#oGrid').onclick = e => openSwitcher(e.currentTarget);
     $('#oMe').onclick = e => P.profile(e.currentTarget);
@@ -31,16 +31,17 @@ const Orca = {
     this.mark(ctx, nav);
   },
   mark(ctx, nav) {
-    this.closeFly(); const best = activeNav(nav, ctx); const el = $('#onav'); if (!el) return;
-    const row = (n, i) => { const on = n === best || (n.children || []).includes(best);
-      return `<a class="oit ${on ? 'on' : ''}" ${n.children ? 'href="javascript:void 0" aria-haspopup="menu"' : `href="${n.href}"`} data-n="${i}" title="${esc(n.label)}">${oic(n.icon)}<span>${esc(n.label)}</span>${n.children ? '<ui5-icon class="oar" name="slim-arrow-right"></ui5-icon>' : ''}</a>`; };
+    this.closeFly(); const best = activeNav(nav, ctx); const el = $('#onav'); if (!el) return; this.redraw = () => this.mark(ctx, nav);
+    if (best !== this.best) { this.best = best; const g = nav.find(n => (n.children || []).includes(best)); if (g) this.tree.add(g.label); }
+    const row = (n, i) => { const on = n === best || (n.children || []).includes(best) && !(this.open && this.tree.has(n.label));
+      return `<a class="oit ${on ? 'on' : ''}" ${n.children ? 'href="javascript:void 0" aria-haspopup="menu"' : `href="${n.href}"`} data-n="${i}" title="${esc(n.label)}">${oic(n.icon)}<span>${esc(n.label)}</span>${n.children ? `<ui5-icon class="oar" name="${this.open && this.tree.has(n.label) ? 'slim-arrow-down' : 'slim-arrow-right'}"></ui5-icon>` : ''}</a>${n.children && this.open && this.tree.has(n.label) ? n.children.map(c => `<a class="oit osub ${c === best ? 'on' : ''}" href="${c.href}" title="${esc(c.label)}"><span>${esc(c.label)}</span></a>`).join('') : ''}`; };
     el.innerHTML = `<div>${nav.map((n, i) => n.low ? '' : row(n, i)).join('')}</div><div class="olow">${nav.map((n, i) => n.low ? row(n, i) : '').join('')}</div>`;
-    $$('.oit[aria-haspopup]', el).forEach(a => { a.onclick = e => { e.preventDefault(); e.stopPropagation(); this.toggleFly(a, nav[+a.dataset.n], best); }; });
+    $$('.oit[aria-haspopup]', el).forEach(a => { a.onclick = e => { e.preventDefault(); e.stopPropagation(); const n = nav[+a.dataset.n]; if (!this.open) return this.toggleFly(a, n, best); this.tree.has(n.label) ? this.tree.delete(n.label) : this.tree.add(n.label); this.mark(ctx, nav); }; });
   },
   toggleFly(a, n, best) {
     const same = this.fly && this.fly.dataset.of === n.label; this.closeFly(); if (same) return;
     const f = document.createElement('div'); f.className = 'ofly'; f.dataset.of = n.label; f.setAttribute('role', 'menu');
-    f.innerHTML = n.children.map(c => `<a role="menuitem" class="oit ${c === best ? 'on' : ''}" href="${c.href || 'javascript:void 0'}">${oic(c.icon)}<span>${esc(c.label)}</span></a>`).join('');
+    f.innerHTML = `<b class="oflyh">${esc(n.label)}</b>` + n.children.map(c => `<a role="menuitem" class="oit ${c === best ? 'on' : ''}" href="${c.href || 'javascript:void 0'}">${oic(c.icon)}<span>${esc(c.label)}</span></a>`).join('');
     document.body.appendChild(f); const r = a.getBoundingClientRect();
     f.style.left = r.right + 4 + 'px'; f.style.top = Math.min(r.top, innerHeight - f.offsetHeight - 8) + 'px'; this.fly = f;
     $$('a', f).forEach((x, i) => { x.onclick = e => { this.closeFly(); if (n.children[i].fn) { e.preventDefault(); n.children[i].fn(); } }; });

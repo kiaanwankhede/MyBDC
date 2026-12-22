@@ -93,12 +93,13 @@ B.J.icCheck = a => { const i = B.inst(a.id); if (!i) return; const p = pack(i.pk
 B.J.icDone = a => { const i = B.inst(a.id); if (!i) return; const p = pack(i.pkg); i.mod = i.end = now();
   if (IC_FAIL.includes(p.key) && !i.retry) { i.status = 'Installation Failed'; i.corr = B.corr(); B.note('Installation failed', `${p.name}. Correlation ID: ${i.corr}`, 'High', '#/bdc/content/' + i.id); return; }
   i.status = 'Installed'; i.ver = p.ver; p.dps.forEach(n => { if (B.dp(n, i.sys).life !== 'Active') B.setDp(n, i.sys, { life: 'Active', op: '', ver: dpOf(n, p.sysType).ver, act: now() }); });
+  S.acc = S.acc.filter(r => r.ic !== i.id).concat(icAgreements(i));
   B.note('Installation completed', `${p.name} was installed for ${B.sys(i.sys).name}.`, 'Low', '#/bdc/content/' + i.id); };
 B.updateIC = i => { const p = pack(i.pkg);
   form({ title: 'Update', submit: 'Update', html: `<p>Update ${esc(p.name)} from version ${i.ver} to version ${p.ver}. The data products of this content are updated as well. The current version keeps providing data until the update is done.</p>${changesOf(p).filter(c => B.cmp(c[0], i.ver) > 0).map(c => `<p><b>${c[0]}</b> ${esc(c[2])}</p>`).join('')}`, onSubmit: () => { i.status = 'Updating'; B.job(6000, 'icDone', { id: i.id }); i.retry = true; B.log('Update', p.name); setTimeout(commit, 0); } }); };
 B.uninstall = i => { const p = pack(i.pkg);
   B.typeWord('Uninstall Intelligent Content', 'Uninstall', `<p>The SAP Datasphere and SAP Analytics Cloud content of <b>${esc(p.name)}</b> is deleted from the tenants where it was installed. Data products that other content or data packages use stay active.</p>`, () => { i.status = 'Uninstallation in progress'; B.log('Uninstall', p.name); B.job(5000, 'icGone', { id: i.id }); setTimeout(commit, 0); }); };
-B.J.icGone = a => { const i = B.inst(a.id); if (!i) return; const p = pack(i.pkg); S.inst = S.inst.filter(x => x !== i);
+B.J.icGone = a => { const i = B.inst(a.id); if (!i) return; const p = pack(i.pkg); S.inst = S.inst.filter(x => x !== i); S.acc = S.acc.filter(r => r.ic !== i.id);
   // a data product stays active while other installed content or an activated package on the same source system still uses it
   p.dps.forEach(n => { const d = B.dp(n, i.sys); if (!d.pkg && !S.inst.some(x => x.sys === i.sys && pack(x.pkg).dps.includes(n))) delete S.dps[B.dpKey(n, i.sys)]; });
   B.note('Uninstallation completed', `${p.name} was removed.`, 'Low', '#/bdc/content/' + p.key); if (location.hash.includes(i.id)) location.hash = '#/bdc/content?tab=installed'; };
