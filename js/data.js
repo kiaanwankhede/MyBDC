@@ -5,11 +5,14 @@ const SEED_VERSION = 1;
 
 const PCE = 'SAP S/4HANA Cloud Private Edition';
 const SFSF = 'SAP SuccessFactors';
+// system types, as SAP for Me and the cockpit write them
+const PUB = 'SAP S/4HANA Cloud Public Edition'; const T_BDC = 'SAP Business Data Cloud'; const T_DSP = 'SAP Datasphere'; const T_SAC = 'SAP Analytics Cloud'; const T_DBX = 'SAP Databricks'; const T_SNOW = 'SAP Snowflake';
+const T_CON = 'SAP Business Data Cloud Connect'; const T_COMP = 'SAP Datasphere, Data Composer'; const T_HANA = 'SAP HANA Cloud'; const T_HDL = 'SAP HANA Cloud, Data Lake'; const T_REL = 'SAP Reltio'; const T_IAS = 'SAP Cloud Identity Services';
 const NOTE_PREREQ = '3607594'; // the collection note SAP Help names for activation prerequisites
 
 /* Data packages: [key, area, category, version, minimum system version, data products].
    A data product is written "TechnicalName" or "TechnicalName:source1+source2" when it is derived from others. */
-const pk = (key, area, cat, ver, min, dps, extra = {}) => ({ key, type: 'Data Package', name: `SAP ${area} Data Products (${extra.sys === SFSF ? SFSF : PCE})`, area, cat, ver, min, sysType: extra.sys || PCE,
+const pk = (key, area, cat, ver, min, dps, extra = {}) => ({ key, type: 'Data Package', name: `SAP ${area} Data Products (${extra.sys || PCE})`, area, cat, ver, min, sysType: extra.sys || PCE,
   desc: `This Data Package contains Data Products for the ${extra.sys || PCE} area ${area}`, dps: dps.split(' '), ...extra });
 const PACKS = [
   { key: 'wci', type: 'Intelligent Content', name: 'Working Capital Insights', cat: 'Finance', ver: '1.7.2', min: '2022.0.0', sysType: PCE, app: 'WCI', story: 'SAP_IA_WorkingCapital', folder: 'Finance',
@@ -60,6 +63,8 @@ const PACKS = [
   pk('tim', 'Time Management', 'Human Resources', '1.1.0', '2505', 'AbsenceTypeAndCategory EmployeeTimeOff HCMDataConfiguration TimeAccount', { sys: SFSF }),
   pk('tal', 'Talent Management', 'Human Resources', '1.2.0', '2505', 'CareerDevelopmentLearningActivities CurriculumAssignments DaysToFill GoalStatus JobRequisition LearningClasses LearningCurriculaData LearningHistory', { sys: SFSF }),
 ];
+// the same areas for the public edition, whose data products come from the same business objects
+['xap', 'afc', 'fio', 'sal', 'src', 'sup'].forEach(k => { const p = PACKS.find(x => x.key === k); PACKS.push(pk(k + '-pub', p.area, p.cat, p.ver, '2508', p.dps.join(' '), { sys: PUB })); });
 const pack = key => PACKS.find(p => p.key === key);
 
 /* Change log of each package: versions newest first. "at" is the date SAP released it. */

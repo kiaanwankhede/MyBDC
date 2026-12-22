@@ -4,7 +4,7 @@
 const Ex = {
   P: { WB_FTE: 'Unable to extract metadata due to missing privilege Analysis Workbook.Read', PS_SALES_OVERVIEW: 'Unable to extract metadata due to network error' },
   st: k => S.kn.ext[k], sys: k => B.sys(k.split('~')[0]), api: k => k.endsWith('~api'), url: k => '#/bdc/extract/' + k,
-  keys() { const f = S.formations.flatMap(x => x.systems); return Object.keys(S.kn.ext).filter(k => f.includes(k.split('~')[0])); }, grp: k => k.startsWith('dsp') ? 'Assets and Data Products' : k === 'sac' ? 'Assets Only' : 'Data Products Only',
+  keys() { const f = S.formations.flatMap(x => x.systems); return Object.keys(S.kn.ext).filter(k => f.includes(k.split('~')[0])); }, grp: k => B.isT(k.split('~')[0], T_DSP) ? 'Assets and Data Products' : B.isT(k, T_SAC) ? 'Assets Only' : 'Data Products Only',
   own: k => ASSETS.filter(a => a.sys === k && !(S.kn.gone || []).includes(a.id)).map(a => Kn.make(a)), fails: k => Ex.api(k) ? [] : Ex.own(k).filter(a => (S.kn.ext[k].bad || {})[a.n]),
   objs(k) { const s = k.split('~')[0]; if (!this.api(k)) return this.own(k); return k === 'dsp~api' ? [] : Cat.list().filter(x => x.sys === s && x.life !== 'Inactive'); },
   status(k) { const e = this.st(k); return e.run ? 'In progress' : e.del ? 'Deleted' : e.out ? 'Outdated' : this.fails(k).length ? 'Synchronized with errors' : 'Synchronized'; },

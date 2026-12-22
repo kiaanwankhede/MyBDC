@@ -9,6 +9,8 @@ saved only in your browser. To start again, open the profile menu (top right) an
 
 ## Screens so far
 
+### SAP Business Data Cloud cockpit
+
 | Area | What you can do |
 |---|---|
 | Home | See installed content and the latest content, notifications, support, settings (language, themes) |
@@ -20,9 +22,19 @@ saved only in your browser. To start again, open the profile menu (top right) an
 | System | Session timeout, authentication with your own identity provider, notifications and email server, About |
 | Monitoring | Follow data loads, the Data Flow Monitor, the run history, and download error records |
 
+### SAP for Me (provisioning)
+
+| Area | What you can do |
+|---|---|
+| Applications | Enable the cockpit, then provision SAP Datasphere, SAP Analytics Cloud, SAP Databricks, SAP Snowflake, SAP Business Data Cloud Connect, Data Composer, SAP HANA Cloud, data lake and SAP Reltio with the steps of the real wizard |
+| Solutions, Resources, Quota | Follow, edit, retry, upgrade and delete solutions, sort them into folders and resource groups, activate the accounts, assign capacity units |
+| Customer Landscape | Synchronize systems, create and change formations by SAP's rules, read configuration parameters, renew the client certificate, ask for consent |
+| Capacity Unit Estimator | Estimate capacity units for a landscape, export and import it as a file, print it as PDF |
+| Several cockpits | A cockpit that you provision yourself opens empty and gets its own formations, content, catalog and users. *Switch Tenant* in the profile menu changes between them |
+
 ## For developers
 
-- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/xlsx-lite.js` the Excel reader, `js/bdc-*.js` the cockpit.
+- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/xlsx-lite.js` the Excel reader, `js/bdc-*.js` the cockpit, `js/me-*.js` SAP for Me.
 - `vendor/ui5.js` is a bundle of SAP's open-source UI5 Web Components (Apache-2.0). Rebuild it with `npm ci && npm run build` in `tools/ui5`.
 - Tests: `node tests/flows.js [name filter]` (needs Playwright).
 - What is guessed because no public source shows it: [GUESSES.md](GUESSES.md).

@@ -4,8 +4,10 @@
 const B = {
   pages: {}, ui: {},
   sys: id => S.systems.find(x => x.id === id),
-  sysOfType: t => S.systems.filter(x => x.type === t && S.formations.some(f => f.systems.includes(x.id))),
-  form: id => S.formations.find(f => f.id === id),
+  // S.systems also has systems that are in no formation of this cockpit; SAP for Me adds and removes them
+  inF: id => S.formations.some(f => f.systems.includes(id)), sysOfType: t => S.systems.filter(x => x.type === t && B.inF(x.id)), srcs: () => S.systems.filter(x => x.source && B.inF(x.id)), isT: (id, t) => (B.sys(id) || {}).type === t,
+  cockpit: () => B.sys(S.forme.ck), // the cockpit tenant that is open now
+  form: id => S.formations.find(f => f.id === id), inLoc: (i, t) => ((B.form(i.loc) || { systems: [] }).systems.map(B.sys)).find(x => x && x.type === t), // the tenant of a type that an installation uses
   sysName: s => s ? `${s.name} (${s.alias})` : '',
   locText: i => { const f = B.form(i.loc); if (!f) return ''; const d = f.systems.map(B.sys).filter(x => x && ['SAP Datasphere', 'SAP Analytics Cloud'].includes(x.type)).reverse(); return `${f.name}, ${d.map(x => `${x.type}(${x.name})`).join(', ')}`; },
   dt: iso => { if (!iso) return ''; const d = new Date(iso); return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} ${d.toLocaleTimeString('en-GB')}`; },
@@ -117,17 +119,19 @@ Products.bdc = {
     ]);
   },
   markNav: (ctx, nav) => Orca.mark(ctx, nav),
-  onPage(ctx, page) { Orca.title(page.bar || [{ label: 'SAP Business Data Cloud' }]); Orca.counts([S.notes.filter(n => !n.read).length]); B.sections(); },
-  profile(el) { showMenu(el, [{ label: 'Settings', icon: 'action-settings', fn: () => B.settings() }, { label: 'Request Roles', icon: 'key', fn: () => Sec.request() }, { label: 'MyBDC start page', icon: 'education', fn: () => go('#/') }, null, { label: 'Reset sample data', icon: 'refresh', fn: () => B.reset() }]); },
-  page(ctx) { if (!ctx.parts.length) ctx.hash = '#/bdc/home'; const f = B.pages[ctx.parts[0] || 'home'] || B.pages.home; return f(ctx); },
+  onPage(ctx, page) { Orca.title(page.bar || [{ label: 'SAP Business Data Cloud' }]); Orca.counts([S.notes.filter(n => !n.read).length]); Orca.tabs(); B.sections(); },
+  profile(el) { showMenu(el, [{ label: 'Settings', icon: 'action-settings', fn: () => B.settings() }, { label: 'Request Roles', icon: 'key', fn: () => Sec.request() }, ...(Me.cockpits().length > 1 ? [{ label: 'Switch Tenant', icon: 'switch-views', fn: () => Me.pickCockpit() }] : []), { label: 'MyBDC start page', icon: 'education', fn: () => go('#/') }, null, { label: 'Reset sample data', icon: 'refresh', fn: () => B.reset() }]); },
+  page(ctx) { if (!ctx.parts.length) ctx.hash = '#/bdc/home'; if (!B.cockpit() || B.cockpit().gone) return B.noTenant(); const f = B.pages[ctx.parts[0] || 'home'] || B.pages.home; return f(ctx); },
 };
+// the only cockpit was deleted in SAP for Me
+B.noTenant = () => ({ cls: 'opage', title: T_BDC, html: `<div class="obody"><ui5-illustrated-message name="NoData" title-text="No cockpit is provisioned" subtitle-text="Enable SAP Business Data Cloud Core in SAP for Me first.">${btn('Open SAP for Me', () => go('#/forme/bdc/apps'), 'primary')}</ui5-illustrated-message></div>` });
 B.reset = () => confirmDlg('Reset sample data', 'Delete everything you did in MyBDC and start again from the sample data?', () => { resetState(); B.ui = {}; go('#/bdc'); toast('Sample data reset'); }, 'Reset', true);
 
 /* ---------- Home ---------- */
 B.pages.home = () => {
   const rows = [...S.inst].sort((a, b) => a.mod < b.mod ? 1 : -1).slice(0, 5);
   const inst = new Set(S.inst.map(i => i.pkg));
-  const latest = [...PACKS].filter(p => !inst.has(p.key)).sort((a, b) => (a.isNew || 99) - (b.isNew || 99)).slice(0, 3);
+  const latest = B.available().filter(p => !inst.has(p.key)).sort((a, b) => (a.isNew || 99) - (b.isNew || 99)).slice(0, 3);
   return { cls: 'opage', title: 'SAP Business Data Cloud', bar: [{ label: 'SAP Business Data Cloud' }], html: `
     <div class="ohero"><div><h1>Welcome to SAP Business Data Cloud Cockpit</h1><p>SAP Business Data Cloud is a fully managed SaaS solution for data and analytics with a suite of pre-built applications connecting to your most important business processes, giving line-of-business leaders complete context to make faster decisions.</p>
       <ui5-button design="Default" data-cb="${cb(() => window.open('https://help.sap.com/docs/business-data-cloud', '_blank', 'noopener'))}">Learn More</ui5-button></div>${B.heroArt}</div>
@@ -136,7 +140,7 @@ B.pages.home = () => {
       return `<tr><td><a class="olink ell" href="#/bdc/content/${i.id}" title="${esc(p.name)}">${esc(p.name)}</a></td><td class="mut">${p.type}</td><td class="mut">${esc(B.sysName(B.sys(i.sys)))}</td><td class="mut"><span class="ell" title="${esc(B.locText(i))}">${esc(B.locText(i))}</span></td><td>${B.stat(B.status(i))}</td><td class="ochv"><a href="#/bdc/content/${i.id}" aria-label="Open"><ui5-icon name="slim-arrow-right"></ui5-icon></a></td></tr>`; }).join('')}</tbody></table>`
       : `<div class="onone"><ui5-illustrated-message name="NoData" design="Spot" title-text="You have not installed any content or packages yet." subtitle-text="Select content or a package and initiate installation."></ui5-illustrated-message></div>`}</section>
     <h2 class="oh2">Latest Content and Packages</h2>
-    <div class="ocards">${latest.map(p => `<a class="ocard" href="#/bdc/content/${p.key}"><div class="och">${B.tile(p)}<div><b class="ell">${esc(p.name)}</b><span>${p.type}</span></div></div><p>${esc(p.desc)}</p></a>`).join('')}</div></div>` };
+    <div class="ocards">${latest.map(p => `<a class="ocard" href="#/bdc/content/${p.key}"><div class="och">${B.tile(p)}<div><b class="ell">${esc(p.name)}</b><span>${p.type}</span></div></div><p>${esc(p.desc)}</p></a>`).join('')}</div>${latest.length ? '' : `<section class="obox nohead"><div class="onone">${B.noContent}</div></section>`}</div>` };
 };
 // own drawing: clouds and a satellite over a night circle, in the colours of the cockpit banner
 B.heroArt = `<svg class="oart" viewBox="0 0 470 236" aria-hidden="true"><g fill="#d5edff"><rect x="8" y="50" width="130" height="50" rx="25"/><rect x="46" y="26" width="132" height="52" rx="26"/><rect x="124" y="176" width="76" height="26" rx="13"/></g><circle cx="330" cy="104" r="184" fill="#0a1444"/>
@@ -163,7 +167,7 @@ B.notifications = el => {
   draw(); document.body.appendChild(pop); pop.opener = el; pop.open = true;
 };
 B.support = () => infoDlg('Support', `<p>Before you create a case, check the availability of your region and collect the correlation ID of the failed action.</p>
-  ${B.facts([['Tenant', esc(B.sys('bdc').name)], ['Tenant ID', '7d0c3f52-41aa-4e0e-9a7e-52b1c60fd9e1'], ['Region', 'cf-eu10'], ['Version', '2026.24.3']])}
+  ${B.facts([['Tenant', esc(B.cockpit().name)], ['Tenant ID', Sys.id()], ['Region', 'cf-' + B.cockpit().dc], ['Version', Sys.VER]])}
   <p style="margin-top:1rem"><a href="https://support.sap.com" target="_blank" rel="noopener">SAP Support Portal</a> &nbsp; <a href="https://www.sap.com/about/trust-center/cloud-service-status.html" target="_blank" rel="noopener">SAP Trust Center</a></p>`);
 B.THEMES = { 'Morning Horizon (Light)': 'sap_horizon', 'High Contrast White (Horizon)': 'sap_horizon_hcw', 'High Contrast Black (Horizon)': 'sap_horizon_hcb' };
 B.theme = () => { const t = B.THEMES[(S.set || {}).theme] || 'sap_horizon'; if (document.documentElement.dataset.theme !== t) { document.documentElement.dataset.theme = t; window.UI5.setTheme(t); } };

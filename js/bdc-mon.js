@@ -2,11 +2,13 @@
 'use strict';
 const BAR_L = { icon: 'it-system', label: 'System Landscape', href: '#/bdc/landscape' };
 const BAR_M = { icon: 'sys-monitor', label: 'Monitoring', href: '#/bdc/monitoring' };
-B.pages.landscape = () => ({ cls: 'opage', title: BAR_L.label, bar: [BAR_L], html: B.title(BAR_L.label) + '<div class="obody">' + S.formations.map(f =>
+B.pages.landscape = () => ({ cls: 'opage', title: BAR_L.label, bar: [BAR_L], html: B.title(BAR_L.label) + '<div class="obody">' + (S.formations.length ? '' : B.noForm()) + S.formations.map(f =>
   B.list(f.name, [{ h: 'System Name', w: '22%', f: s => esc(s.name) + (s.alias ? ` (${s.alias})` : '') }, { h: 'System Type', w: '24%', f: s => esc(s.label) }, { h: 'System Version', w: '12%', f: s => esc(s.ver) }, { h: 'URL', w: '30%', f: s => `<a class="olink thin ell" href="javascript:void 0" title="${esc(s.url)}" data-cb="${cb(() => B.openSystem(s))}">${esc(s.url)}</a>` },
     { h: '', f: s => s.source ? btn('Test Connection', () => B.testConn(s), 'ghost') : '' }], f.systems.map(B.sys), { id: 'land-' + f.id })).join('') + '</div>' });
-B.openSystem = s => { if (s.type === 'SAP Business Data Cloud') return go('#/bdc/home');
-  infoDlg(s.name, B.facts([['System Type', esc(s.type)], ['URL', esc(s.url)], ['Formation', esc(S.formations.filter(f => f.systems.includes(s.id)).map(f => f.name).join(', '))]]) + '<p class="muted">MyBDC does not have the screens of this system yet.</p>'); };
+// a new cockpit has no systems yet
+B.noForm = () => `<ui5-illustrated-message name="NoData" title-text="No systems are connected" subtitle-text="Create a formation with this cockpit and your business applications in SAP for Me.">${btn('Open SAP for Me', () => go('#/forme/bdc/landscape/formations'), 'primary')}</ui5-illustrated-message>`;
+B.openSystem = s => { if (s.type === T_BDC) return go('#/bdc/home'); const sol = S.forme.sols.find(x => x.sys === s.id);
+  infoDlg(s.name, B.facts([['System Type', esc(s.type)], ['URL', esc(s.url)], ['Formation', esc(Me.inForms(s.id).map(f => f.name).join(', ')) || '-'], ...(s.dc ? [['Data Center', esc(dcName(s.dc))]] : []), ...(s.full ? [['Version', esc(s.full)]] : [])]) + (sol ? `<p>${Me.link('Show the solution in SAP for Me', () => { $$('ui5-dialog[open]').forEach(d => { d.open = false; }); go(Me.url('resources', 't-' + sol.id)); })}</p>` : '')); };
 B.testConn = s => {
   const { d, close } = dialogShell('Test Connection', 'sm');
   d.innerHTML = '<div style="padding:2rem;text-align:center"><ui5-busy-indicator active size="M" text="Testing the connection"></ui5-busy-indicator></div>';
@@ -29,7 +31,7 @@ B.pages.monitoring = ctx => {
   if (ctx.parts[1] === 'dp') return B.monDp(ctx); if (ctx.parts[1]) return B.monObj(ctx);
   const tab = ctx.q.tab === 'content' ? 'content' : 'dp'; const F = B.ui.monF = B.ui.monF || { sys: '', st: '', type: '' };
   const pick = (k, label, opts) => `<div class="ofil"><ui5-label show-colon>${label}</ui5-label><ui5-select accessible-name="${label}" data-chg="${cb(el => { F[k] = el.selectedOption.getAttribute('value'); render(); })}">${[['', 'All'], ...opts].map(([v, l]) => `<ui5-option value="${esc(v)}" ${F[k] === v ? 'selected' : ''}>${esc(l)}</ui5-option>`).join('')}</ui5-select></div>`;
-  const srcs = S.systems.filter(s => s.source).map(s => [s.id, B.sysName(s)]); let body;
+  const srcs = B.srcs().map(s => [s.id, B.sysName(s)]); let body;
   if (tab === 'dp') {
     const rows = Object.keys(S.dps).map(k => { const [n, sys] = k.split('@'); return { k, n, sys, d: S.dps[k], run: B.runs(n, sys)[0], st: B.dpLoad(n, sys) }; }).filter(r => r.d.life === 'Active' && (!F.sys || r.sys === F.sys) && (!F.st || r.st === F.st)).sort((a, b) => a.n.localeCompare(b.n));
     body = `<div class="ofils">${pick('sys', 'Source System', srcs)}${pick('st', 'Data Load Status', ['Active', 'Warning', 'Data Loading Error'].map(x => [x, x]))}</div>` + B.list('Data Products', [{ h: 'Data Product Name', w: '18%', f: r => `<span class="olife">${esc(r.n)}</span>` }, { h: 'Version', w: '7%', f: r => r.d.ver }, { h: 'Source', w: '13%', f: r => esc(B.sys(r.sys).name) }, { h: 'Start Time', w: '13%', sort: r => r.run.at, f: r => B.dt(r.run.at) }, { h: 'Total Runtime', w: '10%', f: r => B.dur(r.run.ms) }, { h: 'Total Records', w: '9%', f: r => fmtNum(r.run.recs) }, { h: 'Dropped Records', w: '9%', f: r => fmtNum(r.run.drop) }, { h: 'Data Load Status', w: '11%', f: r => B.stat(r.st) }, { h: 'Lifecycle Status', f: r => B.stat(r.d.life) }], rows, { id: 'mdp', chevron: r => '#/bdc/monitoring/dp/' + encodeURIComponent(r.k), empty: 'No data products match the filters.' });

@@ -25,16 +25,18 @@ const COL_TYPE = c => /Amount|Salary|Weight|Quantity|Score|TSNE|FTE/.test(c) ? '
 const colLabel = c => dpLabel(c.replace(/_/g, ' ')).replace(/ID$/, ' ID').replace(/\s+/g, ' ');
 const entsOf = n => { const m = DP_ENT[n] || { [n]: `*${n} ${n}Type CompanyCode CreationDate LastChangeDate CreatedByUser!`, [n + 'Text']: `*${n} *Language ${n}Name` };
   return Object.entries(m).map(([e, cols]) => ({ n: e, label: colLabel(e), cols: cols.split(' ').map(c => ({ key: c[0] === '*', sens: c.endsWith('!!'), pers: c.endsWith('!'), n: c.replace(/[*!]/g, '') })).map(c => ({ ...c, label: colLabel(c.n), type: COL_TYPE(c.n) })) })); };
-const LOB = p => ({ Finance: 'Finance', Sales: 'Sales', 'Human Resources': 'Human Resources' }[p.cat] || { src: 'Sourcing and Procurement', sup: 'Supply Chain', man: 'Manufacturing', ast: 'Asset Management', rnd: 'R&D / Engineering', ser: 'Service', ret: 'Sales' }[p.key] || 'Cross-Topic');
+const LOB = p => ({ Finance: 'Finance', Sales: 'Sales', 'Human Resources': 'Human Resources' }[p.cat] || { src: 'Sourcing and Procurement', sup: 'Supply Chain', man: 'Manufacturing', ast: 'Asset Management', rnd: 'R&D / Engineering', ser: 'Service', ret: 'Sales' }[p.key.split('-')[0]] || 'Cross-Topic');
 /* data products made inside the formation (not by an SAP source system) */
 const OWN_DPS = [{ n: 'CompanyCodeClustering', sys: 'dbx', label: 'Company Code Clustering Data Product', ver: '1.0.0', at: '2026-09-09T08:02:46Z',
   desc: 'Data asset for company code clustering from SAP Databricks', long: 'This data product contains the data used for the company clustering prediction model. Company codes with a similar payment and cash flow behaviour get the same cluster number. The prepared data is reduced to two dimensions, so the clusters can be shown in a chart.' }];
-/* where a data product can be installed. loc: what a location is called in that system */
+/* where a data product can be installed: what a location is called, the locations of the sample system, those of a new system */
 const TARGETS = {
-  dsp: { loc: 'Space', list: ['SALES_ANALYTICS', 'FINANCE_PLANNING', 'HR_REPORTING', 'SPACE_ARCHER'] },
-  dbx: { loc: 'Workspace', list: ['bestrun-ml', 'bestrun-finance'] },
-  snow: { loc: 'Account', list: ['BESTRUN_ANALYTICS'] },
+  [T_DSP]: ['Space', { dsp: ['SALES_ANALYTICS', 'FINANCE_PLANNING', 'HR_REPORTING', 'SPACE_ARCHER'] }, ['SPACE_ARCHER']],
+  [T_DBX]: ['Workspace', { dbx: ['bestrun-ml', 'bestrun-finance'] }, ['default-workspace']],
+  [T_SNOW]: ['Account', { snow: ['BESTRUN_ANALYTICS'] }, ['MAIN_ACCOUNT']],
+  [T_HANA]: ['Instance', {}, []], [T_CON]: ['Connection', {}, []], // the only location is the system itself
 };
+const target = id => { const x = B.sys(id); const t = x && TARGETS[x.type]; return t && { loc: t[0], list: t[1][id] || (t[2].length ? t[2] : [x.name]) }; };
 const TC_TEXT = '<p>You may use this data product in accordance with the <b>terms and conditions</b> of BestRun:</p><ul><li>Use the data only for the purpose you state in the access request.</li><li>Do not copy the data to systems outside the formation.</li><li>End your agreement when you no longer need the data.</li></ul>';
 const SEED_USERS = [
   { id: 'AARCHER', first: 'Alex', last: 'Archer', name: 'Alex Archer', email: 'alex.archer@bestrun.example', roles: ['BD Administrator', 'Catalog Administrator', 'System Owner'], on: '2026-07-01T06:00:00Z', last_on: '2026-12-21T04:30:00Z', active: true },
@@ -45,7 +47,7 @@ const SEED_USERS = [
 const accId = () => guid().replace(/-/g, '').toUpperCase();
 const newReq = o => ({ id: accId(), on: now(), start: '', end: '', comment: '', links: [], tc: null, status: 'Awaiting Approval', inst: 'Not Installed', through: 'Catalog', act: [], method: '', ...o });
 // SAP Help, "System-Created Access Requests and Agreements": installing intelligent content creates approved agreements
-const icAgreements = i => pack(i.pkg).dps.map(n => newReq({ dp: n + '@' + i.sys, target: 'dsp', loc: B.sys(i.sys).type === SFSF ? 'SAP_SF' : 'SAP_S4H', by: 'System', on: i.start, start: i.end || now(), status: 'Current', inst: 'Installed', through: 'Intelligent Content', comment: 'Installed with ' + pack(i.pkg).name, ic: i.id, method: 'Replication',
+const icAgreements = i => pack(i.pkg).dps.map(n => newReq({ dp: n + '@' + i.sys, target: (B.inLoc(i, T_DSP) || {}).id || 'dsp', loc: B.sys(i.sys).type === SFSF ? 'SAP_SF' : 'SAP_S4H', by: 'System', on: i.start, start: i.end || now(), status: 'Current', inst: 'Installed', through: 'Intelligent Content', comment: 'Installed with ' + pack(i.pkg).name, ic: i.id, method: 'Replication',
   act: [{ by: 'System', t: 'approved the access request.', at: i.end || now(), c: '' }, { by: 'System', t: 'created the access request.', at: i.start, c: '' }] }));
 (window.AFTER_LOAD = window.AFTER_LOAD || []).push(() => {
   if (!S.users) S.users = JSON.parse(JSON.stringify(SEED_USERS));
