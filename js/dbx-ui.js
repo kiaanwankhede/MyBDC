@@ -63,7 +63,7 @@ const DX = { nav: [], news: [], pages: {}, hooks: {} };
   const run = (e, a, el = near(e, a)) => { const fn = el && REG.get(el.dataset[a]); if (!fn) return false; fn(el, e); return true; };
   document.addEventListener('click', e => { const el = near(e, 'dc'); if (el) { if (el.tagName === 'A' && !el.getAttribute('href')) e.preventDefault(); run(e, 'dc', el); } });
   document.addEventListener('change', e => run(e, 'dh'));
-  document.addEventListener('input', e => run(e, 'di'));
+  document.addEventListener('input', e => { run(e, 'di'); const f = e.target.isConnected && e.target.closest('.dfld'); if (f && f.querySelector('.derr') && !e.target.closest('.dsel')) { f.querySelectorAll('.err').forEach(x => x.classList.remove('err')); f.querySelectorAll('.derr').forEach(x => x.remove()); } }); // a message goes away as soon as the text changes
   document.addEventListener('dblclick', e => run(e, 'dd'));
   document.addEventListener('focusout', e => run(e, 'db'));
   document.addEventListener('mouseover', e => run(e, 'dv'));

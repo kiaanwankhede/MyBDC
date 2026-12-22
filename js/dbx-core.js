@@ -15,7 +15,7 @@
   // data centre of SAP -> cloud and region of the SAP Databricks account
   const REGION = { eu10: 'aws:eu-central-1', eu11: 'aws:eu-central-1', us10: 'aws:us-east-1', us11: 'aws:us-west-2', ap10: 'aws:ap-southeast-2', ap11: 'aws:ap-southeast-1', jp10: 'aws:ap-northeast-1', ca10: 'aws:ca-central-1', br10: 'aws:sa-east-1', in30: 'gcp:asia-south1', eu20: 'azure:westeurope', us20: 'azure:westus2', us21: 'azure:eastus', ap21: 'azure:southeastasia', eu30: 'gcp:europe-west3', us30: 'gcp:us-central1', sa30: 'gcp:me-central2' };
   const PREF = { theme: 'light', navOpen: true };
-  const st = () => { if (!S.dbx) S.dbx = { v: 1, acc: {}, in: false, last: '', pref: {} }; S.dbx.pref = { ...PREF, ...S.dbx.pref }; return S.dbx; };
+  const st = () => { if (!S.dbx) S.dbx = { v: 1, acc: {}, in: false, last: '', pref: {} }; Object.keys(PREF).forEach(k => { if (S.dbx.pref[k] === undefined) S.dbx.pref[k] = PREF[k]; }); return S.dbx; };
   DX.st = st; DX.pref = () => st().pref;
   const systems = () => S.systems.filter(x => x.type === T_DBX);
   DX.acc = id => { const s = st(); const sys = S.systems.find(x => x.id === id); if (!sys) return null; if (!s.acc[id]) { s.acc[id] = seedAcc(sys); save(); } return s.acc[id]; };
