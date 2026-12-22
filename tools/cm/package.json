@@ -1,0 +1,23 @@
+{
+  "name": "mybdc-browser-parts",
+  "private": true,
+  "type": "module",
+  "description": "Builds vendor/cm.js (CodeMirror 6, MIT) and js/dbx-icons.js (Lucide icons, ISC). Run: npm install --ignore-scripts && npm run build",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --minify --format=iife --target=es2020 --legal-comments=none --outfile=../../vendor/cm.js && node icons.js"
+  },
+  "dependencies": {
+    "@codemirror/lang-json": "^6.0.1",
+    "@codemirror/lang-markdown": "^6.3.0",
+    "@codemirror/lang-python": "^6.1.6",
+    "@codemirror/lang-sql": "^6.8.0",
+    "@codemirror/legacy-modes": "^6.4.0",
+    "@codemirror/merge": "^6.7.0",
+    "@lezer/highlight": "^1.2.1",
+    "codemirror": "^6.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "lucide-static": "^0.468.0"
+  }
+}

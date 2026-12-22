@@ -92,6 +92,7 @@ function render() {
   else if (P.markNav) P.markNav(ctx, nav); else if (nav) selectNav(nav, ctx);
   if (P.notifications) { const n = P.notifications().filter(x => !x.read).length; const sb = $('#shell'); if (sb) sb.notificationsCount = n ? String(n) : ''; }
   const main = $('#main');
+  if (P.paint) { P.paint(main, page, ctx); if (page.after) page.after(); if (window.PR) PR.onRender(ctx); return; } // SAP Databricks changes only what is different
   main.innerHTML = `<div class="page ${page.full ? 'full' : ''} ${page.cls || ''}">${page.html}</div>`;
   // a product adds its level breadcrumbs and a page may add its own: join them into one trail
   const trails = $$('.page > ui5-breadcrumbs.crumbs', main);

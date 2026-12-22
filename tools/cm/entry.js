@@ -1,0 +1,23 @@
+// The parts of CodeMirror 6 that MyBDC uses, in one file for the browser (window.CM)
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, placeholder, Decoration, ViewPlugin, WidgetType, hoverTooltip, showTooltip, gutter, GutterMarker } from '@codemirror/view';
+import { EditorState, Compartment, StateField, StateEffect, Prec, EditorSelection, RangeSetBuilder, RangeSet } from '@codemirror/state';
+import { history, historyKeymap, defaultKeymap, indentWithTab, toggleComment, undo, redo, indentMore, indentLess, copyLineDown, deleteLine, moveLineUp, moveLineDown } from '@codemirror/commands';
+import { syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput, foldGutter, foldKeymap, codeFolding, foldAll, unfoldAll, StreamLanguage, syntaxTree, indentUnit, LanguageSupport } from '@codemirror/language';
+import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, startCompletion, acceptCompletion, completeFromList, snippetCompletion } from '@codemirror/autocomplete';
+import { search, searchKeymap, highlightSelectionMatches, openSearchPanel, closeSearchPanel } from '@codemirror/search';
+import { linter, lintGutter, setDiagnostics } from '@codemirror/lint';
+import { python, pythonLanguage } from '@codemirror/lang-python';
+import { sql, SQLDialect } from '@codemirror/lang-sql';
+import { markdown } from '@codemirror/lang-markdown';
+import { json } from '@codemirror/lang-json';
+import { yaml } from '@codemirror/legacy-modes/mode/yaml';
+import { shell } from '@codemirror/legacy-modes/mode/shell';
+import { MergeView, unifiedMergeView } from '@codemirror/merge';
+import { tags } from '@lezer/highlight';
+window.CM = { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, placeholder, Decoration, ViewPlugin, WidgetType, hoverTooltip, showTooltip, gutter, GutterMarker,
+  EditorState, Compartment, StateField, StateEffect, Prec, EditorSelection, RangeSetBuilder, RangeSet,
+  history, historyKeymap, defaultKeymap, indentWithTab, toggleComment, undo, redo, indentMore, indentLess, copyLineDown, deleteLine, moveLineUp, moveLineDown,
+  syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput, foldGutter, foldKeymap, codeFolding, foldAll, unfoldAll, StreamLanguage, syntaxTree, indentUnit, LanguageSupport,
+  autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, startCompletion, acceptCompletion, completeFromList, snippetCompletion,
+  search, searchKeymap, highlightSelectionMatches, openSearchPanel, closeSearchPanel, linter, lintGutter, setDiagnostics,
+  python, pythonLanguage, sql, SQLDialect, markdown, json, yaml: () => StreamLanguage.define(yaml), shell: () => StreamLanguage.define(shell), MergeView, unifiedMergeView, tags };
