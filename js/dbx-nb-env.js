@@ -32,7 +32,7 @@
     try { out.deps = await need(w, e); } catch (x) { fail(o, `ERROR: ${x.message}\n`); return out; } r.envs = out.deps.length ? { st: 'run', log: '' } : r.envs && r.envs.st === 'run' ? { st: 'ok', log: '' } : null; if (out.deps.length) NB.say(); return out; };
   NV.done = (o, m) => { if (m.ok) { rt(o).envs = { st: 'ok', log: m.log, got: m.got }; NB.say(); } else fail(o, m.log); };
   const fail = (o, log) => { rt(o).envs = { st: 'err', log }; note('The environment is not complete', `The packages of “${esc(o.n)}” could not be installed. The session runs without them.`, 'error', { act: link('Show pip logs', () => logs(o)) }); NB.say(); };
-  const logs = o => { const t = (rt(o).envs || {}).log || ''; dlg({ title: 'Pip logs', w: 760, body: `<pre class="dcodeb wrap nvlog">${esc(t.trim())}</pre>`, foot: [{ l: 'Copy', fn: () => { DX.copyT(t, 'Logs'); return false; } }, { l: 'Close', k: 'primary' }] }); }; NV.logs = logs;
+  const logs = o => { if (!o.file && NB.docks.some(x => x.k === 'pip')) { const r = rt(o); r.dk = { ...(r.dk || {}), k: 'pip' }; if (innerWidth < 900) FR.panel(DX.ctx().ws, ''); render(); return; } const t = (rt(o).envs || {}).log || ''; dlg({ title: 'Pip logs', w: 760, body: `<pre class="dcodeb wrap nvlog">${esc(t.trim())}</pre>`, foot: [{ l: 'Copy', fn: () => { DX.copyT(t, 'Logs'); return false; } }, { l: 'Close', k: 'primary' }] }); }; NV.logs = logs;
 
   /* ---------- the pane ---------- */
   const draft = o => { const r = rt(o); if (!r.envd) r.envd = JSON.parse(JSON.stringify(NV.of(o))); return r.envd; }; const pack = e => ({ ...e, deps: e.deps.map(x => x.trim()).filter(Boolean) }); const dirty = o => { const d = rt(o).envd; return !!d && JSON.stringify(pack(d)) !== JSON.stringify(pack(NV.of(o))); }; NV.dirty = dirty;

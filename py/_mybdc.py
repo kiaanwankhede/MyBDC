@@ -13,6 +13,7 @@ import keyword
 import linecache
 import os
 import re
+import signal
 import sys
 import time
 import tokenize
@@ -28,7 +29,7 @@ OWN = "/mybdc/"  # the packages of MyBDC: they stay out of tracebacks
 
 main = types.ModuleType("__main__")
 ns = main.__dict__
-state = {"n": 0, "cell": "", "trees": {}, "limit": 10_000_000, "used": 0, "new": {}, "modules": {}, "cwd": "/"}
+state = {"n": 0, "cell": "", "trees": {}, "limit": 10_000_000, "used": 0, "new": {}, "modules": {}, "errors": {}, "cwd": "/"}
 _ask = _out = _show = None
 
 
@@ -268,12 +269,20 @@ def run(cell, src, opts):
         ns[n] = _frame(t)
     before = {k: id(v) for k, v in ns.items()}
     res = {"st": "ok"}
+    if o.get("first", True):
+        state["errors"].pop(cell, None)
+    dbg = _debugger(o["dbg"]) if o.get("dbg") else None
+    signal.signal(signal.SIGINT, _cut)
     try:
         if state.get("reload") in ("1", "2", "3", "all", "complete", "explicit") and o.get("first", True):
             reload()
+        if dbg:
+            dbg.on()
         src = _cell_magic(src)
         if src is not None:
             _exec(read(src, name), name)
+        if dbg:
+            dbg.off()
         figures()
     except Exit as e:
         res = {"st": "exit", "v": e.value}
@@ -282,20 +291,50 @@ def run(cell, src, opts):
     except KeyboardInterrupt:
         res = {"st": "stop"}
     except BaseException as e:
-        if type(e).__name__ == "Stop" and type(e).__module__ == "pyspark._rt":
+        if dbg:
+            dbg.off()
+        if (type(e).__module__, type(e).__name__) in (("pyspark._rt", "Stop"), ("_dbg", "Quit")):
             res = {"st": "stop"}
         else:
             res = {"st": "err", **error(e)}
             _close()
+            state["errors"][cell] = e  # the debugger can go back to it
+            while len(state["errors"]) > 5:
+                state["errors"].pop(next(iter(state["errors"])))
+    finally:
+        if dbg:
+            dbg.end()
     try:
         res["df"] = frames(before)
-    except Exception:
+    except BaseException:  # after Cancel the page answers no more questions of this cell
         res["df"] = []
     note()
     here = dict(os.environ), os.getcwd()
     if here != state["env"]:
         res["env"] = state["env"] = here
     return json.dumps(res)
+
+
+def _cut(number, frame):
+    """Cancel stops the code of the person. When that code is done already, there is nothing to stop any more."""
+    while frame is not None:
+        if frame.f_code in LIVE:
+            raise KeyboardInterrupt
+        frame = frame.f_back
+
+
+def _debugger(o):
+    """The debugger of a cell. It is loaded when somebody debugs."""
+    import _dbg
+    _dbg.start(o)
+    return _dbg
+
+
+def after(cell, opts):
+    """Opens the debugger at the error of a cell. Gives false when the error is not known any more."""
+    import _dbg
+    e = state["errors"].get(cell)
+    return bool(e) and _dbg.error(json.loads(opts), e)
 
 
 def _exec(tree, name):
@@ -313,6 +352,9 @@ def _exec(tree, name):
         v = _go(compile(ast.Expression(last.value), name, "eval", flags))
         if v is not None:
             echo(v)
+
+
+LIVE = {_exec.__code__}  # the functions that run code of the person
 
 
 def _go(code):
@@ -596,7 +638,9 @@ def _m_timeit(arg, body=None):
     sys.stdout.write(f"{_time_text(m)} ± {_time_text(s)} per loop (mean ± std. dev. of {len(r)} runs, {n:,} loop{'s' if n > 1 else ''} each)\n")
 
 
-def _user():
+def _user(space=None):
+    if space is not None:  # the names inside of a function, for the debugger
+        return {k: v for k, v in space.items() if not k.startswith(("__", ".")) and not isinstance(v, types.ModuleType)}
     return {k: v for k, v in ns.items() if not k.startswith("_") and k not in state["given"] and not isinstance(v, types.ModuleType)}
 
 
@@ -779,11 +823,11 @@ def system(cmd, quiet=False):
 
 
 # ---------- what the page wants to know ----------
-def variables():
+def variables(space=None):
     """All variables for the panel Variables."""
     out = []
     S = sys.modules.get("pyspark.sql.connect.dataframe")
-    for k, v in _user().items():
+    for k, v in _user(space).items():
         t = type(v)
         x = {"n": k, "t": t.__name__, "v": ""}
         try:
@@ -808,8 +852,9 @@ def variables():
     return json.dumps(sorted(out, key=lambda x: x["n"].lower()))
 
 
-def complete(src, pos):
+def complete(src, pos, space=None):
     """Names for the cursor position: variables, attributes, keywords and columns of a DataFrame."""
+    names = ns if space is None else space
     text = src[:pos]
     m = re.search(r"([A-Za-z_][\w.\[\]'\"()]*)?$", text)
     word = m[0] or ""
@@ -833,7 +878,7 @@ def complete(src, pos):
     if key:  # df["col
         last = key[3]
         try:
-            v = eval(key[1], ns)
+            v = eval(key[1], names)
             keys = list(v.keys()) if isinstance(v, dict) else [str(c) for c in v.columns]
         except Exception:
             keys = []
@@ -861,22 +906,22 @@ def complete(src, pos):
     if dot:
         if re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", head):
             try:
-                v = eval(head, ns)
+                v = eval(head, names)
                 add(sorted(set(dir(v))), v)
             except Exception:
                 pass
     else:
         last = re.search(r"\w*$", word)[0]
         if last or not word:
-            for k, v in ns.items():
+            for k in names:
                 add([k])
             add(dir(builtins), builtins)
             add([k for k in keyword.kwlist], None)
             for x in out:
                 if x["l"] in keyword.kwlist:
                     x["k"] = "keyword"
-                elif x["k"] == "variable" and x["l"] in ns:
-                    v = ns[x["l"]]
+                elif x["k"] == "variable" and x["l"] in names:
+                    v = names[x["l"]]
                     x["k"] = "class" if inspect.isclass(v) else "module" if inspect.ismodule(v) else "function" if callable(v) else "variable"
     seen = {}
     for x in out:

@@ -99,7 +99,7 @@
   // how: cell (chosen cells), all, above, below. text: only a part of the cell
   NB.run = (w, o, L, x = {}) => {
     if (lvl(w, o) < 2) { OB.no('RUN'); return; } const r = rt(o); L = L.filter(c => c && !r.Q.some(j => j.id === c.id) && !(r.run && r.run.id === c.id && !x.text)); if (!L.length) return;
-    r.first = r.first || L[0].id; L.forEach(c => r.Q.push({ id: c.id, text: x.text, from: x.from || 0, batch: !!x.batch || L.length > 1, then: x.then })); if (L.length > 1) DX.audit(w, 'notebook', 'submitCommand', { notebookId: o.file || o.id, commandCount: String(L.length) }); render(); return pump(w, o);
+    r.first = r.first || L[0].id; L.forEach(c => r.Q.push({ id: c.id, text: x.text, from: x.from || 0, batch: !!x.batch || L.length > 1, then: x.then, dbg: x.dbg })); if (L.length > 1) DX.audit(w, 'notebook', 'submitCommand', { notebookId: o.file || o.id, commandCount: String(L.length) }); render(); return pump(w, o);
   };
   NB.runAll = (w, o, x) => NB.run(w, o, o.cells.filter(c => kind(o, c) !== 'md' && c.t.trim()), { batch: true, ...x });
   const pump = async (w, o) => {
@@ -111,7 +111,9 @@
   const charge = (w, o, ms) => { if (isWh(o) || ms < 200) return; const e = o.env || {}; const j = o.job || {}; const pol = j.pol !== undefined ? j.pol : e.pol || (DX.pol ? DX.pol.def(w) : ''); DX.meter(w, j.id ? 'JOBS' : 'INTERACTIVE', Math.max(ms, 1000) / 36e5 * (e.mem === 'high' ? 4 : 2), { ...(j.id ? { job_id: String(j.id), ...(j.n ? { job_name: j.n } : {}) } : {}), notebook_id: o.file || o.ghost || o.id, notebook_path: OB.path(w, o.ghost && OB.get(w, o.ghost) || o), ...(pol ? { usage_policy_id: pol } : {}) }); };
   // one cell -> ok | err | stop | skip
   const one = async (w, o, c, j) => {
-    const r = rt(o); const text = j.text === undefined ? c.t : j.text; const k = kind(o, j.text === undefined ? c : text); if (k === 'md') { return 'ok'; } const run = r.run = { id: c.id, at: Date.now(), k, text, from: j.from, stop: null, cut: false, ids: [], wait: '' }; const m = magic(text); const set = (st, x) => { c.run = { at: now(), ms: Date.now() - run.at, st, by: DX.me(w), on: NB.comName(w, o), ...x }; };
+    const r = rt(o); const text = j.text === undefined ? c.t : j.text; const k = kind(o, j.text === undefined ? c : text); if (k === 'md') { return 'ok'; } const run = r.run = { id: c.id, at: Date.now(), k, text, from: j.from, stop: null, cut: false, ids: [], wait: '', dbg: !!j.dbg }; const m = magic(text); const set = (st, x) => { c.run = { at: now(), ms: Date.now() - run.at, st, by: DX.me(w), on: NB.comName(w, o), ...x }; };
+    // the debugger at an error shows how things stood there; when Python has forgotten the error, the cell runs again in the debugger
+    if (j.dbg && j.dbg.post && await DX.dbg.after(w, o, c, run)) { run.over = true; render(); return 'ok'; }
     if (m && m.k === 'skip') { set('skip'); r.out[c.id] = []; keepOut(o, c.id); return 'skip'; }
     const out = r.out[c.id] = []; r.asked.add(c.id); r.err = null; DX.codeErr(NB.key(o, c), null); run.out = out; render(); let st = 'ok'; const perf = { k: 'perf', ids: run.ids }; const X = { w, o, c, r, run, out, text, m, add: y => { add(out, y); NB.say(); }, head: () => { if (out[0] !== perf) out.unshift(perf); } };
     // head: the line with the statements comes first

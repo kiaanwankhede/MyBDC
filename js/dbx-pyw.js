@@ -4,7 +4,7 @@
    Files under /Volumes and /Workspace are those of the page: a small file system passes on every access. */
 'use strict';
 /* global importScripts, loadPyodide */
-const FILES = ['_mybdc.py', '_proc.py', '_tune.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'dbruntime/__init__.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
+const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tune.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'dbruntime/__init__.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
   'pyspark/__init__.py', 'pyspark/_eval.py', 'pyspark/_rt.py', 'pyspark/dbutils.py', 'pyspark/errors.py', 'pyspark/pandas/__init__.py',
   ...['__init__', '_pandas', 'functions', 'observation', 'types', 'udtf', 'window'].map(n => `pyspark/sql/${n}.py`),
   ...['__init__', 'catalog', 'column', 'dataframe', 'group', 'merge', 'readwriter', 'session', 'streaming', 'udf'].map(n => `pyspark/sql/connect/${n}.py`)];
@@ -25,8 +25,8 @@ const say = (k, t) => { if (logs !== null) { logs += t; return; } if (k !== kind
 
 /* ---------- a question to the page: the worker waits until the answer is there ---------- */
 const ask = body => {
-  flush(); const n = ++no; let b = body;
-  for (let i = 0; i < 4000; i++) { const x = new XMLHttpRequest(); x.open('POST', `${BASE}__py/${ID}/${n}/${seq}`, false); x.send(b); if (x.status !== 200) throw new Error(`MyBDC gave no answer (${x.status}).`); if (x.responseText !== '{"wait":1}') return x.responseText; b = '{"op":"wait"}'; }
+  flush(); const n = ++no; let b = body; let late = 0; // a tab in the background is slow to answer
+  for (let i = 0; i < 4000; i++) { const x = new XMLHttpRequest(); x.open('POST', `${BASE}__py/${ID}/${n}/${seq}`, false); x.send(b); if (x.status === 504 && ++late < 240) { b = '{"op":"wait"}'; continue; } if (x.status !== 200) throw new Error(`MyBDC gave no answer (${x.status}).`); if (x.responseText !== '{"wait":1}') return x.responseText; b = '{"op":"wait"}'; late = 0; }
   throw new Error('MyBDC gave no answer.');
 };
 const askJ = m => { const r = JSON.parse(ask(JSON.stringify(m))); return r; };
@@ -129,9 +129,9 @@ const cell = async m => {
     for (const [k, t] of L) {
       if (k === 'pip') { if (!await pip(t)) { res = { st: 'err', n: 'CalledProcessError', m: `Command '${t.replace(/\s+/g, ' ')}' returned non-zero exit status 1.` }; break; } continue; }
       if (k === 'restart') { res = { st: 'restart' }; break; }
-      const N = needs(t); await load(N); if (N.length) P.pyimport('_tune').before(N.join(' ')); running = true; chk = performance.now(); try { res = JSON.parse(KER.run(m.cell, t, JSON.stringify({ limit: m.limit, names: first ? m.names : {}, first }))); } finally { running = false; } first = false; (res.df || []).forEach(x => { const i = df.findIndex(y => y.n === x.n); if (i >= 0) df[i] = x; else df.push(x); }); if (res.st !== 'ok') break;
+      const N = needs(t); await load(N); if (N.length) P.pyimport('_tune').before(N.join(' ')); running = true; chk = performance.now(); try { res = JSON.parse(KER.run(m.cell, t, JSON.stringify({ limit: m.limit, names: first ? m.names : {}, first, dbg: m.dbg }))); } finally { running = false; } first = false; (res.df || []).forEach(x => { const i = df.findIndex(y => y.n === x.n); if (i >= 0) df[i] = x; else df.push(x); }); if (res.st !== 'ok') break;
     }
-  } catch (e) { console.error(e); res = { st: 'err', n: e.name || 'Error', m: String(e.message || e) }; }
+  } catch (e) { if (e && e.type === 'KeyboardInterrupt') res = { st: 'stop' }; else { console.error(e); res = { st: 'err', n: e.name || 'Error', m: String(e.message || e) }; } }
   flush(); post({ t: 'done', n: m.n, res: { ...res, df }, pkgs: extra, got: [...added.values()] });
 };
 const work = {
@@ -139,6 +139,8 @@ const work = {
   pip: async m => { let ok = false; try { ok = await pip(m.line); } catch (e) { say('err', `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`); } flush(); post({ t: 'done', n: m.n, res: { ok }, pkgs: extra, got: [...added.values()] }); },
   // Python functions that a SQL statement needs while no cell runs
   py: m => { let r; try { r = JSON.parse(P.pyimport('pyspark._eval').run_json(JSON.stringify(m.b))); } catch (e) { r = { err: { cls: 'INTERNAL_ERROR', msg: String(e.message || e), state: 'XX000' } }; } flush(); post({ t: 'pyres', n: m.n, r }); },
+  // the debugger at the error of a cell
+  after: m => { let r = false; running = true; chk = performance.now(); try { r = KER.after(m.cell, JSON.stringify(m.dbg)); } catch (e) { console.error(e); } finally { running = false; } flush(); post({ t: 'ret', n: m.n, r }); },
   call: async m => { let r = null; try { if (m.f === 'complete' && /^\s*(from|import)\s/m.test(m.a[0])) await load(needs(m.a[0])); r = JSON.parse(KER[m.f](...m.a)); } catch (e) { r = null; } text = ''; post({ t: 'ret', n: m.n, r }); },
   format: async m => { let r; try { await P.loadPackage('micropip', { messageCallback() {} }); if (!have.has('black')) { await P.pyimport('micropip').install('black==24.10.0'); have.set('black', last); } const g = P.toPy({ src: m.src }); r = JSON.parse(P.runPython('import black, json\ntry:\n    _r = {"v": black.format_str(src, mode=black.Mode(line_length=88)).rstrip("\\n")}\nexcept Exception as e:\n    _r = {"e": str(e)}\njson.dumps(_r)', { globals: g })); } catch (e) { r = { e: String(e.message || e).trim().split('\n').pop() }; } text = ''; post({ t: 'ret', n: m.n, r }); },
 };

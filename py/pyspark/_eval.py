@@ -206,7 +206,9 @@ def run(batches):
     """One answer for each batch: {v: values} or {err: ...}."""
     res = []
     old = sys.stdout
-    sys.stdout = _Null()  # the output of functions stays in the workers of Spark
+    sys.stdout = _Null()  # the output of functions stays in the workers of Spark, and the debugger does not reach them
+    trace = sys.gettrace()
+    sys.settrace(None)
     try:
         for b in batches:
             try:
@@ -217,6 +219,7 @@ def run(batches):
                 res.append({"err": _error(e)})
     finally:
         sys.stdout = old
+        sys.settrace(trace)
     return res
 
 

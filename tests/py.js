@@ -1,5 +1,7 @@
 // Tests of the Python notebooks of SAP Databricks, in a real browser. Run: node tests/py.js [group filter]
 // tests/py.txt holds notebooks (=== name), their cells (--- cell) and the expected output of each cell (--- result).
+// A cell with a part --- debug <lines> runs in the debugger with breakpoints at these lines. Then comes one step per line: go, over, in, out and
+// stop are the buttons, + 5 and - 5 set and remove a breakpoint, ? code goes to the debug console, error clicks Debug below the error.
 // Every notebook runs in a fresh copy of the app, cell by cell, also after an error. After an intended change:
 // node tests/py.js --write, then read the diff in git. Needs Playwright.
 // Python is loaded from the CDN that the app uses; MYBDC_PY=<address of a folder with Pyodide 0.27.7> uses a local copy.
@@ -18,16 +20,17 @@ fs.readFileSync(FILE, 'utf8').split('\n').forEach(l => {
   if (l.startsWith('=== ')) { books.push({ name: l.slice(4), cells: [] }); part = null; return; }
   const b = books[books.length - 1]; if (!b) return;
   if (l === '--- cell') { b.cells.push({ src: [], want: [] }); part = 'src'; return; } if (l === '--- result') { part = 'want'; return; }
-  if (part) b.cells[b.cells.length - 1][part].push(l);
+  const c = b.cells[b.cells.length - 1]; if (l.startsWith('--- debug')) { c.at = l.slice(9).trim(); c.steps = []; part = 'steps'; return; }
+  if (part) c[part].push(l);
 });
 const trim = L => { const x = [...L]; while (x.length && !x[x.length - 1].trim()) x.pop(); return x; };
-books.forEach(b => b.cells.forEach(c => { c.src = trim(c.src).join('\n'); c.want = trim(c.want).join('\n'); }));
+books.forEach(b => b.cells.forEach(c => { c.src = trim(c.src).join('\n'); c.want = trim(c.want).join('\n'); if (c.steps) c.steps = trim(c.steps); }));
 
 /* ---------- the output of a cell as text ---------- */
 const steady = t => t.replace(/\x1b\[[\d;]*m/g, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/0x[0-9a-f]{6,}/g, '<address>').replace(/(modificationTime=)\d+/g, '$1<ms>').replace(/\bspark-[0-9a-f]{12,}/g, '<user>').replace(/[ \t]+$/gm, '').replace(/\n+$/, '');
 // runs in the page
-const runCell = async ([id, i]) => {
-  const w = DX.ctx().ws; const o = DX.ob.get(w, id); const c = o.cells[i]; await DX.nb.run(w, o, [c], {});
+const runCell = async ([id, i, ran]) => {
+  const w = DX.ctx().ws; const o = DX.ob.get(w, id); const c = o.cells[i]; if (!ran) await DX.nb.run(w, o, [c], {});
   const L = (DX.nb.rt(o).out[c.id] || []).filter(y => y.k !== 'perf').map(y => {
     if (y.k === 'text') return (y.s === 'err' ? '(stderr) ' : '') + y.t;
     if (y.k === 'table') return 'TABLE ' + y.cols.map(z => `${z.n}:${z.t}`).join(' | ') + y.rows.slice(0, 6).map(r => '\n' + r.map((v, j) => DX.cellText(v, y.cols[j].t)).join(' | ')).join('') + (y.rows.length > 6 ? `\n... ${y.rows.length} rows` : '');
@@ -36,6 +39,33 @@ const runCell = async ([id, i]) => {
     return y.k.toUpperCase() + (y.t ? ' ' + y.t : ''); });
   return [(c.run || {}).st || '-', ...L].join('\n');
 };
+
+/* ---------- the debugger, used with the mouse and the keyboard ---------- */
+// waits until the code stands or has ended. In the page
+const where = async id => {
+  const o = DX.ob.get(DX.ctx().ws, id); const wait = ms => new Promise(ok => setTimeout(ok, ms));
+  for (let i = 0; i < 1200; i++, await wait(50)) {
+    const D = DX.dbg.find(o); if (D ? D.st !== 'stop' || D.log : DX.nb.running(o)) continue; if (!D) return 'the end';
+    for (let k = 0; k < 60 && !document.querySelector('.cm-dbgl'); k++) await wait(50); // another file opens first
+    const { path, line, fn, err } = D.at; const l = document.querySelector('.cm-dbgl'); const v = (D.vars || []).filter(x => (fn ? x.loc : !x.loc) && !/^(function|type|module)$/.test(x.t)).map(x => `${x.n}=${x.v}`);
+    return `${path ? path.split('/').pop() + ' ' : ''}line ${line}${fn ? ' in ' + fn : ''}${err ? ` [${err}]` : ''} «${l ? l.textContent.trim() : ''}» ${v.join(', ')}`.trim();
+  }
+  return 'no answer';
+};
+async function debug(p, id, i, c) {
+  const cell = await p.evaluate(([id, i]) => DX.ob.get(DX.ctx().ws, id).cells[i].id, [id, i]); const L = []; const box = `#nbc-${cell}`; const log = (t, r) => L.push(`${t} > ${steady(r)}`);
+  const mark = async n => { // a click beside the number of the line
+    await p.waitForSelector('.dcm.bp .cm-bpg', { state: 'attached' }); const at = await p.evaluate(([box, n]) => { const r = document.querySelector(box) || document.querySelector('.feb'); const l = [...r.querySelectorAll('.cm-lineNumbers .cm-gutterElement')].find(e => e.textContent === n && e.offsetHeight); l.scrollIntoView({ block: 'nearest' }); const g = r.querySelector('.cm-bpg').getBoundingClientRect(); return [g.left + g.width / 2, l.getBoundingClientRect().top + 8]; }, [box, String(n)]); await p.mouse.click(...at); await p.waitForTimeout(120); };
+  await p.locator(box).scrollIntoViewIfNeeded(); await p.waitForSelector(`${box} .cm-content`); for (const n of c.at.split(' ').filter(Boolean)) await mark(n);
+  await p.click(`${box} .cm-content`); await p.keyboard.press('Alt+Shift+D'); await p.waitForTimeout(200); log('debug', await p.evaluate(where, id));
+  for (const s of c.steps) {
+    if (/^[+-] \d+$/.test(s)) { await mark(s.slice(2)); continue; }
+    if (s[0] === '?') { await p.click('.dbgi.ask .cm-content'); await p.keyboard.insertText(s.slice(1).trim().replace(/\\n/g, '\n')); await p.keyboard.press('Escape'); await p.keyboard.press('Enter'); await p.waitForTimeout(100); await p.evaluate(where, id); log(s, await p.$eval('.dbge', e => [...e.querySelectorAll('.dbgi:not(.in) pre')].map(x => x.textContent).join(' / '))); continue; }
+    if (s === 'error') { await p.click(`${box} .nbeb button:has-text("Debug")`); await p.waitForTimeout(200); } else if (s === 'stop') await p.click('.x-stop'); else await p.click('.x-' + s);
+    await p.waitForTimeout(100); log(s, await p.evaluate(where, id));
+  }
+  await p.waitForSelector(box); return L.join('\n') + '\n';
+}
 
 /* ---------- a server for the app and one page per notebook ---------- */
 const server = http.createServer((req, res) => {
@@ -48,7 +78,8 @@ async function book(browser, b, base) {
     if (process.env.MYBDC_PY) await p.addInitScript(u => { window.MYBDC_PY = u; }, process.env.MYBDC_PY);
     await p.goto(base + '#/dbx'); await p.click('#dUseMe'); await p.click('#dCont'); await p.click('#dSso'); await p.click('text=bestrun-ml'); await p.waitForTimeout(300);
     const id = await p.evaluate(([cells, n]) => { const o = DX.nb.fresh(DX.ctx(), 0, '', { lang: 'python', n, cells: cells.map(t => DX.nb.cell(t)) }); return o.id; }, [b.cells.map(c => c.src), b.name]); await p.waitForTimeout(300);
-    for (let i = 0; i < b.cells.length; i++) b.cells[i].got = steady(await Promise.race([p.evaluate(runCell, [id, i]), new Promise((ok, no) => setTimeout(() => no(new Error(`cell ${i + 1} did not finish in 90 seconds`)), 90000))]));
+    const run = async (c, i) => { const log = c.steps ? await debug(p, id, i, c) : ''; return log + steady(await p.evaluate(runCell, [id, i, !!c.steps])); };
+    for (let i = 0; i < b.cells.length; i++) b.cells[i].got = await Promise.race([run(b.cells[i], i), new Promise((ok, no) => setTimeout(() => no(new Error(`cell ${i + 1} did not finish in 90 seconds`)), 90000))]);
     if (bad.length) throw new Error('page error: ' + bad[0]);
   } catch (e) { b.err = e.message.split('\n')[0]; } finally { await ctx.close(); }
 }
@@ -60,6 +91,6 @@ async function book(browser, b, base) {
     if (b.err) { bad++; console.log(`FAIL [${b.name}] ${b.err}`); }
     b.cells.forEach((c, i) => { cells++; if (c.got === undefined) return; if (write) { c.want = c.got; return; } if (c.got === c.want) return; bad++; const w = c.want.split('\n'); const g = c.got.split('\n'); const k = Math.max(0, g.findIndex((x, j) => x !== w[j])); console.log(`FAIL [${b.name}] cell ${i + 1}: ${c.src.split('\n')[0].slice(0, 100)}\n   expected: ${String(w[k]).slice(0, 220)}\n   result:   ${String(g[k]).slice(0, 220)}`); });
   });
-  if (write) { fs.writeFileSync(FILE, books.map(b => `=== ${b.name}\n` + b.cells.map(c => `--- cell\n${c.src}\n--- result\n${c.want}`).join('\n')).join('\n\n') + '\n'); console.log(`${cells} cells written`); process.exit(bad ? 1 : 0); }
+  if (write) { fs.writeFileSync(FILE, books.map(b => `=== ${b.name}\n` + b.cells.map(c => `--- cell\n${c.src}\n${c.steps ? ['--- debug' + (c.at ? ' ' + c.at : ''), ...c.steps].join('\n') + '\n' : ''}--- result\n${c.want}`).join('\n')).join('\n\n') + '\n'); console.log(`${cells} cells written`); process.exit(bad ? 1 : 0); }
   console.log(`${L.length} notebooks with ${cells} cells: ${bad ? bad + ' differences' : 'as expected'}`); process.exit(bad ? 1 : 0);
 })();

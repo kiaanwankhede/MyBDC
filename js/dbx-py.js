@@ -21,7 +21,7 @@
   if (line) line.onmessage = async e => {
     const m = e.data; const K = m && m.to && KS.get(m.to); if (!K) return; const say = v => line.postMessage({ re: m.id, body: JSON.stringify(v) });
     if (K.got < m.seq) await new Promise(f => K.wait.push({ seq: m.seq, f })); const b = JSON.parse(m.body);
-    if (b.op === 'int') { say({ v: K.cut ? 1 : 0 }); return; } if (b.op !== 'wait') { K.pend.clear(); K.pend.set(m.no, answer(K, b)); }
+    if (b.op === 'int') { say({ v: K.cut || K.late ? 1 : 0 }); return; } if (b.op === 'points') { say(DX.dbg.changed(K, b.all)); return; } if (b.op !== 'wait') { K.pend.clear(); K.pend.set(m.no, answer(K, b)); }
     const r = await Promise.race([K.pend.get(m.no) || Promise.resolve(STOP), sleep(15000).then(() => ({ wait: 1 }))]); say(r);
   };
   const send = (K, m) => new Promise(res => { const n = ++K.n; K.res.set(n, res); K.wk.postMessage({ ...m, n }); }); const call = (K, f, ...a) => send(K, { t: 'call', f, a });
@@ -55,7 +55,7 @@
   const back = (K, L) => new Promise(res => { K.pyw = res; K.deliver({ py: L }); });
   DX.pyHook = ses => DXDF.hook(ses.C, async L => {
     let K = [...KS.values()].find(k => k.ses === ses); if (K && K.asking) return back(K, L);
-    if (!K || K.st !== 'on') K = spare(ses.C.ws); try { await K.up; } catch (e) { return L.map(() => ({ err: { cls: 'PYTHON_NOT_AVAILABLE', msg: e.message, state: '58000' } })); }
+    if (!K || K.st !== 'on' || (DX.dbg && DX.dbg.find(K.o))) K = spare(ses.C.ws); try { await K.up; } catch (e) { return L.map(() => ({ err: { cls: 'PYTHON_NOT_AVAILABLE', msg: e.message, state: '58000' } })); }
     const r = await send(K, { t: 'py', b: L }); return Array.isArray(r) ? r : L.map(() => ({ err: r.err || { cls: 'INTERNAL_ERROR', msg: r.m || 'Python stopped.', state: 'XX000' } }));
   });
 
@@ -68,7 +68,7 @@
     K.srv.handle(b).then(end, e => { if (e === STOP) { end(STOP); return; } if (!e || !e.sql) console.error(e); end({ err: K.srv.errOf(e) }); }); return p;
   };
   const statement = async (K, sql, x = {}) => {
-    const X = K.X; if (K.cut) throw STOP; const h = DX.query({ ws: K.w, wh: '', ses: K.ses, sql, text: x.own ? sql : x.ln || sql, params: x.params || {}, src: NB.src(K.o), cli: 'Databricks Notebook', fast: !X || ++K.cnt > 3, quiet: !X }); if (X) { X.run.ids.push(h.h.id); X.head(); NB.say(); }
+    const X = K.X; if (K.cut || K.late) throw STOP; const h = DX.query({ ws: K.w, wh: '', ses: K.ses, sql, text: x.own ? sql : x.ln || sql, params: x.params || {}, src: NB.src(K.o), cli: 'Databricks Notebook', fast: !X || ++K.cnt > 3, quiet: !X }); if (X) { X.run.ids.push(h.h.id); X.head(); NB.say(); }
     K.query = h; const a = await h.p; if (K.query === h) K.query = null; if (a.canceled) throw STOP; if (a.err) throw a.e; return a.r;
   };
   const serve = K => DXDFX.serve(K.ses, { run: (sql, x) => statement(K, sql, x), data: f => DX.withData(f, K.ses), more: more(K), cache: () => DX.preview(K.w, 'dfcache'), fnDoc: n => { const d = DXDOC[n]; return d && `${n}(${d.a}) - ${d.d}`; } });
@@ -102,6 +102,7 @@
     secret: m => { const S0 = SEC.all(K.w); if (m.f === 'scopes') return { v: Object.keys(S0).sort() }; const s = m.cat ? `${m.cat}.${m.sch}` : m.scope; const x = S0[s]; if (m.f === 'list') { if (!x) fail('RESOURCE_DOES_NOT_EXIST', `Scope ${s} does not exist!`, '42704'); return { v: Object.keys(x.keys).sort() }; } if (!x || !x.keys[m.key]) fail('RESOURCE_DOES_NOT_EXIST', `Secret does not exist with scope: ${s} and key: ${m.key}`, '42704'); const v = SEC.value(K.w, s, m.key); K.hide.add(v); DX.audit(K.w, 'secrets', 'getSecret', { scope: s, key: m.key }); return { v }; },
     taskval: m => { const J = K.o.job; if (!J || !J.val) return { job: false }; if (m.f === 'set') { J.val.set(m.k, m.v); return {}; } return { job: true, ...J.val.get(m.t, m.k) }; },
     sh: async m => { const s = DX.shell(K.w, K.o, { cwd: m.cwd, env: m.env, py: K }); const X = K.X; const stop = X && X.run.stop; if (X) X.run.stop = () => { s.cut = true; stop(); }; const r = await DX.sh(s, m.c, { stdin: m.stdin }); if (X) X.run.stop = stop; return r; },
+    dbg: m => DX.dbg.ask(K, m),
     nbrun: async m => {
       const T = NB.other(K.w, K.o, m.p); if (!T) fail('RESOURCE_DOES_NOT_EXIST', `Unable to access the notebook "${m.p}". Either it does not exist, or the identity used to run this job lacks the required permissions.`, '42704'); if (OB.lvl(K.w, T) < 2) fail('PERMISSION_DENIED', `You need the permission Can Run for the notebook "${m.p}".`, '42501');
       const R = NB.job(K.w, T, { args: m.a, limit: m.t, com: 'serverless' }); const y = { k: 'job', id: R.id, n: T.n, st: 'run', at: Date.now() }; const X = K.X; X.add(y); const stop = X.run.stop; X.run.stop = () => { R.stop(); stop(); }; const r = await R.done; X.run.stop = stop; Object.assign(y, { st: r.st, ms: Date.now() - y.at }); NB.say();
@@ -117,19 +118,21 @@
     if (k.k === 'text') X.add({ k: 'text', s: k.s, t: hide(K, k.t) }); else if (k.k === 'html') X.add({ k: 'html', id: uid(), h: hide(K, k.h) }); else X.add(k);
   };
   // Cancel: a statement stops at once, Python at its next step. Code that does not react loses its session
-  const cancel = (K, X) => { K.cut = true; if (K.query) K.query.cancel(); clearTimeout(K.kill); K.kill = setTimeout(() => { if (K.X !== X) return; X.lost = true; dead(K, 'stopped'); }, 9000); };
+  const cancel = (K, X) => { K.cut = true; if (K.query) K.query.cancel(); DX.dbg.cut(K); clearTimeout(K.kill); K.kill = setTimeout(() => { if (K.X !== X) return; X.lost = true; dead(K, 'stopped'); }, 9000); };
   const python = async (X, src, id) => {
     const { w, o, r, run, c } = X; const nb = X.nb || o; const K = kernel(w, nb);
     if (K.st !== 'on') { run.wait = 'Starting Python'; NB.say(); const s = await Promise.race([K.up.then(() => '', e => e.message || 'Python could not start.'), new Promise(res => { run.stop = () => res(STOP); })]); run.stop = null; run.wait = ''; if (s === STOP) return 'stop'; if (s) { X.add({ k: 'err', n: 'PythonNotAvailable', m: s }); return 'err'; } } if (run.cut) return 'stop';
-    const C = K.ses.C; const names = {}; (r.newdf || []).forEach(n => { const t = C.temp[lc(n)]; if (t) { const a = `#n${++K.nm}`; C.temp[a] = t; names[n] = a; } }); r.newdf = []; Object.assign(K, { X, cut: false, cnt: 0, clear: false, view: X.nb ? o : null }); run.stop = () => cancel(K, X);
-    const res = await send(K, { t: 'run', cell: id || c.id, src, limit: 10, names }); run.stop = null; tidy(K); K.X = null; K.view = null; K.at = Date.now(); if (res.env) [K.env, K.cwd] = res.env; r.vars = null; if (X.nb) { nb.cat = C.cat; nb.sch = C.sch; } else { o.cat = C.cat; o.sch = C.sch; }
+    const C = K.ses.C; const names = {}; (r.newdf || []).forEach(n => { const t = C.temp[lc(n)]; if (t) { const a = `#n${++K.nm}`; C.temp[a] = t; names[n] = a; } }); r.newdf = []; Object.assign(K, { X, cut: false, late: false, cnt: 0, clear: false, view: X.nb ? o : null }); run.stop = () => cancel(K, X);
+    const dbg = run.dbg ? DX.dbg.open(X, K) : undefined; const res = await send(K, { t: 'run', cell: id || c.id, src, limit: 10, names, dbg }); run.stop = null; tidy(K); if (dbg) DX.dbg.done(nb); K.X = null; K.view = null; K.at = Date.now(); if (res.env) [K.env, K.cwd] = res.env; r.vars = null; if (X.nb) { nb.cat = C.cat; nb.sch = C.sch; } else { o.cat = C.cat; o.sch = C.sch; }
     if (res.df && res.df.length) { const y = X.out.find(z => z.k === 'df'); if (y) { res.df.forEach(d => { const i = y.l.findIndex(z => z.n === d.n); if (i < 0) y.l.push(d); else y.l[i] = d; }); } else X.out.splice(X.out[0] && X.out[0].k === 'perf' ? 1 : 0, 0, { k: 'df', l: res.df }); }
     switch (res.st) {
       case 'ok': return 'ok'; case 'stop': return 'stop'; case 'restart': renew(K); return 'ok';
       case 'exit': X.add({ k: 'exit', t: hide(K, res.v) }); r.exit = res.v; return 'ok';
-      case 'dead': if (X.lost) { X.add({ k: 'text', s: 'err', t: 'Python did not react to Cancel, so its session was ended. The variables are gone.\n' }); return 'stop'; } X.add({ k: 'err', n: 'PythonSessionEnded', m: `The Python session ended: ${res.m}` }); return 'err';
+      case 'dead': if (X.lost) { X.add({ k: 'text', s: 'err', t: 'Python did not react to Cancel, so its session was ended. The variables are gone.\n' }); return 'stop'; } if (run.cut) return 'stop'; X.add({ k: 'err', n: 'PythonSessionEnded', m: `The Python session ended: ${res.m}` }); return 'err';
       default: { X.add({ k: 'err', n: res.n, m: hide(K, res.m || ''), tb: res.tb ? hide(K, res.tb) : '' }); if (res.ln && !X.nb) { const L = src.split('\n'); const a = L.slice(0, res.ln - 1).reduce((n, l) => n + l.length + 1, 0) + run.from; const l = L[res.ln - 1] || ''; const p = l.length - l.trimStart().length; if (l.trim()) DX.codeErr(NB.key(o, c), { from: a + p, to: a + l.trimEnd().length, msg: `${res.n}: ${(res.m || '').split('\n')[0]}` }); } return 'err'; } }
   };
+  // the debugger at the error of a cell. False: Python does not know this error any more
+  const after = async (X, id) => { const K = MINE.get('nb:' + X.o.id); if (!K || K.st !== 'on' || K.X) return false; const { run } = X; Object.assign(K, { X, cut: false, late: false, cnt: 0, clear: false, view: null }); run.stop = () => cancel(K, X); const dbg = DX.dbg.open(X, K, true); const r = await send(K, { t: 'after', cell: id, dbg }); run.stop = null; tidy(K); K.X = null; K.at = Date.now(); DX.dbg.done(X.o); return r === true || (!!r && r.st === 'dead'); };
   // the text for Python: the word %python goes away, the lines keep their numbers
   const plain = (text, m) => m && m.k === 'python' ? text.slice(0, m.s) + text.slice(m.e).replace(/^[ \t]/, '') : text;
 
@@ -181,5 +184,5 @@
   const lint = (w, o) => async v => { const t = v.state.doc.toString(); const K = live(w, o); if (!K || !t.trim()) return []; const r = await call(K, 'lint', t); if (!r || v.state.doc.toString() !== t) return []; const l = v.state.doc.line(Math.max(1, Math.min(v.state.doc.lines, r.ln))); const a = Math.min(l.to, l.from + r.col); return [{ from: a >= l.to && l.to > l.from ? l.to - 1 : a, to: Math.max(a, l.to), severity: 'error', message: `SyntaxError: ${r.m}` }]; };
   const format = async (w, o, src) => { const K = kernel(w, o); await K.up; const r = await send(K, { t: 'format', src }); if (r.e || r.st === 'dead') throw new Error(r.e || r.m); return r.v; };
 
-  DX.py = { cell, script, pip, start: (w, o) => kernel(w, o).up, format, complete, lint, end: id => { const K = MINE.get('nb:' + id); if (K) dead(K, 'The session has ended.'); }, on: o => { const K = MINE.get('nb:' + o.id); return !!K && K.st === 'on'; }, vars: async (w, o) => { const K = live(w, o); return K ? call(K, 'variables') : null; }, help: async (w, o, t, p) => { const K = live(w, o); return K ? call(K, 'signature', t, p) : null; }, words };
+  DX.py = { cell, after, script, pip, start: (w, o) => kernel(w, o).up, format, complete, lint, end: id => { const K = MINE.get('nb:' + id); if (K) dead(K, 'The session has ended.'); }, on: o => { const K = MINE.get('nb:' + o.id); return !!K && K.st === 'on'; }, vars: async (w, o) => { const K = live(w, o); return K ? call(K, 'variables') : null; }, help: async (w, o, t, p) => { const K = live(w, o); return K ? call(K, 'signature', t, p) : null; }, words };
 })();

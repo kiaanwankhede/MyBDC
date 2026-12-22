@@ -2,7 +2,7 @@
    loaded when the first editor opens. For SQL it knows the catalog: suggestions for tables, columns, functions and snippets, marks
    for errors and a card for the table under the mouse.
    DX.code(key, o) returns the element. o: { v (text), lang, on(text), run(how: all | sel), keys: [{ key, run }], ro, ph, cls, fit (as high as
-   the text), sql() -> { ses, params }, bar (mark of the active statement), cm() -> comments, onCm(comments), addCm(from, to), esc(), magic (a notebook cell: its first line can be a magic command) } */
+   the text), sql() -> { ses, params }, bar (mark of the active statement), cm() -> comments, onCm(comments), addCm(from, to), ext(CM) -> more extensions, sync(view) after each painting, esc(), magic (a notebook cell: its first line can be a magic command) } */
 'use strict';
 (() => {
   const { svg, note, hl } = DX; const lc = s => String(s).toLowerCase();
@@ -134,7 +134,7 @@
     x.view = new EditorView({ state: st, parent: el }); if (o.after) o.after(x.view); cmSync(x); };
   const font = d => { const p = DX.pref(); p.ed = { ...(p.ed || {}), font: Math.max(8, Math.min(28, DX.ed().font + d)) }; save(); $$('.dcm').forEach(e => { e.style.setProperty('--cmf', p.ed.font + 'px'); }); EDS.forEach(x => x.view && x.view.requestMeasure()); return true; };
   const hitSync = x => { if (!x.view || !x.o.hits) return; const L = x.o.hits(); const k = JSON.stringify(L.map(c => [c.from, c.to, c.on])); if ((x.hik || '[]') === k) return; x.hik = k; x.quiet = true; x.view.dispatch({ effects: E.hit.of(L) }); x.quiet = false; };
-  const cmSync = x => { hitSync(x); if (!x.view || !x.o.cm) return; const L = x.o.cm(); const k = JSON.stringify(L.map(c => [c.id, c.from, c.to, c.on])); if (x.cmk === k) return; x.cmk = k; x.quiet = true; x.view.dispatch({ effects: E.set.of(L) }); x.quiet = false; };
+  const cmSync = x => { hitSync(x); if (x.view && x.o.sync) x.o.sync(x.view); if (!x.view || !x.o.cm) return; const L = x.o.cm(); const k = JSON.stringify(L.map(c => [c.id, c.from, c.to, c.on])); if (x.cmk === k) return; x.cmk = k; x.quiet = true; x.view.dispatch({ effects: E.set.of(L) }); x.quiet = false; };
   // small buttons at a selection: comment on it, ask Genie Code
   const selTool = (x, v) => { if (!x.o.addCm) return; clearTimeout(x.stt); const off = () => { if (x.st) { x.st.remove(); x.st = null; } }; const r = v.state.selection.main; if (r.empty || !v.hasFocus) { x.stt = setTimeout(off, v.hasFocus ? 0 : 160); return; } x.stt = setTimeout(() => { off(); if (!v.dom.isConnected) return; const a = v.coordsAtPos(Math.max(r.from, r.to)); if (!a) return; const d = document.createElement('div'); d.className = 'dlayer cm-seltl'; const b = (icon, tip, f) => { const e = document.createElement('button'); e.type = 'button'; e.className = 'db db-ghost db-sm db-ic'; e.dataset.tip = tip; e.setAttribute('aria-label', tip); e.innerHTML = svg(icon, 15); e.onmousedown = ev => { ev.preventDefault(); }; e.onclick = () => { off(); f(); }; d.appendChild(e); }; if (DX.genieInline) b('asst', 'Ask Genie Code', () => DX.genieInline(x.key)); b('message-circle-plus', 'Add comment', () => x.o.addCm(r.from, r.to, v.state.sliceDoc(r.from, r.to))); document.body.appendChild(d); x.st = d; const w = d.offsetWidth; d.style.left = Math.min(innerWidth - w - 8, a.left + 6) + 'px'; d.style.top = Math.max(4, a.top - d.offsetHeight - 6) + 'px'; }, 260); };
   document.addEventListener('scroll', () => EDS.forEach(x => { if (x.st) { x.st.remove(); x.st = null; } }), true);

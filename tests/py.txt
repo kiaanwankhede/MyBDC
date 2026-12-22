@@ -466,3 +466,116 @@ except NameError as e:
 --- result
 ok
 name 'X' is not defined
+
+=== the debugger
+--- cell
+def add(a, b):
+    total = a + b
+    return total
+
+out = []
+for i in range(3):
+    out.append(add(i, 10))
+print(out)
+--- debug 7
+in
+over
+? total * 2
+? total = 100
+go
+- 7
+go
+--- result
+debug > line 7 «out.append(add(i, 10))» i=0, out=[]
+in > line 2 in add «total = a + b» a=0, b=10
+over > line 3 in add «return total» a=0, b=10, total=10
+? total * 2 > 20
+? total = 100 > 
+go > line 7 «out.append(add(i, 10))» i=1, out=[100]
+go > the end
+ok
+[100, 11, 12]
+--- cell
+from pathlib import Path
+_ = Path("dbg_helper.py").write_text("RATE = 2\n\n\ndef times(x):\n    y = x * RATE\n    return y\n")
+from dbg_helper import times
+r = times(4) + times(5)
+print(r)
+--- debug 4
+in
+over
++ 6
+go
+- 6
+out
+over
+? for k in range(2):\n    print(k, r)
+over
+--- result
+debug > line 4 «r = times(4) + times(5)» i=2, out=[100, 11, 12]
+in > dbg_helper.py line 5 in times «y = x * RATE» x=4
+over > dbg_helper.py line 6 in times «return y» x=4, y=8
+go > dbg_helper.py line 6 in times «return y» x=5, y=10
+out > line 4 «r = times(4) + times(5)» i=2, out=[100, 11, 12]
+over > line 5 «print(r)» i=2, out=[100, 11, 12], r=18
+? for k in range(2):\n    print(k, r) > 0 18
+1 18
+over > the end
+ok
+18
+--- cell
+def ratio(a, b):
+    try:
+        return a / b
+    finally:
+        done = True
+ratio(1, 0)
+--- debug
+error
+? a, b
+? a / 2
+stop
+--- result
+debug > the end
+error > line 3 in ratio [ZeroDivisionError: division by zero] «return a / b» a=1, b=0, done=True
+? a, b > (1, 0)
+? a / 2 > 0.5
+stop > the end
+err
+ERROR ZeroDivisionError: division by zero
+--- cell
+def squares(n):
+    for i in range(n):
+        yield i * i
+text = ", ".join(
+    str(x)
+    for x in squares(3)
+)
+n = 0
+while True:
+    n += 1
+--- debug 3 10
+go
+over
+- 3
+go
+? n = 50
+over
+? undefined_name
+stop
+--- result
+debug > line 3 in squares «yield i * i» i=0, n=3
+go > line 3 in squares «yield i * i» i=1, n=3
+over > line 4 in <genexpr> «text = ", ".join(» x=0
+go > line 10 «n += 1» i=2, k=1, n=0, out=[100, 11, 12], r=18, text='0, 1, 4'
+? n = 50 > 
+over > line 9 «while True:» i=2, k=1, n=51, out=[100, 11, 12], r=18, text='0, 1, 4'
+? undefined_name > NameError: name 'undefined_name' is not defined
+stop > the end
+stop
+STOP
+--- cell
+n > 40, text
+--- result
+ok
+(True, '0, 1, 4')
