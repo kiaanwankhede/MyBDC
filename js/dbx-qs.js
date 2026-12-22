@@ -1,0 +1,43 @@
+/* Schedules of queries in SAP Databricks, and the schedule dialog that alerts use too.
+   A query keeps its schedules in q.sched: [{ id, n, cron, tz, wh, own, at, on, acl: [{ who, l: 'VIEW' }], next, last: { at, st, ms, id, err }, fail }].
+   A run uses the saved text and the values of the parameter widgets. With "Run as owner" it runs as the owner of the query, with "Run as viewer" as the owner
+   of the schedule. When a run fails, the next try waits longer each time. A run that was due while the page was closed is made up when the page opens. */
+'use strict';
+(() => {
+  const { on, svg, btn, menu, dlg, pop, note, fld, sel, inp, box, tag, ask } = DX; const OB = DX.ob; const QE = DX.qe; const SC = DX.sched;
+  const QS = DX.qs = {}; const BUSY = new Set();
+  const mine = w => DX.role(w) || DX.me(w); const groups = w => [DX.me(w), ...DX.groupsOf(DX.accOf(w), DX.me(w))];
+  // schedules are shared on their own, not with the query
+  const see = QS.see = (w, q, s) => s.own === mine(w) || DX.isAdmin(w) || (q.cred === 'owner' && QE.may(w, q, 'RUN')) || (s.acl || []).some(a => groups(w).includes(a.who));
+  const manage = (w, q, s) => s.own === mine(w) || DX.isAdmin(w);
+
+  /* ---------- the dialog: o = { title, v: { cron, tz, raw, n, wh }, ok(v), yes, name, whs: [warehouses], note, min } ---------- */
+  DX.schedDlg = o => {
+    let v = { ...SC.def(), ...o.v }; let more = !!o.more; let d;
+    d = dlg({ title: esc(o.title), w: 560, cls: 'dschd', body: () => `${DX.tabs([{ id: 's', l: 'Settings' }], 's', () => {})}${SC.wide(v, x => { v = x; d.paint(); }, { min: o.min })}
+      ${o.name || o.whs ? `<button type="button" class="dsmo" aria-expanded="${more}" id="dMore" ${on.click(() => { more = !more; d.paint(); })}><b>More options</b><span class="grow"></span>${svg(more ? 'chevron-up' : 'chevron-down', 16)}</button>${more ? `${o.name ? fld('Schedule name', inp({ v: v.n || '', ph: SC.text(v), on: x => { v.n = x; }, w: '100%', id: 'dSchN' })) : ''}${o.whs ? fld('SQL warehouse', sel({ v: v.wh || '', w: '100%', opts: [{ v: '', l: `Same as the ${o.what || 'query'}` }, ...o.whs.map(x => ({ v: x.id, l: `${x.name} (${x.size})` }))], on: x => { v.wh = x; d.paint(); }, id: 'dSchW' })) : ''}` : ''}` : ''}
+      ${o.note ? box('info', o.note) : ''}`,
+      foot: () => [{ l: 'Cancel', k: 'link' }, { l: o.yes || 'Create', k: 'primary', id: 'dSchOk', dis: !!SC.err(v.cron) || SC.next(v) === null, fn: () => o.ok(v) }] });
+    return d; };
+  const NOTE = 'Collaborators can have schedules that you do not see. Ask them, so that the query does not run twice.';
+  const whs = w => DX.wh.list(w).filter(x => DX.wh.can(w, x, 'CAN_USE'));
+  const audit = (w, q, a) => DX.audit(w, 'databrickssql', a, { queryId: q.id });
+  const add = QS.add = (w, q, then) => DX.schedDlg({ title: 'Add schedule', name: true, whs: whs(w), note: NOTE, v: { cron: `0 ${new Date().getMinutes()} * * * ?`, wh: '' }, ok: v => { const s = { id: uid(), n: (v.n || '').trim(), cron: v.cron, tz: v.tz, raw: !!v.raw, wh: v.wh || '', own: mine(w), at: now(), on: true, acl: [], fail: 0 }; s.next = SC.next(s); (q.sched = q.sched || []).push(s); audit(w, q, 'createRefreshSchedule'); save(); render(); note('Schedule created', `${esc(SC.text(s))}. Only you see it until you share it.`); if (then) then(); if ((q.prm || []).some(p => DX.prm.dynamic(q) && String(p.v ?? p.d ?? '').startsWith('$'))) note('Dynamic dates', 'A schedule cannot use dynamic date values. Choose fixed dates for the parameters.', 'warn'); } });
+  const edit = (w, q, s) => DX.schedDlg({ title: 'Edit schedule', yes: 'Save', name: true, whs: whs(w), note: NOTE, more: !!(s.n || s.wh), v: { n: s.n, cron: s.cron, tz: s.tz, raw: s.raw, wh: s.wh }, ok: v => { Object.assign(s, { n: (v.n || '').trim(), cron: v.cron, tz: v.tz, raw: !!v.raw, wh: v.wh || '', fail: 0 }); s.next = SC.next(s); audit(w, q, 'updateRefreshSchedule'); save(); render(); note('Schedule saved', esc(SC.text(s))); } });
+  const perms = (w, q, s) => DX.shareDlg({ w, name: s.n || SC.text(s), lv: ['VIEW'], ln: { VIEW: 'Can view', MANAGE: 'Can manage' }, what: { VIEW: 'See the schedule and the results of its runs' }, can: manage(w, q, s), rows: () => [{ who: s.own, l: 'MANAGE', fix: 'owner' }, ...(s.acl || []).map(a => ({ who: a.who, l: a.l }))], set: (who, l) => { s.acl = (s.acl || []).filter(a => a.who !== who); if (l && who !== s.own) s.acl.push({ who, l }); } });
+  const toggle = (w, q, s) => { s.on = !s.on; s.fail = 0; s.next = s.on ? SC.next(s) : 0; audit(w, q, 'updateRefreshSchedule'); save(); render(); };
+  const drop = (w, q, s) => ask('Delete schedule', `The query no longer runs by itself: <b class="i">${esc(s.n || SC.text(s))}</b>.`, 'Delete', () => { q.sched = q.sched.filter(x => x !== s); audit(w, q, 'deleteRefreshSchedule'); save(); render(); note('Schedule deleted', esc(q.n)); }, { danger: true });
+  const line = s => { const L = []; if (BUSY.has(s.id)) L.push('Running now'); else if (s.on && s.next) L.push(`${s.fail ? 'Next try' : 'Next run'}: ${DX.ts(s.next)}`); if (s.last) L.push(s.last.err ? `Failed ${DX.ago(s.last.at)}` : `Last run ${DX.ago(s.last.at)}`); return L.join(' · '); };
+  QS.pop = (el, c, q) => { const w = c.ws; pop(el, p => { const L = (q.sched || []).filter(s => see(w, q, s)); return `<div class="dqss"><header><b>Schedules</b><span class="grow"></span>${btn('Add schedule', () => { p.close(); add(w, q); }, { icon: 'plus', sm: 1, k: 'link', id: 'qsAdd' })}</header>${L.map(s => { const m = manage(w, q, s); return `<div class="dqsl" data-k="${s.id}">${svg(s.on ? 'calendar' : 'circle-pause', 16)}<div class="grow"><b>${esc(s.n || SC.text(s))}</b>${s.on ? '' : tag('Paused')}${s.n ? `<small>${esc(SC.text(s))}</small>` : ''}<small ${s.last && s.last.err ? `class="bad" data-tip="${esc(s.last.err)}"` : ''}>${esc(line(s))}</small>${s.own !== DX.me(w) ? `<small>${esc(OB.pname(s.own))}</small>` : ''}</div>${btn('', e2 => menu(e2, [{ l: 'Edit', icon: 'pencil', dis: !m, fn: () => { p.close(); edit(w, q, s); } }, { l: 'Edit schedule permissions', icon: 'users', dis: !m, fn: () => { p.close(); perms(w, q, s); } }, { l: s.on ? 'Pause' : 'Resume', icon: s.on ? 'circle-pause' : 'circle-play', dis: !m, fn: () => { toggle(w, q, s); p.paint(); } }, null, { l: 'Delete', icon: 'trash', danger: true, dis: !m, fn: () => { p.close(); drop(w, q, s); } }], { align: 'right' }), { icon: 'ellipsis-vertical', k: 'ghost', sm: 1, tip: 'More options', id: 'qsM-' + s.id })}</div>`; }).join('') || '<p>This query has no schedule that you can see. A schedule runs the saved query again and again and keeps the newest result.</p>'}</div>`; }, { w: 380, align: 'right' }); };
+
+  /* ---------- runs ---------- */
+  const fire = async (w, q, s) => {
+    const due = s.next; const late = Date.now() - due > 90e3 && !s.fail ? SC.prev(s) || due : 0; const user = q.cred === 'owner' ? q.own : s.own; const x = (s.wh && DX.wh.get(w, s.wh)) || QE.wh(w, q); const f = q.saved || q; const V = DX.prm.values(q); s.next = SC.next(s) || 0; let a;
+    if (!x) a = { list: [], err: { m: 'There is no SQL warehouse for this run.' } }; else if (!String(f.sql || '').trim()) a = { list: [], err: { m: 'The saved query has no text.' } }; else a = await DX.batch({ ws: w, wh: x.id, sql: f.sql, cat: q.cat, sch: q.sch, params: V.p, src: { k: 'QUERY', n: q.n, id: q.id, sched: s.id }, cli: 'Databricks SQL Query Schedule', user, late });
+    const L = a.list; const at = new Date(late || Date.now()).toISOString(); s.last = { at, st: a.err ? 'FAILED' : 'FINISHED', ms: L.reduce((n, y) => n + y.ms, 0), id: L.length ? L[L.length - 1].id : '', err: a.err ? a.err.m : '' };
+    if (a.err) { s.fail = (s.fail || 0) + 1; s.next = Date.now() + Math.min(864e5, 6e4 * 2 ** (s.fail - 1)); } else s.fail = 0; // each new try waits twice as long
+    DX.audit(w, 'databrickssql', 'executeScheduledQuery', { queryId: q.id }, user);
+    if (L.length && !a.err && see(w, q, s)) { q.last = { at, ms: s.last.ms, st: 'FINISHED', by: user, n: L.length, sched: s.id }; QE.fresh(w, q, { list: L, at }); }
+  };
+  DX.hooks.qs = () => { let hit = false; const t = Date.now(); Object.values((S.dbx || {}).acc || {}).forEach(a => a.ws.forEach(w => { if (w.obj) Object.values(w.obj).forEach(q => { if (q.t !== 'query' || q.del || !q.sched) return; q.sched.forEach(s => { if (!s.on || BUSY.has(s.id)) return; if (!s.next && s.next !== 0) { s.next = SC.next(s) || 0; hit = true; } else if (s.next && s.next <= t) { BUSY.add(s.id); fire(w, q, s).catch(e => { s.last = { at: now(), st: 'FAILED', ms: 0, id: '', err: String(e.message || e) }; }).finally(() => { BUSY.delete(s.id); save(); render(); }); } }); }); })); return hit; };
+})();

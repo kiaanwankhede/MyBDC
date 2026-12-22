@@ -10,7 +10,7 @@
   DX.wset = (w, k) => { const v = (w.set || {})[k]; return v === undefined ? WS[k] : v; };
   DX.setW = (w, k, v) => { w.set = w.set || {}; w.set[k] = v; DX.audit(w, 'workspace', 'workspaceConfEdit', { workspaceConfKeys: k, workspaceConfValues: String(v) }); save(); };
   // an event for system.access.audit; for a role the user stands beside it
-  DX.audit = (w, svc, act, prm) => { const u = DX.uc(w).uc; u.aud = u.aud || []; u.aud.push({ at: Date.now(), who: DX.me(w), by: DX.role(w) ? S.me.email : undefined, svc, act, ws: w.id, prm }); };
+  DX.audit = (w, svc, act, prm, user) => { const u = DX.uc(w).uc; u.aud = u.aud || []; u.aud.push({ at: Date.now(), who: user || DX.me(w), by: !user && DX.role(w) ? S.me.email : undefined, svc, act, ws: w.id, prm }); };
   const ED = { tips: true, advisor: true, attach: false, delAsk: true, dark: 'system', cmdMode: false, debug: true, lines: true, center: true, fmt: 'ipynb', titles: true, runInfo: false, auto: true, enter: true, multi: 'alt', font: 13, wrap: true, indent: 4, limit: true, sqlErr: true, pySyntax: true, pyFormat: false, pyTypes: false, strict: false,
     sql: { printWidth: 100, indentationStyle: 'spaces', indentationWidth: 2, keywordCasing: 'none', functionNameCasing: 'none', commaPosition: 'end', numNewLinesBetweenStatements: 1, numNewLinesBetweenClauses: 0, shouldExpandExpressions: true, shouldExpandCaseStatements: true, shouldExpandInStatements: false, shouldExpandBetweenConditions: false, shouldBreakOnJoinSections: true } };
   DX.ed = () => { const e = DX.pref().ed || {}; return { ...ED, ...e, sql: { ...ED.sql, ...(e.sql || {}) } }; };
