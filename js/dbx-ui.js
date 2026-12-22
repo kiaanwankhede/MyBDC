@@ -271,5 +271,5 @@ const DX = { nav: [], news: [], pages: {}, hooks: {} };
   const debounce = (f, ms) => { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
   // opens another page and then does something there, for example opens a dialog (a change of the page closes all dialogs)
   const goThen = (hash, f) => { if (location.hash === hash) { setTimeout(f, 0); return; } window.addEventListener('hashchange', () => setTimeout(f, 0), { once: true }); location.hash = hash; };
-  Object.assign(DX, { goThen, host, debounce, on, svg, btn, link, spin, tag, av, box, empty, kv, crumb, head, tabs, seg, pills, inp, txt, chk, radio, sw, fld, pop, menu, kebab, sel, dlg, ask, formDlg, note, copyT, copyB, hl, paint, table, tableReset, cmp, trow, ts, day, ago, dur, size, split, splitW, place, LAYERS, focusAuto });
+  Object.assign(DX, { HW, goThen, host, debounce, on, svg, btn, link, spin, tag, av, box, empty, kv, crumb, head, tabs, seg, pills, inp, txt, chk, radio, sw, fld, pop, menu, kebab, sel, dlg, ask, formDlg, note, copyT, copyB, hl, paint, table, tableReset, cmp, trow, ts, day, ago, dur, size, split, splitW, place, LAYERS, focusAuto });
 })();
