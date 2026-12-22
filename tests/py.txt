@@ -1,0 +1,468 @@
+=== first steps
+--- cell
+print("hello", 1 + 1)
+x = 5
+--- result
+ok
+hello 2
+--- cell
+x * 2
+--- result
+ok
+10
+--- cell
+import sys
+print(sys.version.split()[0], spark.version)
+--- result
+ok
+3.12.3 4.1.0
+--- cell
+df = spark.sql("select CompanyCode, sum(AmountInCompanyCodeCurrency) net from cashflow_share.cashflow.cashflow group by 1 order by 1 limit 3")
+df.show()
+--- result
+ok
+VARIABLES df: DataFrame [CompanyCode: string, net: decimal(33,2)]
++-----------+------------+
+|CompanyCode|         net|
++-----------+------------+
+|       1000|139216193.08|
+|       1010| 60363534.01|
+|       1110| 27691622.89|
++-----------+------------+
+--- cell
+display(df)
+--- result
+ok
+TABLE CompanyCode:string | net:decimal(33,2)
+1000 | 139216193.08
+1010 | 60363534.01
+1110 | 27691622.89
+--- cell
+%sql
+select * from bestrun_ml.clustering.company_code_clusters limit 2
+--- result
+ok
+TABLE TSNE_X:decimal(38,18) | TSNE_Y:decimal(38,18) | labels:bigint | CompanyCode:string
+-5.282641199761314965 | -3.273434380297008950 | 4 | 1000
+-3.114787619771797189 | 1.284765825944834017 | 0 | 1010
+--- cell
+_sqldf.toPandas()
+--- result
+ok
+HTML TSNE_X TSNE_Y labels CompanyCode 0 -5.282641199761314965 -3.273434380297008950 4 1000 1 -3.114787619771797189 1.284765825944834017 0 1010
+--- cell
+1/0
+--- result
+err
+ERROR ZeroDivisionError: division by zero
+--- cell
+def f(n):
+    return 10 / n
+
+def g(y):
+    return f(y - 1)
+
+g(1)
+--- result
+err
+ERROR ZeroDivisionError: division by zero
+--- cell
+print("a")
+if True
+    print("b")
+--- result
+err
+ERROR SyntaxError: expected ':' (<command-<uuid>>, line 2)
+--- cell
+spark.sql("select nope from cashflow_share.cashflow.cashflow").show()
+--- result
+err
+ERROR AnalysisException: [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `nope` cannot be resolved. Did you mean one of the following? [`HouseBank`, `CompanyCode`, `GLAccount`, `CashFlowID`, `PostingDate`]. SQLSTATE: 42703; line 1 pos 7
+--- cell
+spark.table("cashflow_share.cashflow.cashflow").select("Nope").show()
+--- result
+err
+ERROR AnalysisException: [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `Nope` cannot be resolved. Did you mean one of the following? [`HouseBank`, `CompanyCode`, `GLAccount`, `CashFlowID`, `PostingDate`]. SQLSTATE: 42703
+
+=== charts and pandas
+--- cell
+import matplotlib.pyplot as plt
+plt.plot([1,2,3],[2,1,4])
+plt.title("Hi")
+plt.show()
+--- result
+ok
+IMAGE of 547 pixels
+--- cell
+import pandas as pd, numpy as np
+pdf = pd.DataFrame({"a": np.arange(5), "b": list("vwxyz"), "c": np.linspace(0, 1, 5)})
+pdf
+--- result
+ok
+VARIABLES pdf: DataFrame [a: int64, b: object, c: float64]
+HTML a b c 0 0 v 0.00 1 1 w 0.25 2 2 x 0.50 3 3 y 0.75 4 4 z 1.00
+--- cell
+pdf.describe()
+--- result
+ok
+HTML a c count 5.000000 5.000000 mean 2.000000 0.500000 std 1.581139 0.395285 min 0.000000 0.000000 25% 1.000000 0.250000 50% 2.000000 0.500000 75% 3.000000 0.750000 max 4.000000 1.000000
+--- cell
+fig, ax = plt.subplots(1, 2, figsize=(8, 3))
+ax[0].bar(pdf.b, pdf.a)
+ax[1].hist(pdf.c)
+fig
+--- result
+ok
+IMAGE of 658 pixels
+IMAGE of 658 pixels
+--- cell
+displayHTML("<h1 style='color:teal'>Hello</h1>")
+--- result
+ok
+HTML Hello
+--- cell
+display(pdf)
+--- result
+ok
+TABLE a:bigint | b:string | c:double
+0 | v | 0.0
+1 | w | 0.25
+2 | x | 0.5
+3 | y | 0.75
+4 | z | 1.0
+--- cell
+from IPython.display import clear_output, HTML, Markdown, display as d
+for i in range(3):
+    clear_output(wait=True)
+    print("step", i)
+d(Markdown("**bold**"))
+HTML("<b>x</b>")
+--- result
+ok
+step 2
+
+MARKDOWN **bold**
+HTML x
+--- cell
+pdf.plot(x="a", y="c")
+--- result
+ok
+<Axes: xlabel='a'>
+
+IMAGE of 547 pixels
+--- cell
+print(np.arange(5).dtype, np.zeros(2, dtype=int).dtype, np.random.randint(0, 5, 3).dtype, (np.arange(100000) ** 2).sum())
+print(pdf.dtypes)
+--- result
+ok
+int64 int64 int64 333328333350000
+a      int64
+b     object
+c    float64
+dtype: object
+
+=== dbutils
+--- cell
+dbutils.widgets.text("name", "World", "Your name")
+dbutils.widgets.dropdown("cc", "1010", ["1010", "1710"])
+print("Hello", dbutils.widgets.get("name"), dbutils.widgets.get("cc"))
+--- result
+ok
+Hello World 1010
+--- cell
+dbutils.fs.put("/Volumes/bestrun_ml/default/files/t/hello.txt", "Hi there", True)
+print(dbutils.fs.head("/Volumes/bestrun_ml/default/files/t/hello.txt"))
+print([f.name for f in dbutils.fs.ls("/Volumes/bestrun_ml/default/files")])
+--- result
+ok
+Wrote 8 bytes.
+Hi there
+['environments/', 'invoices/', 'policies/', 't/', 'fx_rates.csv', 'open_invoices_export.csv', 'supplier_feedback.json']
+--- cell
+pw = dbutils.secrets.get("sap-connections", "s4-password")
+print(dbutils.secrets.listScopes(), pw)
+--- result
+ok
+[SecretScope(name='sap-connections')] [REDACTED]
+--- cell
+df = spark.sql("select :cc as c, :name as n", args={"cc": dbutils.widgets.get("cc"), "name": "x"})
+df.show()
+--- result
+ok
+VARIABLES df: DataFrame [c: string, n: string]
++----+---+
+|   c|  n|
++----+---+
+|1010|  x|
++----+---+
+--- cell
+%sql
+select :cc as company, :name as n
+--- result
+ok
+TABLE company:string | n:string
+1010 | World
+--- cell
+dbutils.widgets.get("nothere")
+--- result
+err
+ERROR InputWidgetNotDefined: No input widget named nothere is defined.
+--- cell
+dbutils.notebook.run("./no such notebook", 60)
+--- result
+err
+ERROR ExecutionError: Unable to access the notebook "./no such notebook". Either it does not exist, or the identity used to run this job lacks the required permissions.
+--- cell
+dbutils.notebook.exit("done " + dbutils.widgets.get("cc"))
+--- result
+ok
+EXIT done 1010
+
+=== files and shell
+--- cell
+import os
+print(os.getcwd())
+os.makedirs("/tmp/x", exist_ok=True)
+open("/tmp/x/a.txt", "w").write("one\ntwo\n")
+print(os.listdir("/tmp/x"), os.path.getsize("/tmp/x/a.txt"))
+os.environ["ABC"] = "5"
+--- result
+ok
+/Workspace/Users/alex.archer@bestrun.example/Drafts
+['a.txt'] 8
+--- cell
+%sh
+echo $ABC; pwd; whoami; cat /tmp/x/a.txt | wc -l
+echo "import sys, json; print(json.dumps(sys.argv)); import nope" > /tmp/x/s.py
+python /tmp/x/s.py a b
+--- result
+ok
+5
+/Workspace/Users/alex.archer@bestrun.example/Drafts
+<user>
+2
+["/tmp/x/s.py", "a", "b"]
+
+(stderr) Traceback (most recent call last):
+  File "/tmp/x/s.py", line 1, in <module>
+    import sys, json; print(json.dumps(sys.argv)); import nope
+                                                   ^^^^^^^^^^^
+ModuleNotFoundError: No module named 'nope'
+--- cell
+!ls /tmp/x; python -c "print(40+2)"
+--- result
+ok
+a.txt
+s.py
+42
+--- cell
+import subprocess, sys
+r = subprocess.run(["ls", "-1", "/tmp/x"], capture_output=True, text=True)
+print(r)
+print(subprocess.check_output("echo hi | tr a-z A-Z", shell=True))
+try:
+    subprocess.run(["nosuch"])
+except FileNotFoundError as e:
+    print(repr(e))
+--- result
+ok
+CompletedProcess(args=['ls', '-1', '/tmp/x'], returncode=0, stdout='a.txt\ns.py\n', stderr='')
+b'HI\n'
+FileNotFoundError(2, 'No such file or directory')
+--- cell
+dbutils.fs.ls("file:/tmp/x")
+--- result
+ok
+[FileInfo(path='file:/tmp/x/a.txt', name='a.txt', size=8, modificationTime=<ms>),
+ FileInfo(path='file:/tmp/x/s.py', name='s.py', size=59, modificationTime=<ms>)]
+--- cell
+open("helper_mod.py", "w").write("def add(a, b):\n    return a + b\n")
+import helper_mod
+print(helper_mod.add(2, 3), helper_mod.__file__)
+--- result
+ok
+5 /Workspace/Users/alex.archer@bestrun.example/Drafts/helper_mod.py
+--- cell
+%load_ext autoreload
+%autoreload 2
+--- result
+ok
+--- cell
+open("helper_mod.py", "w").write("def add(a, b):\n    return a * b\n")
+--- result
+ok
+32
+--- cell
+print(helper_mod.add(2, 3))
+--- result
+ok
+6
+--- cell
+import json, shutil, pathlib, tempfile, sqlite3
+d = "/home/spark/zz"; os.makedirs(d)
+with open(d + "/j.json", "w") as f:
+    json.dump({"a": list(range(5))}, f)
+with open(d + "/j.json", "a") as f:
+    f.write("more")
+print(open(d + "/j.json").read())
+os.rename(d + "/j.json", d + "/k.json"); print(sorted(os.listdir(d)))
+shutil.copytree(d, d + "2"); shutil.rmtree(d); print(os.path.exists(d), sorted(os.listdir(d + "2")))
+c = sqlite3.connect("/tmp/a.db"); c.execute("create table t (a)"); c.execute("insert into t values (1)"); c.commit(); print(c.execute("select * from t").fetchall())
+--- result
+ok
+{"a": [0, 1, 2, 3, 4]}more
+['k.json']
+False ['k.json']
+[(1,)]
+
+=== spark
+--- cell
+from pyspark.sql import functions as F
+from pyspark.sql.functions import udf, pandas_udf, col
+import pandas as pd
+@udf("string")
+def up(s):
+    return s.upper() if s else None
+@pandas_udf("double")
+def half(s: pd.Series) -> pd.Series:
+    return s / 2
+spark.createDataFrame([(1, "a"), (2, "b"), (3, None)], "id int, n string").select(up("n"), half(col("id").cast("double"))).show()
+--- result
+ok
++-----+--------------------+
+|up(n)|half(CAST(id AS D...|
++-----+--------------------+
+|    A|                 0.5|
+|    B|                 1.0|
+| NULL|                 1.5|
++-----+--------------------+
+--- cell
+@udf("int")
+def bad(x):
+    return 1 // (x - 2)
+spark.range(4).select(bad("id")).show()
+--- result
+err
+ERROR PythonException:
+  An exception was thrown from the Python worker. Please see the stack trace below.
+Traceback (most recent call last):
+  File "<command-<uuid>>", line 3, in bad
+    return 1 // (x - 2)
+           ~~^^~~~~~~~~
+ZeroDivisionError: integer division or modulo by zero
+--- cell
+df = spark.createDataFrame([("x", 1.0), ("x", 3.0), ("y", 5.0)], ["k", "v"])
+def m(p):
+    return pd.DataFrame({"k": [p.k.iloc[0]], "s": [p.v.sum()]})
+df.groupBy("k").applyInPandas(m, "k string, s double").orderBy("k").show()
+--- result
+ok
+VARIABLES df: DataFrame [k: string, v: double]
++---+---+
+|  k|  s|
++---+---+
+|  x|4.0|
+|  y|5.0|
++---+---+
+--- cell
+df.write.mode("overwrite").saveAsTable("bestrun_ml.default.t_py5")
+spark.table("bestrun_ml.default.t_py5").count()
+--- result
+ok
+3
+--- cell
+%sql
+CREATE OR REPLACE FUNCTION bestrun_ml.default.shout(s STRING) RETURNS STRING LANGUAGE PYTHON AS $$ return s.upper() + "!" $$
+--- result
+ok
+OK
+--- cell
+%sql
+select k, bestrun_ml.default.shout(k) z, sum(v) v from bestrun_ml.default.t_py5 group by k order by k
+--- result
+ok
+TABLE k:string | z:string | v:double
+x | X! | 4.0
+y | Y! | 5.0
+--- cell
+q = (spark.readStream.table("bestrun_ml.default.t_py5").writeStream.trigger(availableNow=True)
+     .option("checkpointLocation", "/Volumes/bestrun_ml/default/files/cp1").toTable("bestrun_ml.default.t_py5_s"))
+q.awaitTermination()
+print(spark.table("bestrun_ml.default.t_py5_s").count(), q.lastProgress["numInputRows"])
+--- result
+ok
+3 3
+--- cell
+from delta.tables import DeltaTable
+dt = DeltaTable.forName(spark, "bestrun_ml.default.t_py5")
+dt.update("k = 'y'", {"v": "v + 1"})
+dt.history().select("version", "operation").show()
+--- result
+ok
++-------+--------------------+
+|version|           operation|
++-------+--------------------+
+|      1|              UPDATE|
+|      0|CREATE OR REPLACE...|
++-------+--------------------+
+--- cell
+import pyspark.pandas as ps
+psdf = ps.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
+print(type(psdf), psdf.a.sum())
+psdf
+--- result
+ok
+VARIABLES psdf: DataFrame [a: int64, b: int64]
+<class 'pyspark.pandas.frame.DataFrame'> 6
+
+HTML a b 0 1 4 1 2 5 2 3 6
+--- cell
+spark.sparkContext
+--- result
+err
+ERROR PySparkAttributeError: [JVM_ATTRIBUTE_NOT_SUPPORTED] Directly accessing the underlying Spark driver JVM using the attribute 'sparkContext' is not supported on serverless compute. Use the methods of SparkSession and DataFrame instead.
+
+=== threads and progress
+--- cell
+from concurrent.futures import ThreadPoolExecutor, as_completed
+with ThreadPoolExecutor(4) as ex:
+    print(list(ex.map(lambda x: x * 2, range(4))))
+    fs = [ex.submit(pow, 2, n) for n in range(3)]
+    print(sorted(f.result() for f in as_completed(fs)))
+--- result
+ok
+[0, 2, 4, 6]
+[1, 2, 4]
+--- cell
+from sklearn.cluster import KMeans
+import numpy as np
+X = np.random.RandomState(0).randn(30, 2)
+km = KMeans(n_clusters=3, n_init=10, random_state=0).fit(X)
+print(km.labels_[:5], round(km.inertia_, 3))
+--- result
+ok
+[1 2 1 1 0] 30.871
+--- cell
+from IPython.core.magic import register_line_magic
+@register_line_magic
+def hey(line):
+    return "hey " + line
+--- result
+ok
+--- cell
+%hey you
+--- result
+ok
+'hey you'
+--- cell
+%restart_python
+--- result
+ok
+--- cell
+try:
+    X
+except NameError as e:
+    print(e)
+--- result
+ok
+name 'X' is not defined

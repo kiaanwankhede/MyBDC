@@ -1,0 +1,92 @@
+"""The small part of IPython that notebooks and libraries use."""
+import sys
+
+__version__ = "8.30.0"
+version_info = (8, 30, 0, "")
+
+
+class _Events:
+    def register(self, event, function):
+        pass
+
+    unregister = register
+
+
+class _Magics:
+    @staticmethod
+    def _all():
+        import _mybdc
+        return _mybdc
+
+    @property
+    def magics(self):
+        return {"line": self._all().LINES, "cell": self._all().CELL}
+
+
+class InteractiveShell:
+    """What get_ipython() gives."""
+    config = {}
+    user_ns = {}
+    events = _Events()
+    magics_manager = _Magics()
+    execution_count = 1
+
+    def run_line_magic(self, magic_name, line, _stack_depth=1):
+        import _mybdc
+        f = _mybdc.LINES.get(magic_name)
+        if f is None:
+            sys.stderr.write(f"UsageError: Line magic function `%{magic_name}` not found.\n")
+            return None
+        return f(line)
+
+    def run_cell_magic(self, magic_name, line, cell):
+        import _mybdc
+        return _mybdc.CELL[magic_name](line, cell)
+
+    def magic(self, arg_s):
+        name, _, rest = arg_s.partition(" ")
+        return self.run_line_magic(name.lstrip("%"), rest)
+
+    def system(self, cmd):
+        import _mybdc
+        return _mybdc.system(cmd)
+
+    def getoutput(self, cmd, split=True):
+        import _mybdc
+        t = _mybdc.system(cmd, quiet=True)
+        return t.split("\n")[:-1] if t.endswith("\n") else t.split("\n")
+
+    def register_magics(self, *classes):
+        for c in classes:
+            x = c(self) if isinstance(c, type) else c
+            for k in dir(x):
+                kind, name = getattr(getattr(x, k), "_magic", (None, None))
+                for z in ("line", "cell") if kind == "both" else (kind,) if kind else ():
+                    self.register_magic_function(getattr(x, k), z, name)
+
+    def register_magic_function(self, func, magic_kind="line", magic_name=None):
+        import _mybdc
+        (_mybdc.LINES if magic_kind == "line" else _mybdc.CELL)[magic_name or func.__name__] = func
+
+    def run_cell(self, raw_cell, *args, **kwargs):
+        import _mybdc
+        _mybdc._exec(_mybdc.read(raw_cell, _mybdc.name_of(_mybdc.state["cell"])), _mybdc.name_of(_mybdc.state["cell"]))
+
+    def set_next_input(self, s, replace=False):
+        pass
+
+    def showtraceback(self, *args, **kwargs):
+        import _mybdc
+        e = sys.exc_info()[1]
+        if e is not None:
+            sys.stderr.write(_mybdc.error(e)["tb"])
+
+
+_shell = InteractiveShell()
+
+
+def get_ipython():
+    return _shell
+
+
+from IPython import display  # noqa: E402

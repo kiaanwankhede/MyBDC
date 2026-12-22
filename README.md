@@ -2,6 +2,7 @@
 
 A clickable practice copy of **SAP Business Data Cloud** for learning, for people who have no access to a real system.
 Open it at https://kiaanwankhede.github.io/MyBDC/, or download the repository and open `index.html`. No server is needed.
+Only Python in notebooks needs the web address (or any small web server), because browsers do not run it from a file on disk.
 It is a companion to [MyBTP](https://kiaanwankhede.github.io/MyBTP/).
 
 **Nothing here is real.** It is not made by SAP and not connected to SAP. All data is made up, and everything you do is
@@ -34,7 +35,7 @@ saved only in your browser. To start again, open the profile menu (top right) an
 
 ### SAP Databricks (its own look, light and dark)
 
-Notebooks, jobs and the machine learning screens are being built now. These areas are ready:
+Jobs and the machine learning screens are being built now. These areas are ready:
 
 | Area | What you can do |
 |---|---|
@@ -45,19 +46,23 @@ Notebooks, jobs and the machine learning screens are being built now. These area
 | Sharing | Create shares and recipients, look at providers, mount a share as a catalog |
 | External data | External locations with a dummy AWS console (CloudFormation quickstart, IAM role), credentials, external metadata |
 | Search | Quick search (Ctrl + P) and a results page with filters |
+| Workspace | Folders, files, notebooks, queries and alerts in one list with a tree. Search and filter, move by dragging, share, clone, favorites, import and download, a trash that can restore |
+| Notebooks | Python, SQL and text cells that really run. Charts, tables, pandas, matplotlib, plotly, scikit-learn, Spark DataFrames, streams and Delta tables, `dbutils`, `%pip`, `%run`, `%sh` and `%fs`. Variables, versions with a comparison, comments, widgets, find and replace, focus mode, keyboard shortcuts. Import and export as Jupyter, source, HTML or archive |
+| Python environments | Base environments, dependencies from the package index, from files and from project folders, pip logs, usage policies with tags for the cost |
 | SQL editor | Write SQL with suggestions from the catalog, run all, one or the marked statements, use parameters, two files side by side, versions with a comparison, comments, sharing, formatting, a command palette and keyboard shortcuts |
 | Results and charts | Sort, filter, profile, search and download results. 20 chart types (bars, lines, heatmap, pivot table, maps, Sankey and more) with an editor for axes, series, colours and labels |
 | Queries and schedules | List with search and favorites. Schedules run while the page is open; a run that was missed is made up when you come back |
 | Query history | All statements with filters, their times, and a query profile with the operators, rows and memory. Tips on slow statements. Download and import a profile |
 | SQL warehouses | Create, change, start, stop and share warehouses. Connection details for other tools, monitoring charts, insights |
 | Alerts | Check a value of a query on a schedule and tell people by email, Slack, Teams, webhook and other ways, with your own text. History of all evaluations, run as a service principal |
-| Settings | 12 pages: appearance, users, groups, service principals, security, warehouses, packages, base environments for Python, tokens, Git, notification destinations, previews. Act as a role |
+| Settings | 13 pages: appearance, users, groups, service principals, security, warehouses, packages, base environments for Python, tokens, Git, notification destinations, usage policies, previews. Act as a role |
 | SQL behind it | About 400 SQL functions and the statements for tables, views, Delta history, grants, tags and policies run in the browser, with the error messages of the real product |
 
 ## For developers
 
-- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/xlsx-lite.js` the Excel reader, `js/bdc-*.js` the cockpit, `js/me-*.js` SAP for Me, `js/dbx-*.js` SAP Databricks (`dbx-core.js` the frame, `dbx-ui.js` its controls, `dbx-sql*.js` the SQL engine, `dbx-uc.js` Unity Catalog, `dbx-gen.js` the sample data).
+- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/xlsx-lite.js` the Excel reader, `js/bdc-*.js` the cockpit, `js/me-*.js` SAP for Me, `js/dbx-*.js` SAP Databricks (`dbx-core.js` the frame, `dbx-ui.js` its controls, `dbx-sql*.js` the SQL engine, `dbx-uc.js` Unity Catalog, `dbx-gen.js` the sample data, `dbx-nb*.js` notebooks, `dbx-df*.js` Spark DataFrames, `dbx-sh.js` the Linux shell).
+- Python in notebooks is [Pyodide](https://pyodide.org) (MPL-2.0), loaded from the jsDelivr CDN at the first Python cell. It runs in a web worker (`js/dbx-pyw.js`). `py/` holds our own small stand-ins for `pyspark`, `delta`, `dbutils` and `IPython`; they send their work to the SQL engine of the page. `sw.js` lets Python wait for the page. Packages for `%pip` come from the Python Package Index.
 - `vendor/ui5.js` is a bundle of SAP's open-source UI5 Web Components (Apache-2.0). Rebuild it with `npm ci && npm run build` in `tools/ui5`.
 - `js/dbx-icons.js` has icons of Lucide (ISC licence).
-- Tests: `node tests/flows.js [name filter]` clicks through the screens (needs Playwright), `node tests/sql.js` checks the SQL engine (needs only Node).
+- Tests: `node tests/flows.js [name filter]` clicks through the screens (needs Playwright), `node tests/sql.js` checks the SQL engine (needs only Node), `node tests/py.js` runs notebooks with Python (needs Playwright and the internet).
 - What is guessed because no public source shows it: [GUESSES.md](GUESSES.md).

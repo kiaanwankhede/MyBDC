@@ -1,0 +1,49 @@
+/* The shell of a notebook session: %sh cells, !commands and subprocess of Python, and the web terminal. The language of the shell is in js/dbx-sh.js;
+   here are the commands that need the page: python, pip, curl, the Databricks CLI. */
+'use strict';
+(() => {
+  const NB = DX.nb; const OB = DX.ob; const WF = DX.wf; const H = DXSH; const MORE = {};
+
+  /* ---------- a shell ---------- */
+  const FILES = new WeakMap(); // the files of a session of a notebook
+  NB.loc = ses => { let l = FILES.get(ses); if (!l) FILES.set(ses, l = DX.drv()); return l; };
+  const name = o => 'spark-' + DX.hex(24, DX.rng('user ' + (o ? o.id : '')));
+  const base = NB.env = (w, o) => ({ SHELL: '/bin/bash', HOME: '/home/spark', USER: name(o), LOGNAME: name(o), LANG: 'C.UTF-8', PATH: '/databricks/python3/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', PWD: o ? OB.path(w, OB.up(w, o)) : '/home/spark', TZ: 'Etc/UTC', DATABRICKS_HOST: 'https://' + w.host, DATABRICKS_RUNTIME_VERSION: 'client.5.7', IS_SERVERLESS: 'TRUE', PYSPARK_PYTHON: '/databricks/python3/bin/python' });
+  // o: the notebook. x: { cwd, env, py (kernel that waits for the answer), term }
+  DX.shell = (w, o, x = {}) => { const ses = NB.ses(w, o); const env = { ...base(w, o), ...(x.env || {}) }; const cwd = x.cwd || env.PWD; return H.make({ fs: DX.fsx(w, NB.loc(ses)), cwd, env: { ...env, HOSTNAME: 'serverless-' + DX.hex(8, DX.rng('host ' + o.id)) }, more: MORE, data: f => DX.withData(f, ses), unzip: DX.nbio.unzip, zip: (f, t) => Xlsx.zip(f, t), md5: DXF.md5, mem: ((o.env || {}).mem === 'high' ? 32 : 16), w, o, ses, py: x.py || null, term: !!x.term }); };
+  // runs a text -> { out: everything in its order, so, se, code }
+  DX.sh = async (s, text, x = {}) => { const a = []; const so = []; const se = []; const put = (l, k) => t => { const v = H.text(t); if (!v) return; a.push(v); l.push(v); if (x.put) x.put(v, k); }; const code = await H.exec(text, s, { in: x.stdin || null, out: put(so, 'out'), err: put(se, 'err'), ...(x.tty ? { tty: true } : {}) }); return { out: a.join(''), so: so.join(''), se: se.join(''), code, cut: s.cut }; };
+
+  /* ---------- Python and pip ---------- */
+  const envOf = s => Object.fromEntries([...s.ex].filter(n => s.v[n] !== undefined).map(n => [n, String(s.v[n])]));
+  MORE.python = async (a, io, s) => {
+    const m = a.indexOf('-m'); if (m >= 0 && m < 2 && /^(pip|uv)$/.test(a[m + 1] || '')) return MORE.pip(a.slice(m + 2), io, s); if (!a.length && s.term && io.in === null) { io.err('Python needs a file or -c here. Write python cells in the notebook.\n'); return 1; }
+    const r = await DX.py.script(s, { argv: a, cwd: s.cwd, stdin: io.in ? H.text(io.in) : '', env: envOf(s) }); H.need(s); if (typeof r === 'string') { io.err(`python: ${r}\n`); return 1; } if (r[1]) io.out(r[1]); if (r[2]) io.err(r[2]); return r[0];
+  };
+  MORE.pip = async (a, io, s, n) => { if (a[0] === '--version' || a[0] === '-V') { io.out('pip 25.0.1 from /databricks/python3/lib/python3.12/site-packages/pip (python 3.12)\n'); return 0; } if (!a.length) { io.out('\nUsage:   \n  pip <command> [options]\n\nCommands:\n  install                     Install packages.\n  uninstall                   Uninstall packages.\n  freeze                      Output installed packages in requirements format.\n  list                        List installed packages.\n  show                        Show information about installed packages.\n'); return 0; } const q = x => /[^\w./:=@%+,<>~!-]/.test(x) || /[<>]/.test(x) ? `"${x}"` : x; const r = await DX.py.pip(s, `${n === 'uv' ? 'uv ' : ''}pip ${a.map(q).join(' ')}`, (k, t) => (k === 'err' ? io.err : io.out)(t)); H.need(s); if (typeof r === 'string') { io.err(`ERROR: ${r}\n`); return 1; } return r ? 0 : 1; };
+  MORE.uv = (a, io, s) => a[0] === 'pip' ? MORE.pip(a.slice(1), io, s, 'uv') : (io.out('uv 0.8.13\n'), 0); MORE.python3 = MORE.python; MORE['python3.12'] = MORE.python; MORE.pip3 = MORE.pip; MORE.ipython = MORE.python;
+
+  /* ---------- the network: the browser of the person asks, so only servers answer that allow it ---------- */
+  const load = async (url, x, s) => { const c = new AbortController(); const t = setInterval(() => { if (s.cut) c.abort(); }, 200); try { return await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal, ...x }); } finally { clearInterval(t); } };
+  const site = u => { try { return new URL(/^\w+:\/\//.test(u) ? u : 'http://' + u); } catch (e) { return null; } }; const port = u => u.port || (u.protocol === 'https:' ? 443 : 80);
+  const body = async r => { const b = new Uint8Array(await r.arrayBuffer()); const t = WF.text(b); return t === null ? b : t; };
+  MORE.curl = async (a, io, s) => {
+    const o = H.opt(a, 'sSLfiIkvOJgn#', 'oXHdAuwmTrFe', { silent: 's', 'show-error': 'S', location: 'L', fail: 'f', head: 'I', include: 'i', insecure: 'k', verbose: 'v', output: 'o', 'remote-name': 'O', request: 'X', header: 'H', data: 'd', 'data-raw': 'd', 'user-agent': 'A', 'max-time': 'm', many: 'H' }); const f = o.f; if (!o.r.length) { io.err("curl: try 'curl --help' for more information\n"); return 2; } let code = 0;
+    for (const p of o.r) {
+      const u = site(p); if (!u) { io.err(`curl: (3) URL rejected: Malformed input to a URL function\n`); return 3; } if (!/^https?:$/.test(u.protocol)) { io.err(`curl: (1) Protocol "${u.protocol.slice(0, -1)}" not supported\n`); return 1; } const t0 = Date.now(); let r; const h = Object.fromEntries([].concat(f.H || []).map(x => { const i = x.indexOf(':'); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; })); if (f.d !== undefined && !Object.keys(h).some(k => /^content-type$/i.test(k))) h['Content-Type'] = 'application/x-www-form-urlencoded'; let d = f.d; if (typeof d === 'string' && d[0] === '@') d = H.text(await s.data(() => s.fs.read(H.path(s, d.slice(1)))));
+      try { r = await load(u.href, { method: f.X || (f.I ? 'HEAD' : f.d !== undefined ? 'POST' : 'GET'), headers: h, ...(d !== undefined ? { body: d } : {}) }, s); } catch (e) { H.need(s); if (!f.s || f.S) io.err(`curl: (7) Failed to connect to ${u.hostname} port ${port(u)} after ${Date.now() - t0} ms: Couldn't connect to server\n`); return 7; }
+      if (f.f && r.status >= 400) { if (!f.s || f.S) io.err(`curl: (22) The requested URL returned error: ${r.status}\n`); code = 22; continue; } if (f.i || f.I) io.out(`HTTP/2 ${r.status} \n${[...r.headers].map(([k, v]) => `${k}: ${v}\n`).join('')}\n`); if (f.I) continue; const c = await body(r); const to = f.o || (f.O ? u.pathname.split('/').pop() || 'curl_response' : '');
+      if (to) { s.fs.write(H.path(s, to), c); if (!f.s) io.err(`  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\n                                 Dload  Upload   Total   Spent    Left  Speed\n100 ${H.pad(H.human(c.length), 5)}  100 ${H.pad(H.human(c.length), 5)}    0     0  ${H.pad(H.human(Math.round(c.length / Math.max(0.05, (Date.now() - t0) / 1000))), 5)}      0 --:--:-- --:--:-- --:--:-- ${H.pad(H.human(Math.round(c.length / Math.max(0.05, (Date.now() - t0) / 1000))), 5)}\n`); } else io.out(c); if (f.w) io.out(f.w.replace(/\\n/g, '\n').replace(/%\{http_code\}/g, r.status).replace(/%\{size_download\}/g, c.length));
+    } return code;
+  };
+  MORE.wget = async (a, io, s) => {
+    const o = H.opt(a, 'qcNSv', 'OPUtT', { quiet: 'q', 'output-document': 'O', 'directory-prefix': 'P', 'no-check-certificate': 'S', 'no-verbose': 'v', continue: 'c' }); if (!o.r.length) { io.err('wget: missing URL\nUsage: wget [OPTION]... [URL]...\n'); return 1; } const say = t => { if (!o.f.q) io.err(t); }; let code = 0;
+    for (const p of o.r) {
+      const u = site(p); if (!u || !/^https?:$/.test(u.protocol)) { io.err(`${p}: Unsupported scheme.\n`); return 1; } const n = o.f.O || `${o.f.P ? o.f.P.replace(/\/$/, '') + '/' : ''}${decodeURIComponent(u.pathname.split('/').pop()) || 'index.html'}`; say(`--${H.strf('%F %T', new Date())}--  ${u.href}\nResolving ${u.hostname} (${u.hostname})... connected.\n`); let r; try { r = await load(u.href, {}, s); } catch (e) { H.need(s); io.err(`Connecting to ${u.hostname} (${u.hostname}):${port(u)}... failed: Connection refused.\n`); code = 4; continue; }
+      say(`HTTP request sent, awaiting response... ${r.status} ${r.statusText || (r.ok ? 'OK' : 'Error')}\n`); if (!r.ok) { io.err(`${H.strf('%F %T', new Date())} ERROR ${r.status}: ${r.statusText || 'Error'}.\n\n`); code = 8; continue; } const c = await body(r); if (n === '-') { io.out(c); continue; } s.fs.write(H.path(s, n), c); say(`Length: ${c.length} (${H.human(c.length)}) [${(r.headers.get('content-type') || 'application/octet-stream').split(';')[0]}]\nSaving to: ‘${n}’\n\n${H.strf('%F %T', new Date())} - ‘${n}’ saved [${c.length}/${c.length}]\n\n`);
+    } return code;
+  };
+  MORE.ping = (a, io) => { const h = a.filter(x => x[0] !== '-').pop() || ''; io.err(`ping: ${h}: Temporary failure in name resolution\n`); return 2; }; MORE.less = (a, io, s) => H.C.cat(a.filter(x => x[0] !== '-'), io, s); MORE.more = MORE.less; MORE.view = MORE.less;
+  MORE.top = (a, io, s) => { const u = s.v.USER.slice(0, 7) + '+'; io.out(`top - ${H.strf('%H:%M:%S', new Date())} up ${Math.max(1, Math.floor((Date.now() - s.t0) / 6e4))} min,  0 users,  load average: 0.21, 0.34, 0.18\nTasks:   6 total,   1 running,   5 sleeping,   0 stopped,   0 zombie\n%Cpu(s):  2.3 us,  0.8 sy,  0.0 ni, 96.6 id,  0.2 wa,  0.0 hi,  0.1 si,  0.0 st\nMiB Mem :  ${s.mem * 1024 - 655}.4 total,   9216.0 free,   1945.6 used,   3276.8 buff/cache\nMiB Swap:      0.0 total,      0.0 free,      0.0 used.  12288.0 avail Mem\n\n    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n     87 ${u}  20   0  902144 512480  88120 S   1.3   3.1   0:07.41 python\n      1 ${u}  20   0    7372   3604   3220 S   0.0   0.0   0:00.03 bash\n   4242 ${u}  20   0    7372   3372   3040 S   0.0   0.0   0:00.01 bash\n`); }; MORE.htop = MORE.top;
+  DX.shx = MORE;
+})();

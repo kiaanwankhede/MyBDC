@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const JS = path.resolve(__dirname, '..', 'js'); const FILE = path.join(__dirname, 'sql.txt');
-const ENGINE = ['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file'];
+const ENGINE = ['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file'];
 const src = ENGINE.map(f => fs.readFileSync(path.join(JS, f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
 const { DXG, DXF, DXUC, DXFI, DXSQL } = new Function(src + '\nreturn { DXG, DXF, DXUC, DXFI, DXSQL };')();
 const ME = 'alex.archer@bestrun.example'; const NOW = Date.UTC(2026, 11, 22, 9, 0);

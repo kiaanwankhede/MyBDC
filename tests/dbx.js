@@ -134,7 +134,7 @@ module.exports = test => {
   });
 
   dbx('sql warehouses', async (d, h, p) => {
-    await d.start('sql/warehouses'); await d.click('#whNew'); await d.fill('#whName', 'Reporting'); await d.click('#whOk'); await h.wait(700); await d.esc(); await d.has('Reporting'); await d.has('Running'); for (const [t, s] of [['Connection details', 'Server hostname'], ['Monitoring', 'Running clusters'], ['Insights', 'nsight']]) { await d.tab(t); await d.has(s); }
+    await d.start('sql/warehouses'); await d.click('#whNew'); await d.fill('#whName', 'Reporting'); await d.click('#whOk'); await h.wait(700); await d.esc(); await d.has('Reporting'); await h.wait(3500); await d.has('Running'); for (const [t, s] of [['Connection details', 'Server hostname'], ['Monitoring', 'Running clusters'], ['Insights', 'nsight']]) { await d.tab(t); await d.has(s); }
     await d.click('#whOnOff'); await h.wait(500); if (await p.$('.ddlg')) await d.ok(); await d.go('sql/warehouses'); await d.has('Reporting'); await d.click('text=Reporting'); await d.click('#whKebab'); await d.item('Delete'); await d.ok(); await d.go('sql/warehouses'); await d.not('Reporting'); await d.other('sql/warehouses'); await d.has('Finance Reporting');
   });
 
@@ -159,5 +159,37 @@ module.exports = test => {
     for (const r of ['', 'recents', 'explore', 'explore/data/bestrun_ml', 'explore/data/bestrun_ml/procurement/supplier_contacts', 'explore/sharing', 'explore/tags', 'search?q=cash', 'settings', 'settings/identity/users', 'sql/editor', 'sql/queries', 'sql/alerts', 'sql/history', 'sql/warehouses']) {
       await d.go(r); const w = await p.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)); if (w > 392) throw new Error(`${r || 'home'} is ${w} px wide`);
     }
+  });
+
+  dbx('workspace browser: folders, search, move, trash, import', async (d, h, p) => {
+    await d.start('workspace'); await d.has('Companies per cluster', '.dwb'); await d.click('#wbNew'); await d.item('Folder'); await d.fill('#obName', 'Cash flow'); await d.click('#obOk'); await d.has('Cash flow', '.dwb');
+    await p.dragAndDrop('.dwb td .dwbn:has-text("Companies per cluster")', '.dwb td .dwbn:has-text("Cash flow")'); await h.wait(400); await p.evaluate(() => document.querySelectorAll('.dnote button').forEach(b => b.click())); await d.not('Companies per cluster', '.dwb table'); await d.click('.dwb td .dl >> text=Cash flow'); await d.has('Companies per cluster', '.dwb table');
+    await p.click('#wbKebab'); await h.wait(150); await d.item('Import'); await h.wait(200); await p.setInputFiles('.ddlg input[type=file]', { name: 'Checks.py', mimeType: 'text/plain', buffer: Buffer.from('# Databricks notebook source\n# MAGIC %md\n# MAGIC # Checks\n\n# COMMAND ----------\n\nprint("hello")\n') }); await h.wait(500); await d.ok(); await h.wait(500); await d.has('Checks', '.dwb table'); await d.has('Notebook', '.dwb table');
+    await p.click('.dwb tbody tr:has-text("Checks") .ca .db'); await h.wait(150); await d.item('Move to Trash'); await d.ok(); await d.not('Checks', '.dwb table'); await d.go('workspace/trash'); await d.has('Checks', '.dwb table'); await p.click('.dwb tbody tr:has-text("Checks") .ca .db'); await h.wait(150); await d.item('Restore'); await d.not('Checks', '.dwb table');
+    await d.go('workspace'); await d.fill('#wbQ', 'per cluster'); await h.wait(400); await d.has('Companies per cluster', '.dwb table'); await d.not('Checks', '.dwb table');
+  });
+
+  const cells = p => p.evaluate(() => DX.nb.here().o.cells.map(x => x.t)); const runs = p => p.evaluate(() => DX.nb.here().o.cells.map(x => (x.run || {}).st || '-').join(' ')); const over = async (h, p) => { await h.wait(300); for (let i = 0; i < 60 && await p.evaluate(() => DX.nb.running(DX.nb.here().o)); i++) await h.wait(200); await h.wait(300); };
+  dbx('notebook: cells, results, versions, comments', async (d, h, p) => {
+    await d.start(); await p.click('#dNew'); await h.wait(150); await d.item('Notebook'); await h.wait(800); await d.hash('/editor/'); await p.click('[id^=nbLang]'); await h.wait(150); await d.click('.ddlg label >> text=SQL'); await d.click('#nbLangOk');
+    await p.click('.nbc .cm-content'); await p.keyboard.type('SELECT country, count(*) AS n FROM samples.bakehouse.sales_customers GROUP BY 1 ORDER BY 2 DESC LIMIT 3'); await p.keyboard.press('Shift+Enter'); await over(h, p); await d.has('Japan', '.nbo'); await d.has('_sqldf', '.nbo'); await d.same((await cells(p)).length, 2, 'cells after Shift+Enter');
+    await p.keyboard.type('SELECT sum(n) AS total FROM _sqldf'); await p.keyboard.press('Escape'); await h.wait(200); await p.keyboard.press('Escape'); await h.wait(200); await p.keyboard.press('b'); await h.wait(300); await p.keyboard.press('Enter'); await h.wait(200); await p.keyboard.type('%md\n## Result of the check'); await h.wait(300); await p.keyboard.press('Shift+Enter'); await h.wait(500); await d.has('Result of the check', '.nbmd');
+    await p.click('[id^=nbRunAll]'); await over(h, p); await d.has('total', '.nbo'); await d.same((await runs(p)).slice(0, 5), 'ok ok', 'state of the cells'); await d.click('[id^="dqR-versions"]'); await d.has('Save now', '.dqver'); await d.click('#nvSave'); await d.fill('#nvD', 'First state'); await d.click('#nvOk'); await d.has('First state', '.dqver');
+    await p.click('.nbc .cm-content >> nth=1'); await p.keyboard.press('Control+a'); await p.keyboard.type('SELECT max(n) AS most FROM _sqldf'); await p.keyboard.press('Escape'); await h.wait(300); await d.click('.dqv >> nth=1'); await d.has('You are viewing a version'); await d.click('#nvBack'); await d.ok(); await d.has('sum(n)', '.nbs');
+    await d.click('[id^="dqR-comments"]'); await d.click('#cmAdd'); await d.fill('#cmN', 'Is this the right limit?'); await d.click('#cmNOk'); await d.has('Is this the right limit?', '.dqs.r'); await d.click('[id^="dqR-info"]'); await d.has('samples.bakehouse.sales_customers', '.dqs.r'); await d.has('Can Manage', '.dqs.r');
+  });
+
+  dbx('notebook: parameters, find and replace, export, import', async (d, h, p) => {
+    await d.start(); await p.evaluate(() => { DX.nb.fresh(DX.ctx(), 0, '', { lang: 'sql', n: 'Trips', cells: ['SELECT count(*) AS n FROM samples.nyctaxi.trips WHERE trip_distance > :far', '%md\n### Trips that are far'].map(t => DX.nb.cell(t)) }); }); await h.wait(700);
+    await p.click('[id^=nbMEdit]'); await h.wait(150); await d.item('Add parameter'); await d.fill('#pmName', 'far'); await d.fill('#pmLabel', 'Shortest trip'); await d.fill('#pmDef', '1000'); await d.esc(); await d.has('Shortest trip', '.nbwd'); await p.click('[id^=nbRunAll]'); await over(h, p); await d.same(await p.evaluate(() => { const { o, r } = DX.nb.here(); return String(r.out[o.cells[0].id].find(y => y.k === 'table').rows[0][0]); }), '0', 'trips over 1000 miles');
+    await p.click('[id^=nbMEdit]'); await h.wait(150); await d.item('Find...'); await d.fill('#nbFq', 'far'); await d.has('1 of 2', '.nbfd'); await d.click('#nbFm'); await d.fill('#nbFr', 'long'); await d.click('#nbFa'); await d.note('replaced'); await d.same((await cells(p)).join('|').includes('far'), false, 'text far is left'); await d.click('#nbFc');
+    const file = async kind => { await p.click('[id^=nbMFile]'); await h.wait(150); await d.item('Export...'); await d.pick('#nbxF', kind); const [down] = await Promise.all([p.waitForEvent('download'), p.click('#nbxOk')]); const chunks = []; for await (const c of await down.createReadStream()) chunks.push(c); return [down.suggestedFilename(), Buffer.concat(chunks).toString('utf8')]; };
+    const [n1, t1] = await file('Source'); await d.same(n1, 'Trips.sql', 'name of the source file'); await d.same(t1.split('\n')[0], '-- Databricks notebook source', 'first line of the source file'); const [n2, t2] = await file('IPython'); await d.same(n2, 'Trips.ipynb', 'name of the Jupyter file'); await d.same(JSON.parse(t2).cells.length, 2, 'cells in the Jupyter file');
+  });
+
+  dbx('serverless usage policies', async (d, h, p) => {
+    await d.start('settings/compute'); await d.click('#polMan'); await d.click('#poNew'); await d.click('#poOk'); await d.has('Enter', '.ddlg'); await d.fill('#poN', 'forecast-team'); await d.fill('#poK0', 'team'); await d.fill('#poV0', 'forecasting'); await d.click('#poOk'); await d.has('forecasting'); await d.tab('Permissions'); await d.has('Manager');
+    await p.evaluate(() => { DX.nb.fresh(DX.ctx(), 0, '', { lang: 'sql', n: 'With tags', cells: [DX.nb.cell('SELECT 1')] }); }); await h.wait(600); await d.click('[id^="dqR-env"]'); await d.has('forecast-team', '.nvp'); await p.click('[id^=nbRunAll]'); await over(h, p);
+    await d.same(await d.sql("SELECT custom_tags['team'], usage_metadata.notebook_path LIKE '%With tags' FROM system.billing.usage WHERE usage_metadata.usage_policy_id IS NOT NULL"), '[["forecasting",true]]', 'tags of the usage record');
   });
 };

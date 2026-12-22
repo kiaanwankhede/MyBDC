@@ -1,6 +1,6 @@
 === queries
 > SELECT 1+1 AS a, 'x' || 'y', 7/2, 7 div 2, 5 % 3, 1.5*2, date'2026-01-31' + interval 1 month
-   a:int | concat(x, y):string | (7 / 2):double | (7 div 2):bigint | (5 % 3):int | (1.5 * 2):decimal(13,1) | (DATE '2026-01-31' + INTERVAL 1 MONTH):date
+   a:int | concat(x, y):string | (7 / 2):double | (7 div 2):bigint | (5 % 3):int | (1.5 * 2):decimal(4,1) | DATE '2026-01-31' + INTERVAL '1' MONTH:date
    2 | xy | 3.5 | 3 | 2 | 3.0 | 2026-02-28
 > SELECT * FROM companycode_share.companycode.companycode LIMIT 3
    CompanyCode:string | CompanyCodeName:string | CityName:string | Country:string | Currency:string
@@ -38,10 +38,9 @@
    2 | b | 2 | 3 | 1
    3 | a | 1 | 6 | 2
 > SELECT name, sum(id) FROM VALUES (1,'a'),(2,'b'),(3,'a') AS t(id, name)
-   ERROR [MISSING_AGGREGATION] The non-aggregating expression "name" is based on columns which are not participating in the GROUP BY clause.
-   Add the columns or the expression to the GROUP BY, aggregate the expression, or use "any_value(name)" if you do not care which of the values within a group is returned. SQLSTATE: 42803; line 1 pos 7
+   ERROR [MISSING_GROUP_BY] The query does not include a GROUP BY clause. Add GROUP BY or turn it into the window functions using OVER clauses. SQLSTATE: 42803; line 1 pos 0
 > SELECT nam FROM VALUES (1,'a') AS t(id, name)
-   ERROR [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `nam` cannot be resolved. Did you mean one of the following? [`t`.`name`, `t`.`id`]. SQLSTATE: 42703; line 1 pos 7
+   ERROR [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `nam` cannot be resolved. Did you mean one of the following? [`name`, `id`]. SQLSTATE: 42703; line 1 pos 7
 > SELECT * FROM nosuch
    ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `nosuch` cannot be found. Verify the spelling and correctness of the schema and catalog.
    If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
@@ -226,8 +225,7 @@
    ERROR [INVALID_WHERE_CONDITION] The WHERE condition "(row_number() OVER (ORDER BY id ASC NULLS FIRST ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) = 1)" contains invalid expressions: (row_number() OVER (ORDER BY id ASC NULLS FIRST ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) = 1).
    Rewrite the query to avoid window functions, aggregate functions, and generator functions in the WHERE clause. SQLSTATE: 42903; line 1 pos 62
 > SELECT id, count(*) FROM range(3)
-   ERROR [MISSING_AGGREGATION] The non-aggregating expression "id" is based on columns which are not participating in the GROUP BY clause.
-   Add the columns or the expression to the GROUP BY, aggregate the expression, or use "any_value(id)" if you do not care which of the values within a group is returned. SQLSTATE: 42803; line 1 pos 7
+   ERROR [MISSING_GROUP_BY] The query does not include a GROUP BY clause. Add GROUP BY or turn it into the window functions using OVER clauses. SQLSTATE: 42803; line 1 pos 0
 > SELECT foo(1)
    ERROR [UNRESOLVED_ROUTINE] Cannot resolve routine `foo` on search path [`system`.`builtin`, `system`.`session`, `bestrun_ml`.`default`].
    Verify the spelling of `foo`, check that the routine exists, and confirm you have `USE` privilege on the catalog and schema, and `EXECUTE` on the routine. SQLSTATE: 42883; line 1 pos 7
@@ -247,7 +245,7 @@
 > SELECT id FROM range(3) UNION SELECT 1, 2
    ERROR [NUM_COLUMNS_MISMATCH] UNION can only be performed on inputs with the same number of columns, but the first input has 1 columns and the second input has 2 columns. SQLSTATE: 42826; line 1 pos 24
 > SELECT date'2026-01-01' + 1.5
-   ERROR [DATATYPE_MISMATCH.BINARY_OP_DIFF_TYPES] Cannot resolve "(DATE '2026-01-01' + 1.5)" due to data type mismatch: the left and right operands of the binary operator have incompatible types ("DATE" and "DECIMAL(2,1)"). SQLSTATE: 42K09; line 1 pos 24
+   ERROR [DATATYPE_MISMATCH.UNEXPECTED_INPUT_TYPE] Cannot resolve "date_add(DATE '2026-01-01', 1.5)" due to data type mismatch: The second parameter requires the ("INT" or "SMALLINT" or "TINYINT") type, however "1.5" has the type "DECIMAL(2,1)". SQLSTATE: 42K09; line 1 pos 24
 > SELECT length(5), concat('a',1,true), 'a' < 'b', NULL = 1, NOT NULL
    length(5):int | concat(a, 1, true):string | (a < b):boolean | (NULL = 1):boolean | (NOT NULL):boolean
    1 | a1true | true |  |
