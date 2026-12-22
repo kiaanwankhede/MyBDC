@@ -65,7 +65,7 @@
     markNav() {
       const bare = !C || !st().in; $('.dbx').classList.toggle('bare', bare); if (bare) { paint($('#dtop'), ''); paint($('#dnav'), ''); return; }
       const w = C.ws; const pref = st().pref; const small = innerWidth <= 900; const open = small ? navOver : pref.navOpen; $('.dbx').classList.toggle('nonav', !open); $('.dbx').classList.toggle('over', small && open);
-      const cur = NAVOF[C.route] ?? C.route; const news = DX.news.filter(Boolean).length;
+      const cur = NAVOF[C.route] ?? (NAV.some(n => n[0] === C.route) ? C.route : C.route.split('/')[0]); const news = DX.news.filter(Boolean).length;
       paint($('#dtop'), `${btn('', toggleNav, { icon: 'panel-left', k: 'ghost', tip: open ? 'Close the side menu' : 'Open the side menu', id: 'dNavT' })}<a class="dlogo" href="${C.base}" aria-label="Home"><img src="img/logo.svg" alt="MyBDC"><i></i><b>SAP Databricks</b></a><span class="ddummy" data-tip="Practice copy for learning. Data lives only in this browser.">DUMMY</span>
         <div class="dtmid">${C.route === 'home' ? '' : `<button type="button" class="dsearch" id="dSearch" ${on.click(el => DX.openSearch && DX.openSearch(el))}>${svg('search')}<span>${esc(C.route === 'search' && C.q.q ? C.q.q : 'Search data, notebooks, recents, and more...')}</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'CTRL'} + P</kbd></button>`}</div>
         ${w.label && w.label.t ? `<span class="dwlab c-${w.label.c}">${esc(w.label.t)}</span>` : ''}<button type="button" class="dwsn" id="dWs" ${on.click(wsMenu)}><span>${esc(w.name)}</span>${svg('chevron-down', 14)}</button>
