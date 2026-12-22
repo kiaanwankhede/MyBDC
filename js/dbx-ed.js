@@ -6,14 +6,14 @@
   const { svg, btn, link, empty, inp, fld, menu, pop, dlg, note, on, copyT, goThen } = DX; const OB = DX.ob; const lc = s => String(s).toLowerCase();
   const FR = DX.fr = { kinds: {} }; let foc = 0; let ren = null; let over = '';
   /* def: { icon, draw(c, o, slot) -> html of the editor, right(c, o) -> [{ k, icon, tip, html(), badge }], tabMenu(c, o) -> menu entries, cmds(c, o) -> entries of the
-     command palette, insert(c, o, text) puts text at the cursor, more() -> entries for "+" , after(c, o) } */
+     command palette, main: key of a panel that is open until the user closes it, insert(c, o, text) puts text at the cursor, more() -> entries for "+" , after(c, o) } */
   FR.kind = (t, def) => { FR.kinds[t] = { t, ...def }; };
   const GR = { sql: { l: 'SQL Editor', icon: 'sqled', route: 'sql/editor' }, home: { l: 'Workspace', icon: 'house', route: 'editor' } };
   const eds = FR.state = w => { w.eds = w.eds || { side: innerWidth > 1100 ? 'cat' : '', rail: '', groups: {}, spaces: [], sp: '' }; return w.eds; };
   const grp = FR.group = (w, g) => { const E = eds(w); const G = E.groups[g] = E.groups[g] || { tabs: [], cur: '', sp: '' }; const live = id => { const o = OB.get(w, id); return !!o && FR.kinds[o.t] && !OB.binned(w, o) && OB.see(w, o); }; if (G.tabs.some(id => !live(id))) G.tabs = G.tabs.filter(live); if (G.cur && !G.tabs.includes(G.cur)) G.cur = G.tabs[0] || ''; if (G.sp && (!G.tabs.includes(G.sp) || G.sp === G.cur)) G.sp = ''; return G; };
   const cur = FR.cur = (w, g = 'sql') => { const G = grp(w, g); return OB.get(w, foc && G.sp ? G.sp : G.cur); };
   FR.href = (w, g, id) => DX.href(`${GR[g].route}${id ? '/' + id : ''}`, w);
-  const open = FR.open = (w, id, g = 'sql', then) => { const G = grp(w, g); if (!G.tabs.includes(id)) { const i = G.tabs.indexOf(foc && G.sp ? G.sp : G.cur); G.tabs.splice(i < 0 ? G.tabs.length : i + 1, 0, id); } if (G.sp === id) foc = 1; else if (foc && G.sp) G.sp = id; else { G.cur = id; foc = 0; } over = ''; if (innerWidth < 900) { const E = eds(w); E.side = E.rail = ''; } save(); const h = FR.href(w, g, G.cur); if (location.hash === h) { render(); if (then) then(); } else if (then) goThen(h, then); else go(h); };
+  const open = FR.open = (w, id, g = 'sql', then) => { const G = grp(w, g); if (!G.tabs.includes(id)) { const i = G.tabs.indexOf(foc && G.sp ? G.sp : G.cur); G.tabs.splice(i < 0 ? G.tabs.length : i + 1, 0, id); } if (G.sp === id) foc = 1; else if (foc && G.sp) G.sp = id; else { G.cur = id; foc = 0; } over = ''; if (innerWidth < 900) { const E = eds(w); E.side = E.rail = ''; E.mainOn = false; } save(); const h = FR.href(w, g, G.cur); if (location.hash === h) { render(); if (then) then(); } else if (then) goThen(h, then); else go(h); };
   const shut = FR.close = (c, g, ids) => { const w = c.ws; const G = grp(w, g); const i = G.tabs.indexOf(G.cur); G.tabs = G.tabs.filter(x => !ids.includes(x)); if (G.sp && !G.tabs.includes(G.sp)) { G.sp = ''; foc = 0; } ids.forEach(id => { const o = OB.get(w, id); if (o && FR.kinds[o.t].close) FR.kinds[o.t].close(o); }); if (!G.tabs.includes(G.cur)) { G.cur = G.tabs[Math.min(i, G.tabs.length - 1)] || ''; if (G.cur === G.sp) { G.sp = ''; foc = 0; } } save(); const h = FR.href(w, g, G.cur); if (location.hash === h) render(); else location.replace(h); };
   FR.focus = s => { if (foc === s) return; foc = s; render(); };
 
@@ -50,11 +50,11 @@
   const rail = (c, g) => { const E = eds(c.ws); const b = (k, icon, tip) => btn('', () => { E.side = E.side === k ? '' : k; if (NAR()) E.rail = ''; save(); render(); }, { icon, k: 'ghost', tip, on: E.side === k, id: 'dqL-' + k }); return `<nav class="dqr l" aria-label="Browse">${b('files', 'folder', 'Workspace')}${b('cat', 'shapes', 'Catalog')}</nav>`; };
 
   /* ---------- right rail ---------- */
-  const right = (c, g, o) => { const E = eds(c.ws); const K = o && FR.kinds[o.t]; const L = K && K.right ? K.right(c, o) : []; const p = L.find(x => x.k === E.rail); const bare = document.body.classList.contains('dfull');
-    const set = k => { E.rail = E.rail === k ? '' : k; if (NAR()) E.side = ''; save(); render(); };
+  const right = (c, g, o) => { const E = eds(c.ws); const K = o && FR.kinds[o.t]; const L = K && K.right ? K.right(c, o) : []; const main = K && K.main; const p = L.find(x => x.k === E.rail) || (main && !(NAR() ? !E.mainOn : E.mainOff) ? L.find(x => x.k === main) : null); const bare = document.body.classList.contains('dfull');
+    const set = k => { const off = p && p.k === k; if (k === main) { E.mainOff = off; E.mainOn = !off; } E.rail = off || k === main ? '' : k; if (NAR()) E.side = ''; save(); render(); };
     return `${p ? `${DX.split('edr', { min: 240, max: 640, rev: true })}<aside class="dqs r" data-k="dqr-${p.k}-${esc(o.id)}" style="width:${DX.splitW('edr', p.w || 320)}px" aria-label="${esc(p.tip)}">${p.bare ? '' : `<header><b>${esc(p.tip)}</b><span class="grow"></span>${btn('', () => set(p.k), { icon: 'x', k: 'ghost', sm: 1, tip: 'Close' })}</header>`}${p.html(() => set(p.k))}</aside>` : ''}
-      <nav class="dqr r" aria-label="Tools">${btn('', () => { document.body.classList.toggle('dfull'); render(); }, { icon: bare ? 'chevron-down' : 'chevron-up', k: 'ghost', tip: bare ? 'Show the top bar' : 'Hide the top bar' })}${L.filter(x => !x.hide).map(x => btn('', () => set(x.k), { icon: x.icon, k: 'ghost', tip: x.tip, on: E.rail === x.k, id: 'dqR-' + x.k })).join('')}<span class="grow"></span>${btn('', () => FR.palette(), { icon: 'command', k: 'ghost', tip: 'Command palette', id: 'dqCmd' })}</nav>`; };
-  FR.panel = (w, k) => { eds(w).rail = k; save(); render(); };
+      <nav class="dqr r" aria-label="Tools">${btn('', () => { document.body.classList.toggle('dfull'); render(); }, { icon: bare ? 'chevron-down' : 'chevron-up', k: 'ghost', tip: bare ? 'Show the top bar' : 'Hide the top bar' })}${L.filter(x => !x.hide).map(x => btn('', () => set(x.k), { icon: x.icon, k: 'ghost', tip: x.tip, on: !!p && p.k === x.k, id: 'dqR-' + x.k })).join('')}<span class="grow"></span>${btn('', () => FR.palette(), { icon: 'command', k: 'ghost', tip: 'Command palette', id: 'dqCmd' })}</nav>`; };
+  FR.panel = (w, k) => { const E = eds(w); const o = cur(w, gOf(DX.ctx())); if (o && FR.kinds[o.t].main === k) { E.mainOff = false; E.mainOn = true; E.rail = ''; } else E.rail = k; if (NAR()) E.side = ''; save(); render(); };
 
   /* ---------- the page ---------- */
   FR.draw = (c, g, id) => {
@@ -65,7 +65,7 @@
     if (o && DX.fr.last !== o.id) { DX.fr.last = o.id; DX.visit(w, o.t, o.id); }
     const half = (x, s) => `<div class="dqh ${B && foc === s ? 'foc' : ''}" data-k="half-${s}-${esc(x.id)}" ${B ? `data-half="${s}"` : ''}>${B ? `<div class="dqhh">${svg(OB.icon(x), 14)}<span>${esc(x.n)}</span>${s ? btn('', () => split(c, g), { icon: 'x', k: 'ghost', sm: 1, tip: 'Close split view' }) : ''}</div>` : ''}${FR.kinds[x.t].draw(c, x, s)}</div>`;
     const main = bad ? `<div class="dqh"><div class="dq0">${miss && OB.binned(w, miss) ? empty('trash-2', `“${esc(miss.n)}” is in the trash`, 'Restore it to open it again.', OB.lvl(w, miss) >= 4 ? btn('Restore', () => { OB.restore(w, miss); render(); }, { k: 'primary' }) : '') : empty('file-x', miss ? 'No access' : 'Not found', miss ? 'You do not have permission to open this. Ask the owner to share it with you.' : 'This object does not exist or somebody deleted it.', link('Close', () => go(FR.href(w, g, G.cur))))}</div></div>` : A ? half(A, 0) + (B ? DX.split('edh', { min: 320, max: 1100, rev: true }) + `<div class="dqh2" style="width:${DX.splitW('edh', 0) ? DX.splitW('edh', 0) + 'px' : '50%'}">${half(B, 1)}</div>` : '') : land(c, g);
-    return `<div class="dqe ${E.side ? 'hasl' : ''} ${E.rail ? 'hasr' : ''}">${tabs(c, g, G)}<div class="dqb">${rail(c, g)}${side(c, g, o)}<div class="dqm">${main}</div>${right(c, g, o)}</div></div>`;
+    return `<div class="dqe ${E.side ? 'hasl' : ''}">${tabs(c, g, G)}<div class="dqb">${rail(c, g)}${side(c, g, o)}<div class="dqm">${main}</div>${right(c, g, o)}</div></div>`;
   };
   document.addEventListener('pointerdown', e => { const h = e.target.closest && e.target.closest('[data-half]'); if (h && +h.dataset.half !== foc) setTimeout(() => FR.focus(+h.dataset.half), 0); }, true);
   // the start page of the editor, when no tab is open

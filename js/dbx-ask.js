@@ -11,7 +11,7 @@
     let rows = []; if (u.has('SELECT', 'TABLE', p) && t.type !== 'VIEW') { rows = u.rowsOf(t).rows.slice(0, 1000); const pol = u.policies(t, p); const m = t.cols.map((x, i) => x.mask || pol.masks[x.n] || pol.masks[x.n.toLowerCase()] ? i : -1).filter(i => i >= 0); if (t.rf || pol.filters.length || pol.err.length) rows = []; else if (m.length) rows = rows.map(r => r.map((v, i) => m.includes(i) ? null : v)); }
     const T = DXNL.table({ p, cols: t.cols, rows, pk: t.pk && t.pk.cols, fks: t.fks, cmt: t.cmt }); DC.set(k, { rev, T }); if (DC.size > 120) DC.delete(DC.keys().next().value); return T;
   });
-  const mdText = s => DX.md(s.replace(/\n- /, '\n\n- '));
+  const mdText = s => DX.md(s.replace(/\n- /, '\n\n- '), { breaks: true });
   DX.nl = { desc, md: mdText, clear: () => DC.clear() };
 
   // the note for amounts in several currencies: a sum over them has no meaning

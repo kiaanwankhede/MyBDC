@@ -11,7 +11,7 @@
   /* ---------- actions ---------- */
   const start = (w, x) => { W.start(w, x); aud(w, 'startWarehouse', { id: x.id }); render(); };
   const stop = (w, x) => { const n = W.running(x) + W.queued(x); const go1 = () => { DX.live.forEach(l => { if (l.h.wh === x.id) l.cancel(); }); W.stop(w, x); aud(w, 'stopWarehouse', { id: x.id }); render(); }; if (!n) { go1(); return; } ask('Stop the warehouse?', `${plural(n, 'statement')} still ${n === 1 ? 'runs' : 'run'} on <b class="i">${esc(x.name)}</b>. Stopping cancels ${n === 1 ? 'it' : 'them'}.`, 'Stop', go1, { danger: true }); };
-  const users = (w, x) => Object.values(w.obj || {}).flatMap(o => [...(o.sched || []).filter(s => s.wh === x.id).map(() => o), ...(o.t === 'ALERT' && o.wh === x.id && o.cron ? [o] : [])]);
+  const users = (w, x) => Object.values(w.obj || {}).flatMap(o => [...(o.sched || []).filter(s => s.wh === x.id).map(() => o), ...(o.t === 'alert' && o.saved && o.saved.wh === x.id && o.sched ? [o] : [])]);
   const drop = (w, x) => { const U = users(w, x); ask('Delete SQL warehouse', `<p>Do you want to delete <b class="i">${esc(x.name)}</b>? Statements that run on it are canceled. Within 14 days only the support can restore it.</p>${U.length ? box('warn', `${plural(U.length, 'schedule')} of queries and alerts ${U.length === 1 ? 'uses' : 'use'} this warehouse and will fail: ${U.slice(0, 5).map(o => esc(o.n)).join(', ')}${U.length > 5 ? ' …' : ''}`) : ''}`, 'Delete', () => { W.drop(w, x); aud(w, 'deleteWarehouse', { id: x.id }); if (CTX.parts.includes(x.id)) DX.go('sql/warehouses', w); render(); note('SQL warehouse deleted', esc(x.name)); }, { danger: true }); };
 
   /* ---------- permissions ---------- */

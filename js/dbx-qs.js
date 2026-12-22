@@ -11,12 +11,12 @@
   const see = QS.see = (w, q, s) => s.own === mine(w) || DX.isAdmin(w) || (q.cred === 'owner' && QE.may(w, q, 'RUN')) || (s.acl || []).some(a => groups(w).includes(a.who));
   const manage = (w, q, s) => s.own === mine(w) || DX.isAdmin(w);
 
-  /* ---------- the dialog: o = { title, v: { cron, tz, raw, n, wh }, ok(v), yes, name, whs: [warehouses], note, min } ---------- */
+  /* ---------- the dialog: o = { title, v: { cron, tz, raw, n, wh }, ok(v), yes, name, whs: [warehouses], note, min, extra() -> more fields } ---------- */
   DX.schedDlg = o => {
     let v = { ...SC.def(), ...o.v }; let more = !!o.more; let d;
     d = dlg({ title: esc(o.title), w: 560, cls: 'dschd', body: () => `${DX.tabs([{ id: 's', l: 'Settings' }], 's', () => {})}${SC.wide(v, x => { v = x; d.paint(); }, { min: o.min })}
       ${o.name || o.whs ? `<button type="button" class="dsmo" aria-expanded="${more}" id="dMore" ${on.click(() => { more = !more; d.paint(); })}><b>More options</b><span class="grow"></span>${svg(more ? 'chevron-up' : 'chevron-down', 16)}</button>${more ? `${o.name ? fld('Schedule name', inp({ v: v.n || '', ph: SC.text(v), on: x => { v.n = x; }, w: '100%', id: 'dSchN' })) : ''}${o.whs ? fld('SQL warehouse', sel({ v: v.wh || '', w: '100%', opts: [{ v: '', l: `Same as the ${o.what || 'query'}` }, ...o.whs.map(x => ({ v: x.id, l: `${x.name} (${x.size})` }))], on: x => { v.wh = x; d.paint(); }, id: 'dSchW' })) : ''}` : ''}` : ''}
-      ${o.note ? box('info', o.note) : ''}`,
+      ${o.extra ? o.extra() : ''}${o.note ? box('info', o.note) : ''}`,
       foot: () => [{ l: 'Cancel', k: 'link' }, { l: o.yes || 'Create', k: 'primary', id: 'dSchOk', dis: !!SC.err(v.cron) || SC.next(v) === null, fn: () => o.ok(v) }] });
     return d; };
   const NOTE = 'Collaborators can have schedules that you do not see. Ask them, so that the query does not run twice.';
