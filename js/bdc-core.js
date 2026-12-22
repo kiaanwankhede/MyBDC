@@ -106,6 +106,8 @@ Products.bdc = {
     { label: 'Governance', icon: 'official-service', children: [{ label: 'Domains', icon: 'tree', href: '#/bdc/gov/domains' }, { label: 'Access Management', icon: 'unlocked', href: '#/bdc/gov/access' }, { label: 'Data Product Management', icon: 'product', href: '#/bdc/gov/products' }] },
     { label: 'System Landscape', icon: 'it-system', href: '#/bdc/landscape' },
     { label: 'Monitoring', icon: 'sys-monitor', href: '#/bdc/monitoring' },
+    { label: 'Security', icon: 'locked', low: true, children: [{ label: 'Users', icon: 'person-placeholder', href: '#/bdc/users' }, { label: 'Roles', icon: 'key', href: '#/bdc/roles' }, { label: 'Activities', icon: 'history', href: '#/bdc/activities' }] },
+    { label: 'System', icon: 'information', low: true, children: [{ label: 'Administration', icon: 'wrench', href: '#/bdc/admin' }, { label: 'About', icon: 'hint', fn: () => Sys.about() }] },
   ],
   drawShell(ctx, nav) {
     Orca.draw(this, ctx, nav, [
@@ -116,7 +118,7 @@ Products.bdc = {
   },
   markNav: (ctx, nav) => Orca.mark(ctx, nav),
   onPage(ctx, page) { Orca.title(page.bar || [{ label: 'SAP Business Data Cloud' }]); Orca.counts([S.notes.filter(n => !n.read).length]); B.sections(); },
-  profile(el) { showMenu(el, [{ label: 'Settings', icon: 'action-settings', fn: () => B.settings() }, { label: 'MyBDC start page', icon: 'education', fn: () => go('#/') }, null, { label: 'Reset sample data', icon: 'refresh', fn: () => B.reset() }]); },
+  profile(el) { showMenu(el, [{ label: 'Settings', icon: 'action-settings', fn: () => B.settings() }, { label: 'Request Roles', icon: 'key', fn: () => Sec.request() }, { label: 'MyBDC start page', icon: 'education', fn: () => go('#/') }, null, { label: 'Reset sample data', icon: 'refresh', fn: () => B.reset() }]); },
   page(ctx) { if (!ctx.parts.length) ctx.hash = '#/bdc/home'; const f = B.pages[ctx.parts[0] || 'home'] || B.pages.home; return f(ctx); },
 };
 B.reset = () => confirmDlg('Reset sample data', 'Delete everything you did in MyBDC and start again from the sample data?', () => { resetState(); B.ui = {}; go('#/bdc'); toast('Sample data reset'); }, 'Reset', true);

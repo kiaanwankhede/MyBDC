@@ -16,6 +16,8 @@ saved only in your browser. To start again, open the profile menu (top right) an
 | Catalog & Marketplace | Search and filter 169 data products, see details, APIs, versions, impact and lineage. Request access through a cart, then install, reinstall or end access. Search assets of SAP Datasphere and SAP Analytics Cloud, publish and enrich them. Create glossaries, terms, KPIs and tags, or import terms and KPIs from Excel. Synchronize source systems, change the authorized user, read the extraction logs |
 | Governance | Approve or reject access requests, switch on auto-approval, write terms and conditions, edit the domain |
 | System Landscape | See the systems of a formation and test connections |
+| Security | Create, import, export, deactivate and delete users, assign roles, build custom roles with their permissions, map SAML attributes, filter, download and delete the activity log |
+| System | Session timeout, authentication with your own identity provider, notifications and email server, About |
 | Monitoring | Follow data loads, the Data Flow Monitor, the run history, and download error records |
 
 ## For developers

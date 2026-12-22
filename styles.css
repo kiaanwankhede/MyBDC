@@ -489,3 +489,9 @@ body[data-shell=classic] #sidenav{--_ui5_side_navigation_item_bottom_margin:0}
 @media (max-width:900px){.kdual{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:600px){.obh{flex-wrap:wrap;height:auto}.obh .osearch{width:100%}.srow{padding:.5rem}.krange ui5-select{width:100%}}
 @media (max-width:900px){.sres{width:100%;box-sizing:border-box}}
+/* security and system */
+.stsep{width:1px;height:1.5rem;background:var(--line);margin:0 .25rem}.secopt{display:grid;grid-template-columns:repeat(4,1fr);gap:0 1rem}.secopt ui5-select{width:100%}
+.srtab{background:var(--surface);padding:0 1rem;border-bottom:1px solid var(--line)}.srtab .otabs{margin:0}.srole{margin:1rem;background:var(--surface);border:1px solid var(--line)}.srbar{display:flex;align-items:center;gap:.25rem;padding:.25rem .75rem;flex-wrap:wrap}.srbar .osearch{width:12rem;margin-left:.5rem}
+.srt{border-collapse:collapse;table-layout:fixed;width:100%;min-width:66rem;font-size:.75rem}.srt th,.srt td{border:1px solid var(--line);height:1.875rem;padding:0 .25rem;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.srt th{font-weight:400}.srt .osel{width:2.25rem;text-align:center}.srt td:nth-child(2){padding-left:1rem}.srt td > *{vertical-align:middle}
+.secf{display:grid;grid-template-columns:14rem 1fr;gap:1.5rem}.secf h4{margin-top:0}.adm{max-width:60rem}.adm h4{margin:1.25rem 0 .5rem}.adm ui5-input{max-width:30rem;width:100%}
+@media (max-width:600px){.secopt,.secf{grid-template-columns:1fr}.srole{margin:.5rem}.srbar .osearch{width:100%;margin:0}}

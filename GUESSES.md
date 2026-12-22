@@ -16,3 +16,8 @@ These parts have no public source, or differ from it:
 - **Assets, terms, KPIs and tags.** The objects are made up. SAP Help shows the parts of these pages only in small pictures, so the layout of the New Term, New KPI, glossary and template pages is our own.
 - **Import from Excel.** SAP Help describes the steps without pictures, so the layout of the upload and mapping pages is our own. The sample file is ours too.
 - **Metadata extractions.** The two failed objects are practice cases: one is fixed by synchronizing again, the other needs an authorized user who has the missing privilege. Signing in is a practice page without a password.
+
+## Security and System
+- Users, Roles and the permission table follow real pictures. The dialogs behind the buttons (Create User, Define Mapping, Map SAML Attributes, Role Configuration, Request Roles) follow the help text only, so their layout is a guess.
+- Activities: the help names the filters, the correlation ID and the download and delete dialogs. The column order and the time periods to delete are guesses.
+- Administration: the tabs and settings come from the help text; the layout, and the fields of a custom email server, are guesses.
