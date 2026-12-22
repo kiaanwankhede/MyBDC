@@ -63,8 +63,10 @@ const DXUC_SRC = function (L, X, G, T) {
     const table = (p, ses, pos) => { const f = full(p, ses); const c = cat(f[0]); if (!c && cat(f[0], true)) fail('UC_CATALOG_NOT_ACCESSIBLE', `Catalog '${f[0]}' is not accessible in the current workspace. It is bound to other workspaces.`, pos, '42501'); const s = c && sch(c, f[1]); const t = s && s.tbl[f[2]]; if (!t) return p.length > 3 || !c && p.length === 3 ? noTable(p, ses, pos) : noTable(p.length === 1 && 0 ? f : p, ses, pos); return { t, p: f, full: f.join('.') }; };
 
     /* ---------- permissions ---------- */
-    const mine = () => { const m = ['account users', env.me]; Object.entries(env.groups || {}).forEach(([g, l]) => { if (l.includes(env.me)) m.push(g); }); if (env.admin) m.push(admins, 'admins'); return m; };
-    const who = u => u === undefined || u === env.me ? mine() : ['account users', u, ...Object.entries(env.groups || {}).filter(([, l]) => l.includes(u)).map(x => x[0])]; const listOf = (o, w) => w.flatMap(x => (o && o.grants && o.grants[x]) || []);
+    // groups of somebody, also through other groups
+    const groupsOf = p => env.member ? env.member(p) : Object.entries(env.groups || {}).filter(([, l]) => l.includes(p)).map(x => x[0]);
+    const mine = () => { const m = ['account users', env.me, ...groupsOf(env.me)]; if (env.admin) m.push(admins, 'admins'); return m; };
+    const who = u => u === undefined || u === env.me ? mine() : ['account users', u, ...groupsOf(u)]; const listOf = (o, w) => w.flatMap(x => (o && o.grants && o.grants[x]) || []);
     const chain = (k, p) => k === 'CATALOG' ? [cat(p[0], true)] : k === 'SCHEMA' ? [sch(p[0], p[1]), cat(p[0], true)] : HOLD[k] ? [get(k, p), sch(p[0], p[1]), cat(p[0], true)] : [get(k, p)];
     // everybody may read information_schema; its views show only what the user may see
     const has = (pr, k, p, u) => { if (p && p[1] === 'information_schema' && ['USE SCHEMA', 'SELECT', 'BROWSE'].includes(pr) && k !== 'CATALOG') return true; const w = who(u); const ch = chain(k, p); if (!ch[0]) return false; if (w.includes(ch[0].owner)) return true; if (HOLD[k] || k === 'SCHEMA') { const top = cat(p[0], true); if (top && top.type === 'DELTASHARING_CATALOG' && w.includes(top.owner)) return true; } return ch.some(o => { const l = listOf(o, w); return l.includes(pr) || (l.includes('ALL PRIVILEGES') && !['MANAGE', 'EXTERNAL USE SCHEMA'].includes(pr)); }); };

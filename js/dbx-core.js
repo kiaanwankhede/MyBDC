@@ -22,17 +22,34 @@
   const seedAcc = sys => { const r = DX.rng('acc-' + sys.name); const sample = sys.id === 'dbx'; const [cloud, region] = (REGION[sys.dc] || REGION.eu10).split(':'); const at = sample ? '2026-08-03T07:48:00Z' : now(); const names = TARGETS[T_DBX][1][sys.id] || TARGETS[T_DBX][2];
     const users = (sample ? S.users : S.users.filter(u => u.id === S.me.id)).map(u => ({ id: DX.num(16, r), mail: u.email, name: u.name, active: u.active !== false, admin: u.id === S.me.id, src: u.id === S.me.id ? 'Account owner' : 'SAP Cloud Identity Services', at }));
     const a = { sys: sys.id, id: DX.gid(r), name: sample ? 'bestrun' : slug(sys.name), cloud, region, at, meta: { id: DX.gid(r), name: `metastore_${cloud}_${region.replace(/-/g, '_')}`, owner: 'System user' }, users, sps: sample ? [{ id: DX.gid(r), name: 'bestrun-job-runner', at: '2026-09-02T08:00:00Z', active: true }] : [],
-      groups: sample ? [{ n: 'data-scientists', src: 'SAP Cloud Identity Services', m: ['alex.archer@bestrun.example', 'sam.ito@bestrun.example'] }, { n: 'finance-analysts', src: 'SAP Cloud Identity Services', m: ['dana.cole@bestrun.example', 'sam.ito@bestrun.example'] }] : [], ws: [] };
+      groups: sample ? [{ id: DX.num(15, r), n: 'data-scientists', src: 'SAP Cloud Identity Services', at, m: ['alex.archer@bestrun.example', 'sam.ito@bestrun.example'] }, { id: DX.num(15, r), n: 'finance-analysts', src: 'SAP Cloud Identity Services', at, m: ['dana.cole@bestrun.example', 'sam.ito@bestrun.example'], asm: ['alex.archer@bestrun.example'] }] : [], ws: [] };
     a.ws = names.map((n, i) => ({ id: DX.num(16, r), key: n, name: n, host: `dbc-${hex(r, 8)}-${hex(r, 4)}.cloud.databricks.example`, at, sample, label: null, mem: Object.fromEntries(users.filter(u => u.active).map(u => [u.mail, u.admin ? 'admin' : 'user'])), set: {}, rec: [], fav: [] }));
+    if (sample) { const [ml, fi] = a.ws; ml.mem['data-scientists'] = 'user'; ml.mem[a.sps[0].id] = 'user'; if (fi) { fi.mem['finance-analysts'] = 'user'; fi.mem[a.sps[0].id] = 'user'; } a.sps[0].by = S.me.email; a.sps[0].mgr = [S.me.email]; a.sps[0].usr = ['data-scientists']; }
     // a name can exist in two accounts; the address of the page must still be unique
     const taken = new Set(Object.values(S.dbx.acc).flatMap(x => x.ws.map(w => w.key))); a.ws.forEach(w => { let k = w.name; let n = 2; while (taken.has(k)) k = `${w.name}-${n++}`; w.key = k; taken.add(k); });
     return a; };
   // a workspace that exists in the formation but not here yet (new systems, workspaces made in the account console)
   DX.allWs = () => systems().flatMap(s => { const a = DX.acc(s.id); return a.ws.map(w => ({ w, a, s })); });
   DX.find = key => DX.allWs().find(x => x.w.key === key) || null;
-  DX.me = () => S.me.email; DX.isAdmin = w => w.mem[S.me.email] === 'admin';
   DX.userName = mail => { if (!mail) return '-'; if (mail === 'System user') return mail; for (const a of Object.values(st().acc)) { const u = a.users.find(x => x.mail === mail) || a.sps.find(x => x.id === mail); if (u) return u.name; } return mail; };
   DX.who = mail => `<span class="dwho">${av(DX.userName(mail), 20)}<span>${esc(mail === S.me.email ? S.me.email : mail)}</span></span>`;
+
+  /* ---------- identities: users, service principals and groups. w.mem holds who is assigned to a workspace ---------- */
+  const accOf = w => Object.values(st().acc).find(a => a.ws.includes(w)); DX.accOf = accOf;
+  // every group somebody belongs to, also through other groups
+  DX.groupsOf = (a, p) => { const out = []; const walk = x => a.groups.forEach(g => { if (g.m.includes(x) && !out.includes(g.n)) { out.push(g.n); walk(g.n); } }); walk(p); return out; };
+  const permOf = (w, p) => { const l = [p, ...DX.groupsOf(accOf(w), p)].map(x => w.mem[x]); return l.includes('admin') ? 'admin' : l.some(Boolean) ? 'user' : ''; }; DX.perm = permOf;
+  // roles are groups of the workspace: members can assume them, and everybody with the permission Assume
+  DX.roles = (w, p = S.me.email) => { if (DX.preview && !DX.preview(w, 'rbac')) return []; const a = accOf(w); const mine = [p, ...DX.groupsOf(a, p)]; return a.groups.filter(g => w.mem[g.n] && (mine.includes(g.n) || (g.asm || []).some(x => mine.includes(x)))).map(g => g.n); };
+  DX.role = w => { const r = w && st().as && st().as[w.key]; return r && DX.roles(w).includes(r) ? r : ''; };
+  DX.setRole = (w, n) => { const s = st(); s.as = s.as || {}; if (n) s.as[w.key] = n; else delete s.as[w.key]; save(); if (DX.uc) DX.uc(w).bump(); };
+  // the identity that acts: the assumed role, otherwise the user
+  DX.me = (w = C && C.ws) => DX.role(w) || S.me.email; DX.isAdmin = w => permOf(w, DX.me(w)) === 'admin';
+  // entitlements in a workspace, own ones and those of the groups; admins have all of them
+  const ENT = { 'workspace-access': 'Workspace access', 'databricks-sql-access': 'Databricks SQL access', 'workspace-consume': 'Consumer access', 'allow-cluster-create': 'Allow unrestricted cluster creation' }; DX.ENT = ENT; const ENT0 = ['workspace-access', 'databricks-sql-access'];
+  DX.entOwn = (w, p) => w.mem[p] === 'admin' ? Object.keys(ENT) : w.mem[p] ? (w.ent && w.ent[p]) || ENT0 : [];
+  DX.entVia = (w, p) => { const o = {}; DX.groupsOf(accOf(w), p).forEach(g => DX.entOwn(w, g).forEach(e => { o[e] = o[e] || g; })); return o; };
+  DX.can = (w, e, p = DX.me(w)) => permOf(w, p) === 'admin' || DX.entOwn(w, p).includes(e) || !!DX.entVia(w, p)[e];
 
   /* ---------- pages ---------- */
   // def: { title(c), draw(c) -> html | { html, title }, after(c), full (no padding) }
@@ -40,8 +57,10 @@
   const NAV = [['workspace', 'Workspace', 'notebook'], ['recents', 'Recents', 'clock'], ['explore', 'Catalog', 'shapes'], ['jobs', 'Jobs & Pipelines', 'jobs'], ['discover', 'Discover', 'compass'],
     'SQL', ['sql/editor', 'SQL Editor', 'sqled'], ['sql/queries', 'Queries', 'queries'], ['sql/alerts', 'Alerts', 'bell'], ['sql/history', 'Query History', 'history'], ['sql/warehouses', 'SQL Warehouses', 'cloud-db'],
     'AI/ML', ['ml/playground', 'Playground', 'sparkles'], ['ml/agents', 'Agents', 'agents'], ['ml/gateway', 'AI Gateway', 'gateway'], ['ml/experiments', 'Experiments', 'flask-conical'], ['ml/features', 'Features', 'layers-2'], ['ml/models', 'Models', 'models'], ['ml/serving', 'Serving', 'cloud-model']];
+  // pages that need an entitlement: SQL pages the SQL access, notebooks, jobs and machine learning the workspace access
+  const allowed = (w, r) => /^(recents|explore|discover)$/.test(r) || DX.can(w, r.startsWith('sql/') ? 'databricks-sql-access' : 'workspace-access') || (r === 'ml/playground' && DX.can(w, 'databricks-sql-access')); DX.allowed = allowed;
   const NAVOF = { search: '', settings: '', editor: 'workspace', 'sql/lineage': 'sql/queries' }; // pages without an own menu entry
-  let C = null; DX.ctx = () => C;
+  let C = null; DX.ctx = () => C; const mayEnter = w => !!permOf(w, S.me.email) || DX.roles(w).length > 0;
   const ctxOf = ctx => { const f = DX.find(ctx.parts[0]); if (!f) return null; const p = ctx.parts.slice(1); let route = 'home'; let rest = []; if (p.length) { if (p[1] && DX.pages[p[0] + '/' + p[1]]) { route = p[0] + '/' + p[1]; rest = p.slice(2); } else { route = p[0]; rest = p.slice(1); } }
     const base = '#/dbx/' + encodeURIComponent(f.w.key); return { ws: f.w, acc: f.a, sys: f.s, base, route, parts: rest, q: ctx.q, hash: ctx.hash, href: r => base + (r ? '/' + r : '') }; };
   DX.href = (r, w) => `#/dbx/${encodeURIComponent((w || (C && C.ws) || {}).key || '')}${r ? '/' + r : ''}`;
@@ -50,6 +69,8 @@
   // start page after a click on an SAP Databricks system in the cockpit or in SAP for Me
   DX.entry = sysId => { const a = DX.acc(sysId); return a && a.ws.length === 1 && st().in ? '#/dbx/' + a.ws[0].key : '#/dbx?sys=' + sysId; };
 
+  // words of the menus in the language of the user
+  const L1 = t => ((DX.WORDS || {})[st().pref.lang] || {})[t] || t;
   let pageKey = '';
   Products.dbx = {
     title: 'SAP Databricks', homeHash: '#/dbx', shell: 'dbx',
@@ -57,6 +78,7 @@
       const s = st(); C = ctxOf(ctx); document.body.dataset.dtheme = s.pref.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' : s.pref.theme;
       if (!C && ctx.parts[0]) { if (!s.in) return { ...login(ctx), bare: true }; return { bare: true, title: 'Workspace not found', html: gate(`<h1>Workspace not found</h1><p>There is no workspace with the name "${esc(ctx.parts[0])}" that you can open.</p>${btn('Go to the list of workspaces', () => go('#/dbx'), { k: 'primary', cls: 'wide' })}`) }; }
       if (!C || !s.in) return { ...login(ctx), bare: true };
+      if (!permOf(C.ws, DX.me(C.ws))) { const w = C.ws; const l = DX.roles(w); if (l.length) return { bare: true, title: 'Select a role', html: gate(`<h1>Select a role</h1><p>You are not assigned to the workspace ${esc(w.name)} yourself. Assume a role to enter it. Only the permissions of this role count.</p><div class="dwsl">${l.map(n => `<a role="button" tabindex="0" ${on.click(() => { DX.setRole(w, n); render(); })}><i>${svg('users', 20)}</i><span>${esc(n)}</span></a>`).join('')}</div>`) }; return { bare: true, title: 'No access', html: gate(`<h1>No access to this workspace</h1><p>You are not assigned to the workspace ${esc(w.name)}. Ask a workspace admin to add you.</p>${btn('Go to the list of workspaces', () => go('#/dbx'), { k: 'primary', cls: 'wide' })}`) }; }
       s.last = C.ws.key; const def = DX.pages[C.route];
       if (!def) return { title: 'Page not found', html: `<div class="dpane">${DX.empty('map', 'Page not found', 'This address does not exist in the workspace.', btn('Go to the home page', () => DX.go(''), { k: 'primary' }))}</div>` };
       const r = def.draw(C); const p = typeof r === 'string' ? { html: r } : r; return { title: p.title || (typeof def.title === 'function' ? def.title(C) : def.title) || 'SAP Databricks', ...p, full: p.full ?? def.full, after: () => { if (def.after) def.after(C); if (p.after) p.after(C); DX.LAYERS.forEach(l => l.live && l.paint()); } };
@@ -68,11 +90,11 @@
       const w = C.ws; const pref = st().pref; const small = innerWidth <= 900; const open = small ? navOver : pref.navOpen; $('.dbx').classList.toggle('nonav', !open); $('.dbx').classList.toggle('over', small && open);
       const cur = NAVOF[C.route] ?? (NAV.some(n => n[0] === C.route) ? C.route : C.route.split('/')[0]); const news = DX.news.filter(Boolean).length;
       paint($('#dtop'), `${btn('', toggleNav, { icon: 'panel-left', k: 'ghost', tip: open ? 'Close the side menu' : 'Open the side menu', id: 'dNavT' })}<a class="dlogo" href="${C.base}" aria-label="Home"><img src="img/logo.svg" alt="MyBDC"><i></i><b>SAP Databricks</b></a><span class="ddummy" data-tip="Practice copy for learning. Data lives only in this browser.">DUMMY</span>
-        <div class="dtmid">${C.route === 'home' ? '' : `<button type="button" class="dsearch" id="dSearch" ${on.click(el => DX.openSearch && DX.openSearch(el))}>${svg('search')}<span>${esc(C.route === 'search' && C.q.q ? C.q.q : 'Search data, notebooks, recents, and more...')}</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'CTRL'} + P</kbd></button>`}</div>
-        ${w.label && w.label.t ? `<span class="dwlab c-${w.label.c}">${esc(w.label.t)}</span>` : ''}<button type="button" class="dwsn" id="dWs" ${on.click(wsMenu)}><span>${esc(w.name)}</span>${svg('chevron-down', 14)}</button>
+        <div class="dtmid">${C.route === 'home' ? '' : `<button type="button" class="dsearch" id="dSearch" ${on.click(el => DX.openSearch && DX.openSearch(el))}>${svg('search')}<span>${esc(C.route === 'search' && C.q.q ? C.q.q : L1('Search data, notebooks, recents, and more...'))}</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'CTRL'} + P</kbd></button>`}</div>
+        ${w.label && w.label.t ? `<span class="dwlab t-${w.label.c}">${esc(w.label.t)}</span>` : ''}<button type="button" class="dwsn ${DX.role(w) ? 'two' : ''}" id="dWs" ${on.click(wsMenu)}><span>${esc(w.name)}${DX.role(w) ? `<small>${esc(DX.role(w))}</small>` : ''}</span>${svg('chevron-down', 14)}</button>
         ${DX.genieBtn ? DX.genieBtn(C) : ''}${btn('', appMenu, { icon: 'dots9', k: 'ghost', tip: 'App switcher', id: 'dApps' })}<button type="button" class="davb" id="dMe" aria-label="Account menu" ${on.click(meMenu)}>${av(S.me.name, 26)}</button>`);
-      let sect = null; const rows = []; NAV.forEach(n => { if (typeof n === 'string') { sect = n; return; } if (!DX.pages[n[0]]) return; if (sect) { rows.push(`<b class="dsect">${sect}</b>`); sect = null; } rows.push(`<a class="dni ${cur === n[0] ? 'on' : ''}" href="${C.href(n[0])}" data-k="n-${n[0]}" ${open ? '' : `data-tip="${n[1]}"`}>${svg(n[2])}<span>${n[1]}</span></a>`); });
-      paint($('#dnav'), `${news ? `<button type="button" class="dnewb" id="dNew" ${on.click(el => newMenu(el))}>${svg('plus', 18)}<span>New</span></button>` : ''}<div class="dnavs">${rows.join('')}</div>`);
+      let sect = null; const rows = []; NAV.forEach(n => { if (typeof n === 'string') { sect = n; return; } if (!DX.pages[n[0]] || !allowed(w, n[0])) return; if (sect) { rows.push(`<b class="dsect">${sect}</b>`); sect = null; } rows.push(`<a class="dni ${cur === n[0] ? 'on' : ''}" href="${C.href(n[0])}" data-k="n-${n[0]}" ${open ? '' : `data-tip="${L1(n[1])}"`}>${svg(n[2])}<span>${L1(n[1])}</span></a>`); });
+      paint($('#dnav'), `${news ? `<button type="button" class="dnewb" id="dNew" ${on.click(el => newMenu(el))}>${svg('plus', 18)}<span>${L1('New')}</span></button>` : ''}<div class="dnavs">${rows.join('')}</div>`);
     },
     paint(main, page) {
       const k = location.hash.split('?')[0]; main.classList.toggle('bare', !!page.bare); paint(main, `<div class="page dpage ${page.full ? 'full' : ''} ${page.cls || ''}">${page.html}</div>`);
@@ -88,12 +110,20 @@
   window.addEventListener('resize', () => { if (CTX && CTX.product === 'dbx' && $('.dbx') && C) Products.dbx.markNav(); });
 
   /* ---------- menus of the top bar ---------- */
-  const wsMenu = el => { const all = DX.allWs().filter(x => x.w.mem[S.me.email]); const same = all.filter(x => x.a === C.acc); let q = '';
-    DX.pop(el, p => `<div class="dsq">${inp({ v: q, ph: 'Search workspaces', icon: 'search', auto: true, on: t => { q = t; p.paint(); }, key: 'wq' })}</div><div class="dsl">${same.filter(x => x.w.name.includes(q.toLowerCase())).map(x => `<div class="dso ${x.w === C.ws ? 'on' : ''}" role="option" tabindex="0" ${on.click(() => { p.close(); if (x.w !== C.ws) go('#/dbx/' + x.w.key); })}>${svg('gateway')}<span>${esc(x.w.name)}<small>${esc(x.a.cloud.toUpperCase() + ' ' + x.a.region)}</small></span>${svg('check', 14, 'tick')}</div>`).join('') || '<div class="dsn">No results found</div>'}</div>${C.acc.users.some(u => u.mail === S.me.email && u.admin) && Products.dbxacc ? `<div class="dsf">${link(svg('settings-2') + ' Manage account', '#/dbxacc/' + C.acc.sys)}</div>` : ''}`, { w: 300, align: 'right', cls: 'dselp' }); };
+  const closeAll = () => { while (DX.LAYERS.length) DX.LAYERS[DX.LAYERS.length - 1].close(); }; DX.closeAll = closeAll;
+  const wsMenu = el => {
+    const same = DX.allWs().filter(x => x.a === C.acc && mayEnter(x.w)).sort((x, y) => (y.w === C.ws) - (x.w === C.ws)); let q = ''; let sub = null;
+    // the roles of the current workspace open in a second menu beside its entry
+    const roles = DX.roles(C.ws); const cur = DX.role(C.ws);
+    const act = n => { closeAll(); if (n === cur) return; DX.setRole(C.ws, n); note(n ? `You act as ${n}` : 'You act as yourself again', n ? 'Only the permissions of this role count until you switch back.' : ''); render(); };
+    const roleMenu = a => { if (sub) return; sub = menu(a, [permOf(C.ws, S.me.email) && { l: S.me.name, d: S.me.email, icon: 'user-round', on: !cur, fn: () => act('') }, { h: 'Assume a role' }, ...roles.map(n => ({ l: n, icon: 'users', on: n === cur, fn: () => act(n) }))].filter(Boolean), { w: 260, side: true, onClose: () => { sub = null; } }); };
+    const entry = x => { const here = x.w === C.ws; const r = here && roles.length > 0;
+      return `<div class="dso ${here ? 'on' : ''}" role="option" tabindex="0" ${r ? 'id="dRoles"' : ''} ${on.over(a => { if (r) roleMenu(a); else if (sub) sub.close(); })} ${on.click(a => { if (r) { roleMenu(a); return; } closeAll(); if (!here) go('#/dbx/' + x.w.key); })}>${svg('gateway')}<span>${esc(x.w.name)}<small>${esc(r ? DX.me(x.w) : x.a.cloud.toUpperCase() + ' ' + x.a.region)}</small></span>${r ? svg('chevron-right', 14) : svg('check', 14, 'tick')}</div>`; };
+    DX.pop(el, p => `<div class="dsq">${inp({ v: q, ph: 'Search workspaces', icon: 'search', auto: true, on: t => { q = t; p.paint(); }, key: 'wq' })}</div><div class="dsl">${same.filter(x => x.w.name.includes(q.toLowerCase())).map(entry).join('') || '<div class="dsn">No results found</div>'}</div>${DX.accAdmin(C.acc) && Products.dbxacc ? `<div class="dsf">${link(svg('settings-2') + ' Manage account', '#/dbxacc/' + C.acc.sys)}</div>` : ''}`, { w: 300, align: 'right', cls: 'dselp' }); };
   const appMenu = el => menu(el, [{ h: 'SAP Databricks' }, { l: 'Workspace', d: C.ws.name, icon: 'layout-grid', on: true, href: C.base }, ...(Products.dbxacc ? [{ l: 'Account console', d: 'Workspaces, users and usage', icon: 'building', on: false, href: '#/dbxacc/' + C.acc.sys }] : []), null, { h: 'MyBDC' }, ...SWITCH.filter(x => x.h !== '#/dbx').map(x => ({ l: x.t, d: x.s, icon: { '#/bdc': 'database', '#/forme': 'user-round' }[x.h] || 'house', on: false, href: x.h }))], { align: 'right', w: 290 });
-  const meMenu = el => menu(el, [{ html: `<div class="dmeh">${av(S.me.name, 32)}<div><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span></div></div>` }, null,
-    ...(DX.pages.settings ? [{ l: 'Settings', icon: 'settings', href: DX.href('settings') }, ...(DX.isAdmin(C.ws) ? [{ l: 'Previews', icon: 'beaker', href: DX.href('settings/previews') }] : [])] : []),
-    { l: 'Copy user name', icon: 'copy', fn: () => DX.copyT(S.me.email, 'User name') }, null, { l: 'Reset dummy data', icon: 'rotate-ccw', fn: () => DX.ask('Reset dummy data', 'Put every screen of MyBDC back to the starting example data? Everything you created in this browser is removed.', 'Reset', () => { if (DX.wipe) DX.wipe(); resetState(); go('#/'); render(); }, { danger: true }) }, { l: 'Log out', icon: 'log-out', fn: () => { st().in = false; save(); go('#/dbx'); } }], { align: 'right', w: 270 });
+  const meMenu = el => menu(el, [{ html: `<div class="dmeh">${av(S.me.name, 32)}<div><b>${esc(S.me.name)}</b><span>${esc(S.me.email)}</span>${DX.role(C.ws) ? `<span>${svg('users', 13)} acting as ${esc(DX.role(C.ws))}</span>` : ''}</div></div>` }, null,
+    ...(DX.pages.settings ? [{ l: L1('Settings'), icon: 'settings', href: DX.href('settings') }, ...(DX.isAdmin(C.ws) ? [{ l: L1('Previews'), icon: 'beaker', href: DX.href('settings/previews') }] : [])] : []),
+    { l: L1('Copy user name'), icon: 'copy', fn: () => DX.copyT(S.me.email, 'User name') }, null, { l: 'Reset dummy data', icon: 'rotate-ccw', fn: () => DX.ask('Reset dummy data', 'Put every screen of MyBDC back to the starting example data? Everything you created in this browser is removed.', 'Reset', () => { if (DX.wipe) DX.wipe(); resetState(); go('#/'); render(); }, { danger: true }) }, { l: L1('Log out'), icon: 'log-out', fn: () => { st().in = false; st().as = {}; save(); go('#/dbx'); } }], { align: 'right', w: 270 });
 
   /* ---------- the New menu: modules add entries with DX.news.push({ o: order, l, icon, fn, sub }) ---------- */
   const newMenu = el => { const list = DX.news.filter(Boolean).sort((a, b) => a.o - b.o); const out = []; let g = null; list.forEach(x => { const k = Math.floor(x.o / 100); if (g !== null && k !== g) out.push(null); g = k; out.push({ l: x.l, icon: x.icon, fn: x.fn ? () => x.fn(C) : undefined, sub: x.sub, d: x.d }); }); menu(el, out, { w: 236 }); };
@@ -105,7 +135,7 @@
     const s = st(); const list = DX.allWs(); if (!list.length) return { title: 'SAP Databricks', html: gate(`<h1>No SAP Databricks account</h1><p>There is no SAP Databricks system yet. Provision one in SAP for Me first.</p>${btn('Open SAP for Me', () => go('#/forme'), { k: 'primary', cls: 'wide' })}`) };
     const foot = (html, f) => html.replace('data-k="gf"></div>', `data-k="gf">${f}</div>`); const next = () => { s.in = true; L.step = 'mail'; L.err = ''; save(); go(ctx.parts[0] ? location.hash : '#/dbx' + (ctx.q.sys ? '?sys=' + ctx.q.sys : '')); };
     if (s.in) { const only = ctx.q.sys && list.some(x => x.s.id === ctx.q.sys) ? list.filter(x => x.s.id === ctx.q.sys) : list; const acc = [...new Set(only.map(x => x.a))];
-      return { title: 'Select a workspace', html: foot(gate(`<h1 class="l">Select a workspace</h1>${acc.map(a => `${acc.length > 1 ? `<h2>${esc(a.name)}</h2>` : ''}<div class="dwsl">${a.ws.filter(w => w.mem[S.me.email]).map(w => `<a href="#/dbx/${esc(w.key)}"><i>${svg('gateway', 22)}</i><span>${esc(w.name)}</span></a>`).join('')}</div>`).join('')}`), link('Log out', () => { s.in = false; save(); render(); })) }; }
+      return { title: 'Select a workspace', html: foot(gate(`<h1 class="l">Select a workspace</h1>${acc.map(a => `${acc.length > 1 ? `<h2>${esc(a.name)}</h2>` : ''}<div class="dwsl">${a.ws.filter(mayEnter).map(w => `<a href="#/dbx/${esc(w.key)}"><i>${svg('gateway', 22)}</i><span>${esc(w.name)}</span></a>`).join('')}</div>`).join('')}`), link('Log out', () => { s.in = false; save(); render(); })) }; }
     if (L.step === 'mail') { const run = () => { const v = L.mail.trim().toLowerCase(); const u = list.some(x => x.a.users.some(y => y.mail === v && y.active)); L.err = !v ? 'Enter your email address.' : !/^\S+@\S+\.\S+$/.test(v) ? 'Enter a valid email address.' : v !== S.me.email.toLowerCase() ? u ? `In this practice copy you are ${S.me.email}.` : 'This user is not part of the SAP Databricks account.' : ''; if (!L.err) L.step = 'sso'; render(); };
       return { title: 'Log in', html: foot(gate(`<h1>Log in</h1>${DX.fld('', inp({ v: L.mail, ph: 'Email', on: v => { L.mail = v; L.err = ''; }, enter: run, id: 'dMail', auto: true, type: 'email', cls: 'big', err: L.err, w: '100%' }), { err: L.err })}${btn('Continue', run, { k: 'primary', cls: 'wide', id: 'dCont' })}<p class="dghint">Practice user: ${link(esc(S.me.email), () => { L.mail = S.me.email; L.err = ''; render(); }, { id: 'dUseMe' })}</p>`), link('Use a different account', () => { L.mail = ''; L.err = ''; render(); })) }; }
     if (L.step === 'sso') return { title: 'Log in', html: foot(gate(`<h1>Log in</h1>${btn('Continue with SSO', next, { k: 'primary', cls: 'wide', id: 'dSso' })}<p class="c">Can't access your account?<br>${link('Log in with Databricks credentials', () => { L.step = 'code'; L.code = DX.num(6); L.typed = ''; render(); })}</p>`), link('Go back', () => { L.step = 'mail'; render(); })) };
