@@ -13,7 +13,7 @@
   const tblIcon = t => t.type === 'VIEW' ? 'tview' : t.type === 'MATERIALIZED_VIEW' ? 'tmat' : t.type === 'STREAMING_TABLE' ? 'tstream' : 'tbl';
   const iconOf = (k, o) => k === 'CATALOG' ? catIcon(o) : k === 'SCHEMA' ? 'schema' : k === 'TABLE' || k === 'VIEW' ? tblIcon(o) : { VOLUME: 'volume', FUNCTION: 'fx', MODEL: 'models', SHARE: 'share-2', RECIPIENT: 'users', PROVIDER: 'building', 'EXTERNAL LOCATION': 'globe', CREDENTIAL: 'key-round', METASTORE: 'database' }[k];
   // information_schema is shown like any other schema, but it cannot be changed
-  const CAT = DX.cat = { href, catIcon, tblIcon, iconOf, WORD, go: (k, p, tab) => go(href(k, p, tab)) };
+  const CAT = DX.cat = { href, catIcon, tblIcon, iconOf, WORD, go: (k, p, tab) => go(href(k, p, tab)), more: [], creates: [] };
   const msgOf = e => String(e && (e.msg || e.message) || e).replace(/\s*SQLSTATE.*$/, ''); CAT.msg = msgOf;
   // runs a change; a refusal of Unity Catalog becomes a message
   const attempt = (f, ok, title) => { try { f(); } catch (e) { if (!e || !e.cls) throw e; note(title || 'The change was not saved', esc(msgOf(e)), 'error'); return false; } save(); if (ok) note(ok); render(); return true; }; CAT.attempt = attempt;
