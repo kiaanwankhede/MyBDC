@@ -427,7 +427,7 @@
      'delta.parquet.compression.codec' = 'zstd')
 > DESCRIBE DETAIL cc
    format:string | id:string | name:string | description:string | location:string | createdAt:timestamp | lastModified:timestamp | partitionColumns:array<string> | clusteringColumns:array<string> | numFiles:bigint | sizeInBytes:bigint | properties:map<string,string> | minReaderVersion:int | minWriterVersion:int | tableFeatures:array<string> | statistics:map<string,bigint> | clusterByAuto:boolean
-   delta | <uuid> | bestrun_ml.default.cc |  |  | 2026-12-22 09:00:00 | 2026-12-22 09:00:00 | [] | [] | 1 | 2210 | {delta.enableDeletionVectors -> true, delta.enableRowTracking -> true, delta.parquet.compression.codec -> zstd, delta.columnMapping.mode -> name, delta.enableChangeDataFeed -> true} | 3 | 7 | [appendOnly, deletionVectors, domainMetadata, invariants, rowTracking] | {numRowsDeletedByDeletionVectors -> 0, numDeletionVectors -> 0} | false
+   delta | <uuid> | bestrun_ml.default.cc |  |  | 2026-12-22 09:00:00 | 2026-12-22 09:00:00 | [] | [] | 3 | 2210 | {delta.enableDeletionVectors -> true, delta.enableRowTracking -> true, delta.parquet.compression.codec -> zstd, delta.columnMapping.mode -> name, delta.enableChangeDataFeed -> true} | 3 | 7 | [appendOnly, deletionVectors, domainMetadata, invariants, rowTracking] | {numRowsDeletedByDeletionVectors -> 0, numDeletionVectors -> 0} | false
 > CREATE VIEW v1 AS SELECT Country, count(*) AS n FROM cc GROUP BY Country
    OK
 > SELECT * FROM v1 ORDER BY n DESC LIMIT 2
@@ -688,7 +688,7 @@
    ref | bigint |
 > OPTIMIZE t2 ZORDER BY (k)
    path:string | metrics:struct<numFilesAdded:bigint,numFilesRemoved:bigint,filesAdded:struct<min:bigint,max:bigint,avg:double,totalFiles:bigint,totalSize:bigint>,filesRemoved:struct<min:bigint,max:bigint,avg:double,totalFiles:bigint,totalSize:bigint>,partitionsOptimized:bigint,numBatches:bigint,totalConsideredFiles:bigint,totalFilesSkipped:bigint,preserveInsertionOrder:boolean>
-   s3://managed-storage-bestrun-ml/tables/<uuid> | {1, 6, {1293, 1293, 1293.0, 1, 1293}, {216, 216, 215.5, 6, 1293}, 0, 1, 6, 0, false}
+   s3://managed-storage-bestrun-ml/tables/<uuid> | {1, 4, {1293, 1293, 1293.0, 1, 1293}, {323, 323, 323.25, 4, 1293}, 0, 1, 4, 0, false}
 > VACUUM t2 RETAIN 0 HOURS
    ERROR [DELTA_VACUUM_RETENTION_PERIOD_TOO_SHORT] The specified VACUUM retention period is too low and may corrupt this Delta table if any writes are in progress.
    If no operations (insert, upsert, delete, optimize) are running, use a retention period of at least 168 hours. SQLSTATE: 22003; line 1 pos 0
@@ -1304,3 +1304,68 @@
    ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `people` cannot be found. Verify the spelling and correctness of the schema and catalog.
    If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
    To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 23
+
+=== plans, files and tags
+> SET QUERY_TAGS
+   key:string | value:string
+> SET QUERY_TAGS['team'] = 'marketing', QUERY_TAGS['cost_center'] = '701'
+   OK
+> SET QUERY_TAGS['team'] = ' engineering ', QUERY_TAGS['env'] = '', QUERY_TAGS['cost_center'] = UNSET
+   OK
+> SET QUERY_TAGS;
+   key:string | value:string
+   team | engineering
+   env |
+> SET QUERY_TAGS['x']
+   ERROR [SET_QUERY_TAGS_SYNTAX_INVALID] Invalid QUERY_TAGS syntax. Valid operations are read, set with a value, remove with `UNSET`, or set key-only with `NULL`; `RESET` is unsupported. SQLSTATE: 42000; line 1 pos 19
+> SET QUERY_TAGS[''] = 'a'
+   ERROR [QUERY_TAG_KEY_MAY_NOT_BE_EMPTY] Query tag key may not be null or empty. Leading and trailing whitespace is trimmed on keys and values. SQLSTATE: 2200E; line 1 pos 0
+> SET QUERY_TAGS['@@x'] = 'a'
+   ERROR [QUERY_TAG_KEY_INVALID] Query tag key '@@x' failed validation. SQLSTATE: 42000; line 1 pos 0
+> EXPLAIN SELECT c.Country, count(*) FROM cashflow_share.cashflow.cashflow f JOIN companycode_share.companycode.companycode c ON c.CompanyCode = f.CompanyCode WHERE c.Country = 'DE' AND f.PostingDate > '2025-01-01' AND f.AmountInCompanyCodeCurrency > length(c.CityName) GROUP BY ALL
+   plan:string
+   == Physical Plan ==
+   AdaptiveSparkPlan isFinalPlan=false
+   +- == Initial Plan ==
+      ColumnarToRow
+      +- PhotonResultStage
+         +- PhotonColumnarToRow
+            PhotonProject [Country, count(1)]
+            +- PhotonGroupingAgg
+               +- PhotonFilter [(f.AmountInCompanyCodeCurrency > length(c.CityName))]
+                  +- PhotonShuffledHashJoin [INNER ON (c.CompanyCode = f.CompanyCode)]
+                     +- PhotonFilter [(f.PostingDate > 2025-01-01)]
+                        +- PhotonScan [cashflow_share.cashflow.cashflow]
+                     +- PhotonFilter [(c.Country = DE)]
+                        +- PhotonScan [companycode_share.companycode.companycode]
+   
+   == Photon Explanation ==
+   The query is fully supported by Photon.
+   
+> SELECT c.Country, count(*) FROM cashflow_share.cashflow.cashflow f JOIN companycode_share.companycode.companycode c ON c.CompanyCode = f.CompanyCode WHERE c.Country = 'DE' AND f.PostingDate > '2025-01-01' AND f.AmountInCompanyCodeCurrency > length(c.CityName) GROUP BY ALL
+   Country:string | count(1):bigint
+   DE | 168
+> SELECT count(*) FROM companycode_share.companycode.companycode c LEFT JOIN cashflow_share.cashflow.cashflow f ON c.CompanyCode = f.CompanyCode AND f.PostingDate > '2026-12-01' WHERE f.CompanyCode IS NULL
+   count(1):bigint
+   0
+> SELECT count(*) FROM companycode_share.companycode.companycode c RIGHT JOIN (SELECT '1010' AS k UNION ALL SELECT 'none') x ON x.k = c.CompanyCode WHERE c.CompanyCode IS NULL
+   count(1):bigint
+   1
+> CREATE TABLE f1 AS SELECT CompanyCode, PostingDate, AmountInCompanyCodeCurrency AS a FROM cashflow_share.cashflow.cashflow
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   10428 | 10428
+> INSERT INTO f1 VALUES ('X1', '2026-12-01', 5)
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   1 | 1
+> INSERT INTO f1 VALUES ('X2', '2026-12-02', 6)
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   1 | 1
+> SELECT count(*), sum(a) FROM f1 WHERE CompanyCode = 'X2'
+   count(1):bigint | sum(a):decimal(33,2)
+   1 | 6.00
+> OPTIMIZE f1
+   path:string | metrics:struct<numFilesAdded:bigint,numFilesRemoved:bigint,filesAdded:struct<min:bigint,max:bigint,avg:double,totalFiles:bigint,totalSize:bigint>,filesRemoved:struct<min:bigint,max:bigint,avg:double,totalFiles:bigint,totalSize:bigint>,partitionsOptimized:bigint,numBatches:bigint,totalConsideredFiles:bigint,totalFilesSkipped:bigint,preserveInsertionOrder:boolean>
+   s3://managed-storage-bestrun-ml/tables/<uuid> | {5, 7, {23901, 23901, 23901.2, 5, 119506}, {17072, 17072, 17072.285714285714, 7, 119506}, 0, 1, 7, 0, true}
+> DESCRIBE DETAIL f1
+   format:string | id:string | name:string | description:string | location:string | createdAt:timestamp | lastModified:timestamp | partitionColumns:array<string> | clusteringColumns:array<string> | numFiles:bigint | sizeInBytes:bigint | properties:map<string,string> | minReaderVersion:int | minWriterVersion:int | tableFeatures:array<string> | statistics:map<string,bigint> | clusterByAuto:boolean
+   delta | <uuid> | bestrun_ml.default.f1 |  |  | 2026-12-22 09:00:00 | 2026-12-22 09:00:00 | [] | [] | 5 | 119506 | {delta.enableDeletionVectors -> true, delta.enableRowTracking -> true, delta.parquet.compression.codec -> zstd} | 3 | 7 | [appendOnly, deletionVectors, domainMetadata, invariants, rowTracking] | {numRowsDeletedByDeletionVectors -> 0, numDeletionVectors -> 0} | false
