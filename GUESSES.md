@@ -13,3 +13,4 @@ These parts have no public source, or differ from it:
 - **Catalog.** Which data products hold personal data, their entities, columns and the lineage links are examples based on typical SAP objects.
 - **Access requests.** The people, spaces, schemas and requests are made up. You play both the person who asks and the steward who approves.
 - **Notifications about access.** The wording is ours.
+- **Assets, terms, KPIs and tags.** The objects are made up. SAP Help shows the parts of these pages only in small pictures, so the layout of the New Term, New KPI, glossary and template pages is our own.
