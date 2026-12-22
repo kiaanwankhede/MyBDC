@@ -31,6 +31,7 @@ const DX = { nav: [], news: [], pages: {}, hooks: {} };
     pop: '<path d="M4 20v-4M9.300 20v-8M14.600 20V8" /><path d="M20 20V4" opacity=".3"/>',
     dots9: [5, 12, 19].flatMap(y => [5, 12, 19].map(x => `<circle cx="${x}" cy="${y}" r="1.900" fill="currentColor" stroke="none"/>`)).join(''),
     'circle-minus': '<circle cx="12" cy="12" r="9.500"/><path d="M8 12h8"/>',
+    synctab: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8.500 4v16M18 9.500h-6M14 7.500l-2 2 2 2M12 15h6"/>',
     dot: '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>',
     boxes3: '<rect x="9" y="2.500" width="6" height="5" rx="1"/><rect x="9" y="9.500" width="6" height="5" rx="1"/><rect x="9" y="16.500" width="6" height="5" rx="1"/>',
     'sort-no': '<path d="M3 6h9M3 12h6M3 18h3M17.500 4v16M14.500 7l3-3 3 3M14.500 17l3 3 3-3"/>',
@@ -54,16 +55,24 @@ const DX = { nav: [], news: [], pages: {}, hooks: {} };
 
   /* ---------- event handlers ---------- */
   const REG = new Map(); let seq = 0; let swept = 0;
-  const EV = { click: 'dc', change: 'dh', input: 'di', enter: 'de', dbl: 'dd', ctx: 'dm', key: 'dk', blur: 'db', over: 'dv' };
+  const EV = { click: 'dc', change: 'dh', input: 'di', enter: 'de', dbl: 'dd', ctx: 'dm', key: 'dk', blur: 'db', over: 'dv', drag: 'dg', drop: 'dr' };
   const reg = fn => { const id = 'd' + (++seq); REG.set(id, fn); if (seq - swept > 6000) { swept = seq; setTimeout(sweep, 0); } return id; };
   // forget the handlers of elements that are gone; the newest ones may belong to HTML that is not in the page yet
   const sweep = () => { const used = new Set(); $$(Object.values(EV).map(a => `[data-${a}]`).join(',')).forEach(el => Object.values(EV).forEach(a => { if (el.dataset[a]) used.add(el.dataset[a]); })); for (const id of REG.keys()) if (!used.has(id) && +id.slice(1) < seq - 1500) REG.delete(id); };
-  const on = Object.fromEntries(Object.entries(EV).map(([k, a]) => [k, fn => `data-${a}="${reg(fn)}"`]));
+  const on = Object.fromEntries(Object.entries(EV).map(([k, a]) => [k, fn => `data-${a}="${reg(fn)}"`])); on.drag = fn => `draggable="true" data-dg="${reg(fn)}"`;
   const near = (e, a) => { const t = e.target && e.target.closest ? e.target.closest(`[data-${a}]`) : null; return t && !t.disabled && t.getAttribute('aria-disabled') !== 'true' ? t : null; };
   const run = (e, a, el = near(e, a)) => { const fn = el && REG.get(el.dataset[a]); if (!fn) return false; fn(el, e); return true; };
   document.addEventListener('click', e => { const el = near(e, 'dc'); if (el) { if (el.tagName === 'A' && !el.getAttribute('href')) e.preventDefault(); run(e, 'dc', el); } });
   document.addEventListener('change', e => run(e, 'dh'));
   document.addEventListener('input', e => { run(e, 'di'); const f = e.target.isConnected && e.target.closest('.dfld'); if (f && f.querySelector('.derr') && !e.target.closest('.dsel')) { f.querySelectorAll('.err').forEach(x => x.classList.remove('err')); f.querySelectorAll('.derr').forEach(x => x.remove()); } }); // a message goes away as soon as the text changes
+  /* drag and drop: on.drag(() => ({ text, kind, ... })) gives what is dragged, on.drop(f) takes it with f(what, el, e); f.ok(what, el) says
+     whether it fits. The text also lands in editors and in other programs. */
+  let held = null; const over = el => { $$('.dropon').forEach(x => { if (x !== el) x.classList.remove('dropon'); }); if (el) el.classList.add('dropon'); };
+  const target = e => { if (!held) return null; const el = near(e, 'dr'); const f = el && REG.get(el.dataset.dr); return f && (!f.ok || f.ok(held, el)) ? [el, f] : null; };
+  document.addEventListener('dragstart', e => { const el = near(e, 'dg'); const f = el && REG.get(el.dataset.dg); const x = f && f(el, e); if (!x) { if (el) e.preventDefault(); return; } held = x; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', x.text || ''); });
+  document.addEventListener('dragover', e => { const t = target(e); over(t && t[0]); if (t) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } });
+  document.addEventListener('drop', e => { const t = target(e); const x = held; over(null); held = null; if (t) { e.preventDefault(); t[1](x, t[0], e); } });
+  document.addEventListener('dragend', () => { held = null; over(null); });
   document.addEventListener('dblclick', e => run(e, 'dd'));
   document.addEventListener('focusout', e => run(e, 'db'));
   document.addEventListener('mouseover', e => run(e, 'dv'));
@@ -176,7 +185,7 @@ const DX = { nav: [], news: [], pages: {}, hooks: {} };
     const m = layer({ el, anchor, close: () => { clearTimeout(timer); if (drop(m) && o.onClose) o.onClose(); } });
     const shutAll = () => { const root = o.root || m; root.close(); };
     el.innerHTML = list.map((x, i) => x === null ? '<hr>' : x.h ? `<div class="dmh">${esc(x.h)}</div>` : x.html ? `<div class="dmx">${x.html}</div>`
-      : `<${x.href ? `a href="${esc(x.href)}"` : 'div'} role="menuitem" tabindex="-1" class="dmi ${x.danger ? 'danger' : ''} ${x.on ? 'on' : ''}" data-i="${i}" ${x.dis ? 'aria-disabled="true"' : ''} ${x.dis && typeof x.dis === 'string' ? `data-tip="${esc(x.dis)}"` : x.tip ? `data-tip="${esc(x.tip)}"` : ''}>${list.some(y => y && y.on !== undefined) ? `<span class="dmk">${x.on ? svg('check', 14) : ''}</span>` : ''}${x.icon ? svg(x.icon, 16, x.ic || '') : list.some(y => y && y.icon) ? '<span class="dmg"></span>' : ''}<span class="dml">${x.raw || esc(x.l)}${x.d ? `<small>${esc(x.d)}</small>` : ''}</span>${x.right ? `<span class="dmr">${x.right}</span>` : ''}${x.sub ? svg('chevron-right', 14) : ''}</${x.href ? 'a' : 'div'}>`).join('');
+      : `<${x.href ? `a href="${esc(x.href)}"${x.tab ? ' target="_blank" rel="noopener"' : ''}` : 'div'} role="menuitem" tabindex="-1" class="dmi ${x.danger ? 'danger' : ''} ${x.on ? 'on' : ''}" data-i="${i}" ${x.dis ? 'aria-disabled="true"' : ''} ${x.dis && typeof x.dis === 'string' ? `data-tip="${esc(x.dis)}"` : x.tip ? `data-tip="${esc(x.tip)}"` : ''}>${list.some(y => y && y.on !== undefined) ? `<span class="dmk">${x.on ? svg('check', 14) : ''}</span>` : ''}${x.icon ? svg(x.icon, 16, x.ic || '') : list.some(y => y && y.icon) ? '<span class="dmg"></span>' : ''}<span class="dml">${x.raw || esc(x.l)}${x.d ? `<small>${esc(x.d)}</small>` : ''}</span>${x.right ? `<span class="dmr">${x.right}</span>` : ''}${x.sub ? svg('chevron-right', 14) : ''}</${x.href ? 'a' : 'div'}>`).join('');
     const rows = () => $$('.dmi:not([aria-disabled])', el);
     const sub = (row, x, focus) => { if (open && open.row === row) { if (focus) focusFirst(open.m.el); return; } closeTo(LAYERS.indexOf(m) + 1); open = null; if (x && x.sub && !x.dis) { const s = menu(row, typeof x.sub === 'function' ? x.sub() : x.sub, { side: true, root: o.root || m, cls: o.cls }); open = { row, m: s }; row.classList.add('open'); if (focus) focusFirst(s.el); } $$('.dmi.open', el).forEach(r => { if (r !== row || !open) r.classList.remove('open'); }); };
     const focusFirst = d => { const f = $('.dmi:not([aria-disabled])', d); if (f) f.focus(); };
@@ -245,12 +254,14 @@ const DX = { nav: [], news: [], pages: {}, hooks: {} };
   const tableReset = id => { delete TST[id]; };
 
   /* a row of a tree: { lvl, open (undefined: no arrow), icon, ic, l, right, sel, fn, tw (arrow), ctx, acts, k, cls, tip } */
-  const trow = o => `<div class="dtr ${o.sel ? 'sel' : ''} ${o.cls || ''}" role="treeitem" tabindex="0" aria-level="${(o.lvl || 0) + 1}" ${o.open === undefined ? '' : `aria-expanded="${!!o.open}"`} aria-selected="${!!o.sel}" data-k="${esc(o.k)}" style="--l:${o.lvl || 0}" ${o.fn ? on.click(o.fn) : ''} ${o.ctx ? on.ctx((el, e) => menu({ x: e.clientX, y: e.clientY }, o.ctx())) : ''} ${o.a || ''} ${o.dbl ? on.dbl(o.dbl) : ''}>${o.open === undefined ? '<i class="dtx"></i>' : `<i class="dtx" ${on.click(o.tw || o.fn)}>${svg(o.open ? 'chevron-down' : 'chevron-right', 14)}</i>`}${o.pre ? `<span class="dpre" ${on.click(() => {})}>${o.pre}</span>` : ''}${o.busy ? spin(14) : o.icon ? svg(o.icon, 16, o.ic || '') : ''}<span class="dtl" ${o.tip ? `data-tip="${esc(o.tip)}"` : ''}>${o.raw || esc(o.l)}</span>${o.right || ''}${o.acts || o.ctx ? `<span class="dta">${o.acts || ''}${o.ctx ? btn('', el => menu(el, o.ctx(), { align: 'right' }), { icon: 'ellipsis-vertical', k: 'ghost', sm: 1, tip: 'More options' }) : ''}</span>` : ''}</div>`;
+  const trow = o => `<div class="dtr ${o.sel ? 'sel' : ''} ${o.cls || ''}" role="treeitem" tabindex="0" aria-level="${(o.lvl || 0) + 1}" ${o.open === undefined ? '' : `aria-expanded="${!!o.open}"`} aria-selected="${!!o.sel}" data-k="${esc(o.k)}" style="--l:${o.lvl || 0}" ${o.fn ? on.click(o.fn) : ''} ${o.ctx ? on.ctx((el, e) => menu({ x: e.clientX, y: e.clientY }, o.ctx())) : ''} ${o.a || ''} ${o.dbl ? on.dbl(o.dbl) : ''} ${o.drag ? on.drag(o.drag) : ''} ${o.drop ? on.drop(o.drop) : ''}>${o.open === undefined ? '<i class="dtx"></i>' : `<i class="dtx" ${on.click(o.tw || o.fn)}>${svg(o.open ? 'chevron-down' : 'chevron-right', 14)}</i>`}${o.pre ? `<span class="dpre" ${on.click(() => {})}>${o.pre}</span>` : ''}${o.busy ? spin(14) : o.icon ? svg(o.icon, 16, o.ic || '') : ''}<span class="dtl" ${o.tip ? `data-tip="${esc(o.tip)}"` : ''}>${o.raw || esc(o.l)}</span>${o.right || ''}${o.acts || o.ctx ? `<span class="dta">${o.acts || ''}${o.ctx ? btn('', el => menu(el, o.ctx(), { align: 'right' }), { icon: 'ellipsis-vertical', k: 'ghost', sm: 1, tip: 'More options' }) : ''}</span>` : ''}</div>`;
 
   /* ---------- times ---------- */
   const ts = iso => { const d = new Date(iso); return isNaN(d) ? '-' : `${d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })}, ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`; };
   const day = iso => { const d = new Date(iso); return isNaN(d) ? '-' : d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }); };
   const ago = iso => { const s = (Date.now() - new Date(iso)) / 1000; const f = (n, w) => `${n} ${w}${n === 1 ? '' : 's'} ago`; return s < 45 ? 'just now' : s < 3600 ? f(Math.max(1, Math.round(s / 60)), 'minute') : s < 86400 ? f(Math.round(s / 3600), 'hour') : s < 2592000 ? f(Math.round(s / 86400), 'day') : s < 31536000 ? f(Math.round(s / 2592000), 'month') : f(Math.round(s / 31536000), 'year'); };
+  // 12/22/26, 1:24 PM (2m ago)
+  const at = iso => { const d = new Date(iso); const s = (Date.now() - d) / 1000; return `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} (${s < 45 ? 'just now' : s < 3600 ? Math.max(1, Math.round(s / 60)) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'})`; };
   const dur = ms => ms < 1000 ? `${Math.max(1, Math.round(ms))} ms` : ms < 60000 ? `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1).replace(/\.?0+$/, '')} s` : ms < 3600000 ? `${Math.floor(ms / 60000)}m ${Math.round(ms % 60000 / 1000)}s` : `${Math.floor(ms / 3600000)}h ${Math.round(ms % 3600000 / 60000)}m`;
   const size = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`;
 
@@ -271,5 +282,5 @@ const DX = { nav: [], news: [], pages: {}, hooks: {} };
   const debounce = (f, ms) => { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
   // opens another page and then does something there, for example opens a dialog (a change of the page closes all dialogs)
   const goThen = (hash, f) => { if (location.hash === hash) { setTimeout(f, 0); return; } window.addEventListener('hashchange', () => setTimeout(f, 0), { once: true }); location.hash = hash; };
-  Object.assign(DX, { HW, goThen, host, debounce, on, svg, btn, link, spin, tag, av, box, empty, kv, crumb, head, tabs, seg, pills, inp, txt, chk, radio, sw, fld, pop, menu, kebab, sel, dlg, ask, formDlg, note, copyT, copyB, hl, paint, table, tableReset, cmp, trow, ts, day, ago, dur, size, split, splitW, place, LAYERS, focusAuto });
+  Object.assign(DX, { HW, goThen, host, debounce, on, svg, btn, link, spin, tag, av, box, empty, kv, crumb, head, tabs, seg, pills, inp, txt, chk, radio, sw, fld, pop, menu, kebab, sel, dlg, ask, formDlg, note, copyT, copyB, hl, paint, table, tableReset, cmp, trow, ts, day, ago, at, dur, size, split, splitW, place, LAYERS, focusAuto });
 })();
