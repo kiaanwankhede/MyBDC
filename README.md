@@ -1,0 +1,24 @@
+# MyBDC
+
+A clickable practice copy of **SAP Business Data Cloud** for learning, for people who have no access to a real system.
+Open it at https://kiaanwankhede.github.io/MyBDC/, or download the repository and open `index.html`. No server is needed.
+It is a companion to [MyBTP](https://kiaanwankhede.github.io/MyBTP/).
+
+**Nothing here is real.** It is not made by SAP and not connected to SAP. All data is made up, and everything you do is
+saved only in your browser. To start again, open the profile menu (top right) and choose *Reset sample data*.
+
+## Screens so far
+
+| Area | What you can do |
+|---|---|
+| Home | See installed content and the latest content, notifications, support, settings (language, themes) |
+| Intelligent Content and Data Packages | Install, open, update, repair and uninstall intelligent content. Activate, update and deactivate data products |
+| System Landscape | See the systems of a formation and test connections |
+| Monitoring | Follow data loads, the Data Flow Monitor, the run history, and download error records |
+
+## For developers
+
+- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/bdc-*.js` the cockpit.
+- `vendor/ui5.js` is a bundle of SAP's open-source UI5 Web Components (Apache-2.0). Rebuild it with `npm ci && npm run build` in `tools/ui5`.
+- Tests: `node tests/flows.js [name filter]` (needs Playwright).
+- What is guessed because no public source shows it: [GUESSES.md](GUESSES.md).
