@@ -77,6 +77,7 @@
   const keepOut = (o, id) => { const L = rt(o).out[id]; const c = cellOf(o, id); if (L && L.length) DX.store.put(okey(o, id), L); else DX.store.del(okey(o, id)); if (c && c.run) c.run.o = L ? L.length : 0; }; NB.keepOut = keepOut;
   // results of the last visit come from the browser store when the cell is shown
   NB.outs = (o, c) => { const r = rt(o); if (r.out[c.id] !== undefined || r.asked.has(c.id)) return r.out[c.id] || []; r.asked.add(c.id); if (!c.run || c.run.o === 0) return []; DX.store.load(okey(o, c.id)).then(L => { if (L && r.out[c.id] === undefined) { r.out[c.id] = L; render(); } }); return []; };
+  DX.stale.push(k => { const m = /^nb:([^/]+)\/(.+)$/.exec(k); const r = m && RT.get(m[1]); if (!r || r.run) return; delete r.out[m[2]]; r.asked.delete(m[2]); }); // another browser tab has run the cell
   const LIM = { rows: 10000, bytes: 2e6 }; const weigh = (rows, n = rows.length) => { const k = Math.min(200, rows.length); if (!k) return 0; let s = 0; for (let i = 0; i < k; i++) { const row = rows[Math.floor(i * rows.length / k)]; row.forEach(v => { s += v === null ? 1 : typeof v === 'string' ? v.length : typeof v === 'object' ? 40 : 8; }); } return s / k * n; };
   // the part of a result that a notebook shows: 10,000 rows or 2 MB
   NB.table = (cols, rows, x = {}) => { let l = rows; if (l.length > LIM.rows) l = l.slice(0, LIM.rows); const b = weigh(l); if (b > LIM.bytes) l = l.slice(0, Math.max(1, Math.floor(l.length * LIM.bytes / b))); return { k: 'table', id: uid(), cols: cols.map(c => ({ n: c.n, t: c.t })), rows: l, cut: x.cut || l.length < rows.length, at: Date.now(), ...x, ...(l.length < rows.length ? { all: rows.length } : {}) }; };
@@ -125,7 +126,7 @@
   NB.stop = o => { const r = rt(o); r.Q = []; if (r.st === 'wait') { r.st = 'off'; } if (r.run && !r.run.over) { r.run.cut = true; if (r.run.stop) r.run.stop(); } NB.say(); };
   NB.unq = (o, id) => { const r = rt(o); r.Q = r.Q.filter(j => j.id !== id); render(); };
   // the clock in a running cell
-  DX.hooks.nbrun = () => { if (CTX && CTX.product === 'dbx' && DX.ctx() && /^(sql\/)?editor$/.test(DX.ctx().route) && [...RT.values()].some(r => r.run || r.st === 'wait')) render(); return false; };
+  DX.hooks.nbrun = () => { if (CTX && CTX.product === 'dbx' && DX.ctx() && /^(sql\/)?editor$/.test(DX.ctx().route) && [...RT.values()].some(r => r.run || r.st === 'wait')) render(); return false; }; DX.hooks.nbrun.own = true;
   NB.running = o => { const r = RT.get(o.id); return !!r && !!(r.busy || r.run); };
 
   /* ---------- SQL cells ---------- */

@@ -14,16 +14,17 @@
   WF.make = (w, p, n, c = '') => { const o = OB.mk(w, 'file', { p, n, size: 0 }); WF.put(w, o, c); return o; };
 
   /* ---------- names in the file system: a notebook has the ending of its format ---------- */
-  const END = { python: '.py', sql: '.sql' }; const full = WF.full = o => o.t === 'notebook' ? o.n + (o.fmt === 'source' ? END[o.lang] : '.ipynb') : o.n;
-  const isDir = WF.isDir = o => o.t === 'folder' || !!OB.kinds[o.t].dir; const inFs = o => isDir(o) || o.t === 'file' || o.t === 'notebook';
-  const kids = WF.kids = (w, f) => Object.values(OB.all(w)).filter(o => o.p === f.id && !o.del && OB.kinds[o.t] && inFs(o) && OB.see(w, o)).sort((a, b) => full(a) < full(b) ? -1 : 1);
+  const END = { python: '.py', sql: '.sql' }; const full = WF.full = o => o.t === 'notebook' ? o.n + (o.fmt === 'source' ? END[o.lang] : '.ipynb') : o.n + ((OB.kinds[o.t].fs || {}).ext || '');
+  const isDir = WF.isDir = o => o.t === 'folder' || !!OB.kinds[o.t].dir; // queries and alerts are files only inside a Git folder
+  WF.git = (w, o) => OB.trail(w, o).find(f => f.git) || null; const inFs = WF.inFs = (w, o) => isDir(o) || o.t === 'file' || o.t === 'notebook' || !!(OB.kinds[o.t].fs && WF.git(w, o));
+  const kids = WF.kids = (w, f) => Object.values(OB.all(w)).filter(o => o.p === f.id && !o.del && OB.kinds[o.t] && inFs(w, o) && OB.see(w, o)).sort((a, b) => full(a) < full(b) ? -1 : 1);
   const parts = p => p.replace(/^\/Workspace(?=\/|$)/, '').split('/').filter(Boolean);
   // an object by its path. The full name counts first, then the name of a notebook without its ending
   // the workspace in the dialog that chooses files
   DX.places.push({ root: '/Workspace', l: 'Workspace', icon: 'folder', ls(w, path) { const o = WF.at(w, path); if (!o || !isDir(o)) return []; return kids(w, o).filter(x => OB.see(w, x) && (isDir(x) || x.t === 'file')).map(x => ({ n: full(x), p: `${path}/${full(x)}`, dir: isDir(x), icon: isDir(x) ? 'folder' : WF.icon(x.n), size: isDir(x) ? undefined : x.size })).sort((a, b) => (b.dir ? 1 : 0) - (a.dir ? 1 : 0) || a.n.localeCompare(b.n)); } });
   WF.at = (w, path) => { let o = OB.get(w, '0'); for (const n of parts(path)) { const L = isDir(o) ? kids(w, o) : []; o = L.find(x => full(x) === n) || L.find(x => x.t === 'notebook' && x.n === n); if (!o) return null; } return o; };
   // what is a notebook: the ending .ipynb, or the mark in the first line of a script
-  WF.isNb = (n, c) => /\.ipynb$/i.test(n) || (/\.(py|sql)$/i.test(n) && /^(#|--)\s*Databricks notebook source/.test(WF.text(c) || ''));
+  WF.isNb = (n, c) => (/\.ipynb$/i.test(n) && !/\.dbquery\.ipynb$/i.test(n)) || (/\.(py|sql)$/i.test(n) && /^(#|--)\s*Databricks notebook source/.test(WF.text(c) || ''));
 
   /* ---------- plain paths ---------- */
   const E = (c, why) => Object.assign(new Error(c), { no: c, why });
@@ -43,42 +44,50 @@
   };
   // loc: the files of the machine, or nothing for the files that all users share
   DX.fsx = (w, loc) => {
-    const T = shared(w); if (!loc) return T; const X = {}; ['stat', 'read', 'write', 'mkdir', 'rm', 'rmdir'].forEach(k => { X[k] = (p, y) => (WF.known(p) ? T : loc)[k](p, y); }); X.list = p => p === '/' ? [...loc.list('/'), 'Volumes', 'Workspace'] : (WF.known(p) ? T : loc).list(p);
-    X.copy = copier(X); X.mv = (a, b) => { if (WF.known(a) && WF.known(b)) { T.mv(a, b); return; } const s = X.stat(a); if (!s) throw E('ENOENT'); const t = X.stat(b); if (t && t.dir && !s.dir) throw E('EISDIR'); if (s.dir) { X.copy(a, b, true); X.rmdir(a, true); } else { X.write(b, X.read(a)); X.rm(a); } }; return X;
+    const T = shared(w); if (!loc) return T; const X = {}; const G = () => DX.git; const dot = p => G() ? G().dot(w, p, loc) : null; ['stat', 'read', 'write', 'mkdir', 'rm', 'rmdir'].forEach(k => { X[k] = (p, y) => { if (WF.known(p)) return T[k](p, y); const d = dot(p); if (d) return inGit(d, k, p, () => G().forget(w, up(p), loc)); const r = loc[k](p, y); if (k === 'rmdir' && G()) G().forget(w, p, loc); return r; }; }); X.list = p => { if (p === '/') return [...loc.list('/'), 'Volumes', 'Workspace']; if (WF.known(p)) return T.list(p); const d = dot(p); return d ? inGit(d, 'list', p) : [...loc.list(p), ...(G() && G().isRoot(w, p, loc) ? ['.git'] : [])]; };
+    X.copy = (a, b, deep) => copier(X, w)(a, b, deep, loc); X.mv = (a, b) => { if (WF.known(a) && WF.known(b)) { T.mv(a, b); return; } const s = X.stat(a); if (!s) throw E('ENOENT'); const t = X.stat(b); if (t && t.dir && !s.dir) throw E('EISDIR'); if (s.dir) { X.copy(a, b, true, loc); X.rmdir(a, true); } else { X.write(b, X.read(a)); X.rm(a); } }; return X;
   };
+  // .git can only be read. Deleting it as a whole ends the connection to Git
+  const inGit = (d, k, p, gone) => { if (k === 'stat') return d.none ? null : d.dir ? { dir: true, at: Date.now() } : { size: d.text.length, at: Date.now() }; if (d.none && k !== 'write' && k !== 'mkdir') throw E('ENOENT'); if (k === 'list') { if (!d.dir) throw E('ENOTDIR'); return d.list; } if (k === 'read') { if (d.dir) throw E('EISDIR'); return d.text; } if (k === 'rmdir' && base(p) === '.git') { gone(); return undefined; } throw E('EACCES'); };
   // a file or a folder with everything in it. Content that is missing is loaded first, so that nothing is written twice
-  const copier = T => (a, b, deep) => { const s = T.stat(a); if (!s) throw E('ENOENT'); if (s.dir && !deep) throw E('EISDIR'); const L = []; const walk = (x, y) => { const z = T.stat(x); if (z.dir) { L.push([y]); T.list(x).forEach(n => walk(`${x}/${n}`, `${y}/${n}`)); } else L.push([y, T.read(x)]); }; walk(a, b); L.forEach(([y, c]) => { if (c === undefined) { if (!T.stat(y)) T.mkdir(y); } else T.write(y, c); }); };
+  const copier = (T, w) => (a, b, deep, loc) => { const s = T.stat(a); if (!s) throw E('ENOENT'); if (s.dir && !deep) throw E('EISDIR'); const L = []; const walk = (x, y) => { const z = T.stat(x); if (z.dir) { L.push([y]); T.list(x).forEach(n => { if (n !== '.git') walk(`${x}/${n}`, `${y}/${n}`); }); } else L.push([y, T.read(x)]); }; walk(a, b); L.forEach(([y, c]) => { if (c === undefined) { if (!T.stat(y)) T.mkdir(y); } else T.write(y, c); }); if (s.dir && DX.git) DX.git.copied(w, a, b, loc); };
   const shared = w => {
     const uc = DX.uc(w); const F = uc.files;
     const vol = f => { try { return f(); } catch (e) { if (!e || !e.sql) throw e; throw E(/NOT_FOUND|DBFS_DISABLED/.test(e.cls) ? 'ENOENT' : e.cls === 'DIRECTORY_NOT_EMPTY' ? 'ENOTEMPTY' : 'EACCES', e); } };
     const at = p => { const o = WF.at(w, p); if (!o) throw E('ENOENT'); return o; }; const may = (o, l) => { if (OB.lvl(w, o) < l) throw E('EACCES'); };
+    const dot = p => DX.git && isWs(p) ? DX.git.dot(w, p) : null;
     const T = {
       stat: p => {
         if (p === '/' || p === '/Volumes' || p === '/Workspace') return { dir: true, at: +new Date(w.at) };
         if (isVol(p)) { try { return vol(() => { const l = F.loc(p); if (l.up) { const c = uc.cat(l.up[0]); const s = c && l.up[1] ? uc.sch(c, l.up[1]) : c; return s ? { dir: true, at: s.at || Date.now() } : null; } const s = F.stat(p); return s && (s.dir ? { dir: true, at: Date.now() } : { size: s.size, at: s.at }); }); } catch (e) { if (e.no === 'ENOENT') return null; throw e; } }
-        const o = isWs(p) ? WF.at(w, p) : null; if (!o) return null; return isDir(o) ? { dir: true, at: Math.max(+new Date(o.upd || w.at), ...kids(w, o).map(k => +new Date(k.upd || k.at))) } : { size: o.t === 'file' ? o.size : sizeOf(T.read(p)), at: +new Date(o.upd) };
+        const g = dot(p); if (g) return inGit(g, 'stat', p); const o = isWs(p) ? WF.at(w, p) : null; if (!o) return null; return isDir(o) ? { dir: true, at: Math.max(+new Date(o.upd || w.at), ...kids(w, o).map(k => +new Date(k.upd || k.at))) } : { size: o.t === 'file' ? o.size : sizeOf(T.read(p)), at: +new Date(o.upd) };
       },
-      list: p => { if (p === '/') return ['Volumes', 'Workspace']; if (isVol(p)) return vol(() => { const s = T.stat(p); if (!s) throw E('ENOENT'); if (!s.dir) throw E('ENOTDIR'); return F.list(p).map(x => x.name.replace(/\/$/, '')); }); const o = at(p); if (!isDir(o)) throw E('ENOTDIR'); return kids(w, o).map(full); },
-      read: p => { if (isVol(p)) return vol(() => { const l = F.loc(p); const f = !l.up && l.v.files[l.sub]; if (!f) throw E(T.stat(p) ? 'EISDIR' : 'ENOENT'); return F.bytesOf(f); }); const o = at(p); if (isDir(o)) throw E('EISDIR'); if (o.t === 'file') return WF.read(o); return DX.nbio.text(w, o); },
+      list: p => { if (p === '/') return ['Volumes', 'Workspace']; if (isVol(p)) return vol(() => { const s = T.stat(p); if (!s) throw E('ENOENT'); if (!s.dir) throw E('ENOTDIR'); return F.list(p).map(x => x.name.replace(/\/$/, '')); }); const g = dot(p); if (g) return inGit(g, 'list', p); const o = at(p); if (!isDir(o)) throw E('ENOTDIR'); return [...kids(w, o).map(full), ...(o.git && o.git.cli ? ['.git'] : [])]; },
+      read: p => { if (isVol(p)) return vol(() => { const l = F.loc(p); const f = !l.up && l.v.files[l.sub]; if (!f) throw E(T.stat(p) ? 'EISDIR' : 'ENOENT'); return F.bytesOf(f); }); const g = dot(p); if (g) return inGit(g, 'read', p); const o = at(p); if (isDir(o)) throw E('EISDIR'); return WF.content(w, o); },
       write: (p, c) => {
         if (isVol(p)) { vol(() => F.write(p, WF.text(c) === null ? c : WF.text(c), { over: true })); return; }
-        const o = WF.at(w, p); if (o) { if (isDir(o)) throw E('EISDIR'); may(o, 3); if (o.t === 'file') { WF.put(w, o, c); WF.turn(w, o); } else DX.nbio.set(w, o, WF.text(c) || ''); return; }
+        if (dot(p)) throw E('EACCES'); const o = WF.at(w, p); if (o) { if (isDir(o)) throw E('EISDIR'); may(o, 3); if (o.t === 'file') { WF.put(w, o, c); WF.turn(w, o); } else if (o.t === 'notebook') DX.nbio.set(w, o, WF.text(c) || ''); else if (!OB.kinds[o.t].fs.set(w, o, WF.text(c) || '')) throw E('EINVAL'); return; }
         const f = WF.at(w, up(p)); if (!f) throw E('ENOENT'); if (!isDir(f)) throw E('ENOTDIR'); if (f.id === '0' || f.role === 'users') throw E('EACCES'); may(f, 3); WF.turn(w, WF.make(w, f.id, base(p), c));
       },
       mkdir: p => { if (T.stat(p)) throw E('EEXIST'); if (isVol(p)) { vol(() => F.mkdir(p)); return; } const f = WF.at(w, up(p)); if (!f) throw E('ENOENT'); if (f.id === '0' || f.role === 'users') throw E('EACCES'); may(f, 3); OB.mk(w, 'folder', { n: base(p), p: f.id }); },
-      rm: p => { const s = T.stat(p); if (!s) throw E('ENOENT'); if (s.dir) throw E('EISDIR'); if (isVol(p)) { vol(() => F.rm(p)); return; } const o = at(p); may(o, 4); OB.kill(w, o); },
-      rmdir: (p, deep) => { const s = T.stat(p); if (!s) throw E('ENOENT'); if (!s.dir) throw E('ENOTDIR'); if (isVol(p)) { vol(() => F.rm(p, null, !!deep)); return; } const o = at(p); if (o.sys || o.home || o.role) throw E('EACCES'); may(o, 4); if (!deep && kids(w, o).length) throw E('ENOTEMPTY'); OB.kill(w, o); },
+      rm: p => { const s = T.stat(p); if (!s) throw E('ENOENT'); if (s.dir) throw E('EISDIR'); if (isVol(p)) { vol(() => F.rm(p)); return; } if (dot(p)) throw E('EACCES'); const o = at(p); may(o, 4); OB.kill(w, o); },
+      rmdir: (p, deep) => { const s = T.stat(p); if (!s) throw E('ENOENT'); if (!s.dir) throw E('ENOTDIR'); if (isVol(p)) { vol(() => F.rm(p, null, !!deep)); return; } const g = dot(p); if (g) { may(at(up(p)), 4); inGit(g, 'rmdir', p, () => DX.git.forget(w, up(p))); return; } const o = at(p); if (o.sys || o.home || o.role) throw E('EACCES'); may(o, 4); if (!deep && kids(w, o).length) throw E('ENOTEMPTY'); OB.kill(w, o); },
       mv: (a, b) => {
         const s = T.stat(a); if (!s) throw E('ENOENT'); const t = T.stat(b); if (t && t.dir && !s.dir) throw E('EISDIR');
         if (isVol(a) && isVol(b)) { if (t && !t.dir) vol(() => F.rm(b)); vol(() => F.copy(a, b, null, true)); return; }
-        if (isWs(a) && isWs(b)) { const o = at(a); const f = WF.at(w, up(b)); if (!f) throw E('ENOENT'); if (o.sys || o.home || o.role || f.id === '0' || f.role === 'users') throw E('EACCES'); may(o, 4); may(f, 3); if (t) OB.kill(w, at(b)); o.p = f.id; o.n = o.t === 'notebook' ? base(b).replace(/\.(ipynb|py|sql)$/i, '') : base(b); OB.touch(w, o); if (o.t === 'file') WF.turn(w, o); return; }
+        if (isWs(a) && isWs(b)) { const o = at(a); const f = WF.at(w, up(b)); if (!f) throw E('ENOENT'); if (o.sys || o.home || o.role || f.id === '0' || f.role === 'users') throw E('EACCES'); may(o, 4); may(f, 3); if (t) OB.kill(w, at(b)); o.p = f.id; o.n = WF.plain(o, base(b)); OB.touch(w, o); if (o.t === 'file') WF.turn(w, o); return; }
         if (s.dir) T.copy(a, b, true); else T.write(b, T.read(a)); if (s.dir) T.rmdir(a, true); else T.rm(a);
       },
     };
-    T.copy = copier(T); return T;
+    T.copy = copier(T, w); return T;
   };
-  // a file that gets the look of a notebook becomes one
-  WF.turn = (w, o) => { if (!DX.nbio || !WF.isNb(o.n, WF.now(o) || '')) return o; const t = WF.text(WF.now(o) || ''); const n = DX.nbio.make(w, { p: o.p, n: o.n, text: t, own: o.own, was: o }); return n || o; };
+  // what a file holds: the text or the bytes of a file, the text form of a notebook, a query or an alert
+  WF.content = (w, o) => o.t === 'file' ? WF.read(o) : o.t === 'notebook' ? DX.nbio.text(w, o) : OB.kinds[o.t].fs.read(w, o);
+  // the name of an object that has this name as a file
+  WF.plain = (o, n) => { const e = o.t === 'notebook' ? /\.(ipynb|py|sql)$/i : null; const x = (OB.kinds[o.t].fs || {}).ext; return e ? n.replace(e, '') : x && n.toLowerCase().endsWith(x) ? n.slice(0, -x.length) : n; };
+  WF.kindOf = n => Object.keys(OB.kinds).find(k => OB.kinds[k].fs && n.toLowerCase().endsWith(OB.kinds[k].fs.ext)) || '';
+  // a file that gets the look of a notebook becomes one, and in a Git folder also a query or an alert
+  WF.turn = (w, o) => { const q = WF.kindOf(o.n); if (q && WF.git(w, o)) { const x = OB.kinds[q].fs.make(w, { p: o.p, n: o.n.slice(0, -OB.kinds[q].fs.ext.length), text: WF.text(WF.now(o) || '') || '' }); if (x) { OB.kill(w, o); return x; } } if (!DX.nbio || !WF.isNb(o.n, WF.now(o) || '')) return o; const t = WF.text(WF.now(o) || ''); const n = DX.nbio.make(w, { p: o.p, n: o.n, text: t, own: o.own, was: o }); return n || o; };
 
   /* ---------- Spark reads files of the workspace: file:/Workspace/... ---------- */
   // the workspace as a volume that can only be read

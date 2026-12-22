@@ -1,0 +1,2726 @@
+=== init and first commit
+> git init w
+Initialized empty Git repository in /tmp/w/.git/
+> cd w; git status
+On branch main
+
+No commits yet
+
+nothing to commit (create/copy files and use "git add" to track)
+> git log
+fatal: your current branch 'main' does not have any commits yet
+> git status -s
+> git branch
+> git diff
+> echo hello > a.txt; mkdir -p src; echo 'x = 1' > src/a.py; git status
+On branch main
+
+No commits yet
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	a.txt
+	src/
+
+nothing added to commit but untracked files present (use "git add" to track)
+> git status -s
+?? a.txt
+?? src/
+> git add a.txt; git status
+On branch main
+
+No commits yet
+
+Changes to be committed:
+  (use "git rm --cached <file>..." to unstage)
+	new file:   a.txt
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	src/
+> git status --short
+A  a.txt
+?? src/
+> git add .; git status
+On branch main
+
+No commits yet
+
+Changes to be committed:
+  (use "git rm --cached <file>..." to unstage)
+	new file:   a.txt
+	new file:   src/a.py
+> git commit -m "First commit"
+[main (root-commit) 18f5b74] First commit
+ 2 files changed, 2 insertions(+)
+ create mode 100644 a.txt
+ create mode 100644 src/a.py
+> git status
+On branch main
+nothing to commit, working tree clean
+> git log
+commit 18f5b74ff74c3f5d355667c4b42a1337e0ebf557
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    First commit
+> git log --oneline
+18f5b74 First commit
+
+=== changes, second commit
+> git init -q w; cd w; printf 'a\nb\nc\nd\ne\nf\ng\nh\n' > a.txt; echo 1 > b.txt; git add -A; git commit -m First
+[main (root-commit) 6f36359] First
+ 2 files changed, 9 insertions(+)
+ create mode 100644 a.txt
+ create mode 100644 b.txt
+> tick; sed -i 's/c/C/' a.txt; echo 2 >> b.txt; echo new > c.txt; git status
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   a.txt
+	modified:   b.txt
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	c.txt
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git status -s
+ M a.txt
+ M b.txt
+?? c.txt
+> git diff
+diff --git a/a.txt b/a.txt
+index 71ac1b5..8921ce4 100644
+--- a/a.txt
++++ b/a.txt
+@@ -1,6 +1,6 @@
+ a
+ b
+-c
++C
+ d
+ e
+ f
+diff --git a/b.txt b/b.txt
+index d00491f..1191247 100644
+--- a/b.txt
++++ b/b.txt
+@@ -1 +1,2 @@
+ 1
++2
+> git diff --stat
+ a.txt | 2 +-
+ b.txt | 1 +
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+> git diff --name-only
+a.txt
+b.txt
+> git diff --name-status
+M	a.txt
+M	b.txt
+> git diff --shortstat
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+> git diff --numstat
+1	1	a.txt
+1	0	b.txt
+> git add a.txt; git status
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	modified:   a.txt
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   b.txt
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	c.txt
+> git diff --staged
+diff --git a/a.txt b/a.txt
+index 71ac1b5..8921ce4 100644
+--- a/a.txt
++++ b/a.txt
+@@ -1,6 +1,6 @@
+ a
+ b
+-c
++C
+ d
+ e
+ f
+> git diff
+diff --git a/b.txt b/b.txt
+index d00491f..1191247 100644
+--- a/b.txt
++++ b/b.txt
+@@ -1 +1,2 @@
+ 1
++2
+> git status -sb
+## main
+M  a.txt
+ M b.txt
+?? c.txt
+> git commit -m "Second"
+[main 30e529e] Second
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+> git status
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   b.txt
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	c.txt
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git commit -am "Third"
+[main 844b0ac] Third
+ 1 file changed, 1 insertion(+)
+> git log --stat
+commit 844b0ac67c252854be2d3be978f7d38e1e6459a4
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    Third
+
+ b.txt | 1 +
+ 1 file changed, 1 insertion(+)
+
+commit 30e529ee16ab3a37707789f4ecc5b656eeba99da
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    Second
+
+ a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+commit 6f3635947c1bc926f019079ff2f4a0a5e34094f5
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    First
+
+ a.txt | 8 ++++++++
+ b.txt | 1 +
+ 2 files changed, 9 insertions(+)
+> git log -p
+commit 844b0ac67c252854be2d3be978f7d38e1e6459a4
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    Third
+
+diff --git a/b.txt b/b.txt
+index d00491f..1191247 100644
+--- a/b.txt
++++ b/b.txt
+@@ -1 +1,2 @@
+ 1
++2
+
+commit 30e529ee16ab3a37707789f4ecc5b656eeba99da
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    Second
+
+diff --git a/a.txt b/a.txt
+index 71ac1b5..8921ce4 100644
+--- a/a.txt
++++ b/a.txt
+@@ -1,6 +1,6 @@
+ a
+ b
+-c
++C
+ d
+ e
+ f
+
+commit 6f3635947c1bc926f019079ff2f4a0a5e34094f5
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    First
+
+diff --git a/a.txt b/a.txt
+new file mode 100644
+index 0000000..71ac1b5
+--- /dev/null
++++ b/a.txt
+@@ -0,0 +1,8 @@
++a
++b
++c
++d
++e
++f
++g
++h
+diff --git a/b.txt b/b.txt
+new file mode 100644
+index 0000000..d00491f
+--- /dev/null
++++ b/b.txt
+@@ -0,0 +1 @@
++1
+> git show
+commit 844b0ac67c252854be2d3be978f7d38e1e6459a4
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    Third
+
+diff --git a/b.txt b/b.txt
+index d00491f..1191247 100644
+--- a/b.txt
++++ b/b.txt
+@@ -1 +1,2 @@
+ 1
++2
+> git show --stat
+commit 844b0ac67c252854be2d3be978f7d38e1e6459a4
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    Third
+
+ b.txt | 1 +
+ 1 file changed, 1 insertion(+)
+> git show HEAD~1
+commit 30e529ee16ab3a37707789f4ecc5b656eeba99da
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    Second
+
+diff --git a/a.txt b/a.txt
+index 71ac1b5..8921ce4 100644
+--- a/a.txt
++++ b/a.txt
+@@ -1,6 +1,6 @@
+ a
+ b
+-c
++C
+ d
+ e
+ f
+> git show HEAD~1:a.txt
+a
+b
+C
+d
+e
+f
+g
+h
+
+=== commit errors
+> git init -q w; cd w; git commit -m x
+On branch main
+
+Initial commit
+
+nothing to commit (create/copy files and use "git add" to track)
+> echo a > a; git commit -m x
+On branch main
+
+Initial commit
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	a
+
+nothing added to commit but untracked files present (use "git add" to track)
+> git add a; git commit
+error: Terminal is dumb, but EDITOR unset
+Please supply the message using either -m or -F option.
+> git commit -m ""
+Aborting commit due to empty commit message.
+> git commit -m "   "
+Aborting commit due to empty commit message.
+> git commit -q -m ok; git commit -m again
+On branch main
+nothing to commit, working tree clean
+> git commit --allow-empty -m empty
+[main 424bddd] empty
+> git log --oneline
+424bddd empty
+4afa7b1 ok
+> git foo
+git: 'foo' is not a git command. See 'git --help'.
+
+The most similar command is
+	hook
+> git comit
+git: 'comit' is not a git command. See 'git --help'.
+
+The most similar command is
+	commit
+> git; git --version
+usage: git [-v | --version] [-h | --help] [-C <path>] [-c <name>=<value>] <command> [<args>]
+
+These are common Git commands used in various situations:
+
+start a working area
+   clone     Clone a repository into a new directory
+   init      Create an empty Git repository or reinitialize an existing one
+
+work on the current change
+   add       Add file contents to the index
+   mv        Move or rename a file, a directory, or a symlink
+   restore   Restore working tree files
+   rm        Remove files from the working tree and from the index
+
+examine the history and state
+   diff      Show changes between commits, commit and working tree, etc
+   grep      Print lines matching a pattern
+   log       Show commit logs
+   show      Show various types of objects
+   status    Show the working tree status
+
+grow, mark and tweak your common history
+   branch    List, create, or delete branches
+   commit    Record changes to the repository
+   merge     Join two or more development histories together
+   rebase    Reapply commits on top of another base tip
+   reset     Reset current HEAD to the specified state
+   switch    Switch branches
+   tag       Create, list, delete or verify a tag object signed with GPG
+
+collaborate
+   fetch     Download objects and refs from another repository
+   pull      Fetch from and integrate with another repository or a local branch
+   push      Update remote refs along with associated objects
+git version 2.43.0
+> git version
+git version 2.43.0
+
+=== amend
+> git init -q w; cd w; echo a > a; git add a; git commit -m one
+[main (root-commit) 23c2ca3] one
+ 1 file changed, 1 insertion(+)
+ create mode 100644 a
+> tick; echo b > b; git add b; git commit --amend -m "one and b"
+[main 2b4d6c6] one and b
+ Date: Tue Nov 14 23:13:20 2023 +0000
+ 2 files changed, 2 insertions(+)
+ create mode 100644 a
+ create mode 100644 b
+> git log --stat
+commit 2b4d6c6e002c35dd081f0bd8a20535dc0f14d909
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    one and b
+
+ a | 1 +
+ b | 1 +
+ 2 files changed, 2 insertions(+)
+> tick; echo c > c; git add c; git commit --amend --no-edit
+[main e5471a4] one and b
+ Date: Tue Nov 14 23:13:20 2023 +0000
+ 3 files changed, 3 insertions(+)
+ create mode 100644 a
+ create mode 100644 b
+ create mode 100644 c
+> git log --format='%h %an %ad %cd %s'
+e5471a4 Alex Archer Tue Nov 14 23:13:20 2023 +0000 Wed Nov 15 01:13:20 2023 +0000 one and b
+> git commit -m two -m "with a body" --allow-empty
+[main 7869ef4] two
+> git log
+commit 7869ef41d5677e4bfde1ea9043c3887af4ae37df
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 01:13:20 2023 +0000
+
+    two
+
+    with a body
+
+commit e5471a44eddc432185ddad62702d31875563727a
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    one and b
+
+=== branches
+> git init -q w; cd w; echo a > a; git add a; git commit -qm one; git branch dev
+> git branch
+  dev
+* main
+> git branch dev
+fatal: a branch named 'dev' already exists
+> git checkout dev
+Switched to branch 'dev'
+> git checkout dev
+Already on 'dev'
+> git checkout -b feat
+Switched to a new branch 'feat'
+> git branch -v
+  dev  23c2ca3 one
+* feat 23c2ca3 one
+  main 23c2ca3 one
+> tick; echo b > b; git add b; git commit -qm two; git switch main
+Switched to branch 'main'
+> git switch nope
+fatal: invalid reference: nope
+> git checkout nope
+error: pathspec 'nope' did not match any file(s) known to git
+> git switch -c other
+Switched to a new branch 'other'
+> git branch -a
+  dev
+  feat
+  main
+* other
+> git branch -d dev
+Deleted branch dev (was 23c2ca3).
+> git branch -d feat
+error: the branch 'feat' is not fully merged.
+If you are sure you want to delete it, run 'git branch -D feat'
+> git branch -D feat
+Deleted branch feat (was c58c935).
+> git branch -d other
+error: cannot delete branch 'other' used by worktree at '/tmp/w'
+> git branch -m other renamed
+> git branch
+  main
+* renamed
+> git branch --show-current
+renamed
+> git branch 'bad name'
+fatal: 'bad name' is not a valid branch name
+> git branch -D nope
+error: branch 'nope' not found
+> git switch -
+Switched to branch 'main'
+> git switch dev
+fatal: invalid reference: dev
+
+=== detached
+> git init -q w; cd w; for i in 1 2 3; do tick; echo $i > f; git add f; git commit -qm "c$i"; done; git checkout HEAD~1
+Note: switching to 'HEAD~1'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at f733e14 c2
+> git status
+HEAD detached at f733e14
+nothing to commit, working tree clean
+> git branch
+* (HEAD detached at f733e14)
+  main
+> git log --oneline
+f733e14 c2
+f4464b0 c1
+> tick; echo x > x; git add x; git commit -m det
+[detached HEAD 1b7bc89] det
+ 1 file changed, 1 insertion(+)
+ create mode 100644 x
+> git checkout main
+Warning: you are leaving 1 commit behind, not connected to
+any of your branches:
+
+  1b7bc89 det
+
+If you want to keep it by creating a new branch, this may be a good time
+to do so with:
+
+ git branch <new-branch-name> 1b7bc89
+
+Switched to branch 'main'
+> git switch --detach HEAD~1
+HEAD is now at f733e14 c2
+> git switch main
+Previous HEAD position was f733e14 c2
+Switched to branch 'main'
+> git checkout -
+Note: switching to 'f733e14ddfd50d3b0e467bf0dd9f2401407a2d19'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at f733e14 c2
+> git checkout main
+Previous HEAD position was f733e14 c2
+Switched to branch 'main'
+> git log --oneline --all
+74ffd1c c3
+f733e14 c2
+f4464b0 c1
+> git reflog
+74ffd1c HEAD@{0}: checkout: moving from f733e14ddfd50d3b0e467bf0dd9f2401407a2d19 to main
+f733e14 HEAD@{1}: checkout: moving from main to f733e14ddfd50d3b0e467bf0dd9f2401407a2d19
+74ffd1c HEAD@{2}: checkout: moving from f733e14ddfd50d3b0e467bf0dd9f2401407a2d19 to main
+f733e14 HEAD@{3}: checkout: moving from main to HEAD~1
+74ffd1c HEAD@{4}: checkout: moving from 1b7bc890475ec8925f4c6efda7efaeed6f61f3b1 to main
+1b7bc89 HEAD@{5}: commit: det
+f733e14 HEAD@{6}: checkout: moving from main to HEAD~1
+74ffd1c HEAD@{7}: commit: c3
+f733e14 HEAD@{8}: commit: c2
+f4464b0 HEAD@{9}: commit (initial): c1
+
+=== merge ff and no-ff
+> git init -q w; cd w; echo a > a; git add a; git commit -qm one; git checkout -qb dev; tick; echo b > b
+> git add b; git commit -qm two; tick; echo a2 >> a; git commit -qam three; git checkout -q main; git merge dev
+Updating 23c2ca3..8c0c2f6
+Fast-forward
+ a | 1 +
+ b | 1 +
+ 2 files changed, 2 insertions(+)
+ create mode 100644 b
+> git merge dev
+Already up to date.
+> git log --oneline --graph
+* 8c0c2f6 three
+* c58c935 two
+* 23c2ca3 one
+> git reset --hard HEAD~2
+HEAD is now at 23c2ca3 one
+> tick; git merge --no-ff dev
+Merge made by the 'ort' strategy.
+ a | 1 +
+ b | 1 +
+ 2 files changed, 2 insertions(+)
+ create mode 100644 b
+> git log --oneline --graph
+*   5918ad2 Merge branch 'dev'
+|\
+| * 8c0c2f6 three
+| * c58c935 two
+|/
+* 23c2ca3 one
+> git log
+commit 5918ad24394c1412243619043857143da141a028
+Merge: 23c2ca3 8c0c2f6
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 02:13:20 2023 +0000
+
+    Merge branch 'dev'
+
+commit 8c0c2f62136e3b5cc138b99619fbfefd5006cae2
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 01:13:20 2023 +0000
+
+    three
+
+commit c58c935e020516e49f48a8fe4395cd9813e75493
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    two
+
+commit 23c2ca31e0aeaea4993bd413565e064b623ba987
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    one
+> git show
+commit 5918ad24394c1412243619043857143da141a028
+Merge: 23c2ca3 8c0c2f6
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 02:13:20 2023 +0000
+
+    Merge branch 'dev'
+> git merge nope
+merge: nope - not something we can merge
+> git merge
+fatal: No remote for the current branch.
+
+=== merge true
+> git init -q w; cd w; printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n' > a; git add a; git commit -qm base; git checkout -qb dev
+> tick; sed -i 's/1/one/' a; git commit -qam "dev one"; git checkout -q main; tick; sed -i 's/9/nine/' a
+> echo m > m; git add .; git commit -qm "main nine"; tick; git merge dev
+Auto-merging a
+Merge made by the 'ort' strategy.
+ a | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+> cat a
+one
+2
+3
+4
+5
+6
+7
+8
+nine
+> git log --graph
+*   commit 91935e502093449c817bfe7975d4a7ca6356e6ad
+|\  Merge: f3703c8 ccab34d
+| | Author: Alex Archer <alex.archer@bestrun.example>
+| | Date:   Wed Nov 15 02:13:20 2023 +0000
+| |
+| |     Merge branch 'dev'
+| |
+| * commit ccab34d0dd46d8c0415e3e0e6eb434e1c31aaff5
+| | Author: Alex Archer <alex.archer@bestrun.example>
+| | Date:   Wed Nov 15 00:13:20 2023 +0000
+| |
+| |     dev one
+| |
+* | commit f3703c836e87fc30371cc22d346a65f76b82d5df
+|/  Author: Alex Archer <alex.archer@bestrun.example>
+|   Date:   Wed Nov 15 01:13:20 2023 +0000
+|
+|       main nine
+|
+* commit 74be6c38b0781785c4a75b87217ae129e548a6f8
+  Author: Alex Archer <alex.archer@bestrun.example>
+  Date:   Tue Nov 14 23:13:20 2023 +0000
+
+      base
+> git log --graph --oneline --all
+*   91935e5 Merge branch 'dev'
+|\
+| * ccab34d dev one
+* | f3703c8 main nine
+|/
+* 74be6c3 base
+> git status
+On branch main
+nothing to commit, working tree clean
+> git diff HEAD~1 --stat
+ a | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+> git log --merges --oneline
+91935e5 Merge branch 'dev'
+> git log --no-merges --oneline
+f3703c8 main nine
+ccab34d dev one
+74be6c3 base
+> git log --first-parent --oneline
+91935e5 Merge branch 'dev'
+f3703c8 main nine
+74be6c3 base
+
+=== merge conflict
+> git init -q w; cd w; printf '1\n2\n3\n' > a; echo k > k; git add .; git commit -qm base; git checkout -qb dev
+> tick; sed -i 's/2/two/' a; echo d > d; git add .; git commit -qm "dev two"; git checkout -q main; tick
+> sed -i 's/2/zwei/' a; git commit -qam "main zwei"; tick; git merge dev
+Auto-merging a
+CONFLICT (content): Merge conflict in a
+Automatic merge failed; fix conflicts and then commit the result.
+> cat a
+1
+<<<<<<< HEAD
+zwei
+=======
+two
+>>>>>>> dev
+3
+> git status
+On branch main
+You have unmerged paths.
+  (fix conflicts and run "git commit")
+  (use "git merge --abort" to abort the merge)
+
+Changes to be committed:
+	new file:   d
+
+Unmerged paths:
+  (use "git add <file>..." to mark resolution)
+	both modified:   a
+> git status -s
+UU a
+A  d
+> git diff
+diff --cc a
+index 7e8b688,d8eb098..0000000
+--- a/a
++++ b/a
+@@@ -1,3 -1,3 +1,7 @@@
+  1
+++<<<<<<< HEAD
+ +zwei
+++=======
++ two
+++>>>>>>> dev
+  3
+> git commit -m x
+error: Committing is not possible because you have unmerged files.
+hint: Fix them up in the work tree, and then use 'git add/rm <file>'
+hint: as appropriate to mark resolution and make a commit.
+fatal: Exiting because of an unresolved conflict.
+U	a
+> git merge dev
+error: Merging is not possible because you have unmerged files.
+hint: Fix them up in the work tree, and then use 'git add/rm <file>'
+hint: as appropriate to mark resolution and make a commit.
+fatal: Exiting because of an unresolved conflict.
+> git switch dev
+fatal: cannot switch branch while merging
+Consider "git merge --quit" or "git worktree add".
+> git merge --abort
+> git status
+On branch main
+nothing to commit, working tree clean
+> cat a
+1
+zwei
+3
+> git merge dev
+Auto-merging a
+CONFLICT (content): Merge conflict in a
+Automatic merge failed; fix conflicts and then commit the result.
+> printf '1\nboth\n3\n' > a; git status -s
+UU a
+A  d
+> git add a; git status
+On branch main
+All conflicts fixed but you are still merging.
+  (use "git commit" to conclude merge)
+
+Changes to be committed:
+	modified:   a
+	new file:   d
+> git commit --no-edit
+[main 02fd7a3] Merge branch 'dev'
+> git log --oneline --graph
+*   02fd7a3 Merge branch 'dev'
+|\
+| * be33180 dev two
+* | af8aa6d main zwei
+|/
+* 1090f93 base
+> git show
+commit 02fd7a33f48e723ea4ad48e865355a0f4cbacec3
+Merge: af8aa6d be33180
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 02:13:20 2023 +0000
+
+    Merge branch 'dev'
+
+    # Conflicts:
+    #       a
+
+diff --cc a
+index 7e8b688,d8eb098..4cd45a7
+--- a/a
++++ b/a
+@@@ -1,3 -1,3 +1,3 @@@
+  1
+- zwei
+ -two
+++both
+  3
+> git status
+On branch main
+nothing to commit, working tree clean
+
+=== merge conflict kinds
+> git init -q w; cd w; echo a > a; echo b > b; echo c > c; git add .; git commit -qm base; git checkout -qb dev
+> tick; echo a2 > a; git rm -q b
+> echo n1 > n; git add .; git commit -qm dev; git checkout -q main; tick; git rm -q a
+> echo b2 > b; echo n2 > n; git add .; git commit -qm main; git merge dev
+CONFLICT (modify/delete): a deleted in HEAD and modified in dev.  Version dev of a left in tree.
+CONFLICT (modify/delete): b deleted in dev and modified in HEAD.  Version HEAD of b left in tree.
+Auto-merging n
+CONFLICT (add/add): Merge conflict in n
+Automatic merge failed; fix conflicts and then commit the result.
+> git status
+On branch main
+You have unmerged paths.
+  (fix conflicts and run "git commit")
+  (use "git merge --abort" to abort the merge)
+
+Unmerged paths:
+  (use "git add/rm <file>..." as appropriate to mark resolution)
+	deleted by us:   a
+	deleted by them: b
+	both added:      n
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git status -s
+DU a
+UD b
+AA n
+> cat n
+<<<<<<< HEAD
+n2
+=======
+n1
+>>>>>>> dev
+> git rm a
+rm 'a'
+> git add b n; git status -s
+M  n
+> tick; git commit -m merged
+[main 94daae5] merged
+> git log --oneline
+94daae5 merged
+329e709 main
+bfa074e dev
+fac6ee8 base
+
+=== blocked checkout and merge
+> git init -q w; cd w; echo a > a; git add a; git commit -qm one; git checkout -qb dev; tick; echo b > a
+> echo n > n; git add .; git commit -qm two; git checkout -q main; echo local > a; git checkout dev
+error: Your local changes to the following files would be overwritten by checkout:
+	a
+Please commit your changes or stash them before you switch branches.
+Aborting
+> git merge dev
+Updating 23c2ca3..a0bd5c3
+error: Your local changes to the following files would be overwritten by merge:
+	a
+Please commit your changes or stash them before you merge.
+Aborting
+> git status -s
+ M a
+> git checkout a
+Updated 1 path from the index
+> git checkout -- a
+> echo n0 > n; git checkout dev
+error: The following untracked working tree files would be overwritten by checkout:
+	n
+Please move or remove them before you switch branches.
+Aborting
+> git merge dev
+Updating 23c2ca3..a0bd5c3
+error: The following untracked working tree files would be overwritten by merge:
+	n
+Please move or remove them before you merge.
+Aborting
+> git clean -n
+Would remove n
+> git clean
+fatal: clean.requireForce defaults to true and neither -i, -n, nor -f given; refusing to clean
+> git clean -f
+Removing n
+> git status
+On branch main
+nothing to commit, working tree clean
+> echo z > z; git add z; git checkout dev
+A	z
+Switched to branch 'dev'
+> git status
+On branch dev
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	new file:   z
+> git checkout main
+A	z
+Switched to branch 'main'
+
+=== rebase
+> git init -q w; cd w; echo a > a; git add a; git commit -qm one; git checkout -qb dev; tick; echo b > b
+> git add b; git commit -qm two; tick; echo c > c; git add c; git commit -qm three; git checkout -q main
+> tick; echo d > d; git add d; git commit -qm four; git checkout -q dev; tick; git rebase main
+Rebasing (1/2)Rebasing (2/2)Successfully rebased and updated refs/heads/dev.
+> git log --oneline --graph
+* 49bd188 three
+* 7cfd7af two
+* 5825a0e four
+* 23c2ca3 one
+> git rebase main
+Current branch dev is up to date.
+> git log --format='%h %ad %cd %s'
+49bd188 Wed Nov 15 01:13:20 2023 +0000 Wed Nov 15 03:13:20 2023 +0000 three
+7cfd7af Wed Nov 15 00:13:20 2023 +0000 Wed Nov 15 03:13:20 2023 +0000 two
+5825a0e Wed Nov 15 02:13:20 2023 +0000 Wed Nov 15 02:13:20 2023 +0000 four
+23c2ca3 Tue Nov 14 23:13:20 2023 +0000 Tue Nov 14 23:13:20 2023 +0000 one
+> git status
+On branch dev
+nothing to commit, working tree clean
+> git reflog
+49bd188 HEAD@{0}: rebase (finish): returning to refs/heads/dev
+49bd188 HEAD@{1}: rebase (pick): three
+7cfd7af HEAD@{2}: rebase (pick): two
+5825a0e HEAD@{3}: rebase (start): checkout main
+2ca99f6 HEAD@{4}: checkout: moving from main to dev
+5825a0e HEAD@{5}: commit: four
+23c2ca3 HEAD@{6}: checkout: moving from dev to main
+2ca99f6 HEAD@{7}: commit: three
+c58c935 HEAD@{8}: commit: two
+23c2ca3 HEAD@{9}: checkout: moving from main to dev
+23c2ca3 HEAD@{10}: commit (initial): one
+
+=== rebase with conflict
+> git init -q w; cd w; echo a > a; git add a; git commit -qm one; git checkout -qb dev; tick; echo dev > a
+> git commit -qam two; tick; echo c > c; git add c; git commit -qm three; git checkout -q main; tick; echo main > a
+> git commit -qam four; git checkout -q dev; tick; git rebase main
+Rebasing (1/2)Auto-merging a
+CONFLICT (content): Merge conflict in a
+error: could not apply bd7b951... two
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+Could not apply bd7b951... two
+> git status
+interactive rebase in progress; onto fc1c57f
+Last command done (1 command done):
+   pick bd7b951 two
+Next command to do (1 remaining command):
+   pick 4664d03 three
+  (use "git rebase --edit-todo" to view and edit)
+You are currently rebasing branch 'dev' on 'fc1c57f'.
+  (fix conflicts and then run "git rebase --continue")
+  (use "git rebase --skip" to skip this patch)
+  (use "git rebase --abort" to check out the original branch)
+
+Unmerged paths:
+  (use "git restore --staged <file>..." to unstage)
+  (use "git add <file>..." to mark resolution)
+	both modified:   a
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> cat a
+<<<<<<< HEAD
+main
+=======
+dev
+>>>>>>> bd7b951 (two)
+> git diff
+diff --cc a
+index ba2906d,38f8e88..0000000
+--- a/a
++++ b/a
+@@@ -1,1 -1,1 +1,5 @@@
+++<<<<<<< HEAD
+ +main
+++=======
++ dev
+++>>>>>>> bd7b951 (two)
+> git rebase --continue
+a: needs merge
+You must edit all merge conflicts and then
+mark them as resolved using git add
+> echo both > a; git add a; git status
+interactive rebase in progress; onto fc1c57f
+Last command done (1 command done):
+   pick bd7b951 two
+Next command to do (1 remaining command):
+   pick 4664d03 three
+  (use "git rebase --edit-todo" to view and edit)
+You are currently rebasing branch 'dev' on 'fc1c57f'.
+  (all conflicts fixed: run "git rebase --continue")
+
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	modified:   a
+> git -c core.editor=true rebase --continue
+[detached HEAD bd5d595] two
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+Rebasing (2/2)Successfully rebased and updated refs/heads/dev.
+> git log --oneline
+9497392 three
+bd5d595 two
+fc1c57f four
+23c2ca3 one
+> git status
+On branch dev
+nothing to commit, working tree clean
+
+=== rebase abort and skip
+> git init -q w; cd w; echo a > a; git add a; git commit -qm one; git checkout -qb dev; tick; echo dev > a
+> git commit -qam two; tick; echo c > c; git add c; git commit -qm three; git checkout -q main; tick; echo main > a
+> git commit -qam four; git checkout -q dev; tick; git rebase main
+Rebasing (1/2)Auto-merging a
+CONFLICT (content): Merge conflict in a
+error: could not apply bd7b951... two
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+Could not apply bd7b951... two
+> git rebase --abort
+> git status
+On branch dev
+nothing to commit, working tree clean
+> git log --oneline
+4664d03 three
+bd7b951 two
+23c2ca3 one
+> echo x > x; git add x; git rebase main
+error: cannot rebase: Your index contains uncommitted changes.
+error: Please commit or stash them.
+> git reset -q --hard
+> echo y > a; git rebase main
+error: cannot rebase: You have unstaged changes.
+error: Please commit or stash them.
+> git checkout -q a; git rebase main
+Rebasing (1/2)Auto-merging a
+CONFLICT (content): Merge conflict in a
+error: could not apply bd7b951... two
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+Could not apply bd7b951... two
+> git rebase --skip
+Rebasing (2/2)Successfully rebased and updated refs/heads/dev.
+> git log --oneline
+8dfa0e2 three
+fc1c57f four
+23c2ca3 one
+> cat a
+main
+> git rebase --continue
+fatal: No rebase in progress?
+
+=== cherry-pick, revert
+> git init -q w; cd w; printf 'a\nb\nc\n' > a; git add a; git commit -qm one; git checkout -qb dev; tick
+> echo b > b; git add b; git commit -qm two; tick; sed -i 's/b/B/' a; git commit -qam three; git checkout -q main
+> tick; git cherry-pick dev
+[main f1276bf] three
+ Date: Wed Nov 15 01:13:20 2023 +0000
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+> git log --oneline
+f1276bf three
+a72a05d one
+> git cherry-pick dev~1
+[main 6c9c40a] two
+ Date: Wed Nov 15 00:13:20 2023 +0000
+ 1 file changed, 1 insertion(+)
+ create mode 100644 b
+> git cherry-pick dev~1
+The previous cherry-pick is now empty, possibly due to conflict resolution.
+If you wish to commit it anyway, use:
+
+    git commit --allow-empty
+
+Otherwise, please use 'git cherry-pick --skip'
+On branch main
+You are currently cherry-picking commit 6a15a8a.
+  (all conflicts fixed: run "git cherry-pick --continue")
+  (use "git cherry-pick --skip" to skip this patch)
+  (use "git cherry-pick --abort" to cancel the cherry-pick operation)
+
+nothing to commit, working tree clean
+> git status
+On branch main
+You are currently cherry-picking commit 6a15a8a.
+  (all conflicts fixed: run "git cherry-pick --continue")
+  (use "git cherry-pick --skip" to skip this patch)
+  (use "git cherry-pick --abort" to cancel the cherry-pick operation)
+
+nothing to commit, working tree clean
+> git cherry-pick --skip
+> git status
+On branch main
+nothing to commit, working tree clean
+> tick; git revert --no-edit HEAD
+[main 93ae6d5] Revert "two"
+ Date: Wed Nov 15 03:13:20 2023 +0000
+ 1 file changed, 1 deletion(-)
+ delete mode 100644 b
+> git log -2
+commit 93ae6d529ec63f09807510ac52b1dd49a5fa9214
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 03:13:20 2023 +0000
+
+    Revert "two"
+
+    This reverts commit 6c9c40a21193ceb1af61c71e229d420bf893a117.
+
+commit 6c9c40a21193ceb1af61c71e229d420bf893a117
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    two
+> git cherry-pick -x dev
+The previous cherry-pick is now empty, possibly due to conflict resolution.
+If you wish to commit it anyway, use:
+
+    git commit --allow-empty
+
+Otherwise, please use 'git cherry-pick --skip'
+On branch main
+You are currently cherry-picking commit 2980acd.
+  (all conflicts fixed: run "git cherry-pick --continue")
+  (use "git cherry-pick --skip" to skip this patch)
+  (use "git cherry-pick --abort" to cancel the cherry-pick operation)
+
+nothing to commit, working tree clean
+> tick; echo zz > a; git commit -qam zz; git revert --no-edit HEAD~2
+On branch main
+nothing to commit, working tree clean
+> git status
+On branch main
+nothing to commit, working tree clean
+> git status -s
+> git revert --abort
+error: no cherry-pick or revert in progress
+fatal: revert failed
+> git status
+On branch main
+nothing to commit, working tree clean
+> git revert nope
+fatal: bad revision 'nope'
+
+=== reset
+> git init -q w; cd w; for i in 1 2 3; do tick; echo $i > f; echo $i > f$i; git add .; git commit -qm "c$i"; done
+> git reset --soft HEAD~1
+> git status
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	modified:   f
+	new file:   f3
+> git reset
+Unstaged changes after reset:
+M	f
+> git status
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   f
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	f3
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git reset --hard
+HEAD is now at bfeb61c c2
+> git status
+On branch main
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	f3
+
+nothing added to commit but untracked files present (use "git add" to track)
+> git reset HEAD~1
+Unstaged changes after reset:
+M	f
+> git status -s
+ M f
+?? f2
+?? f3
+> git reset --hard nope
+fatal: ambiguous argument 'nope': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+> echo q > q; git add q; git reset q
+Unstaged changes after reset:
+M	f
+> git status -s
+ M f
+?? f2
+?? f3
+?? q
+> git add q; git reset -- q
+Unstaged changes after reset:
+M	f
+> git restore --staged f
+> git reset --hard ORIG_HEAD
+HEAD is now at bfeb61c c2
+> git log --oneline
+bfeb61c c2
+95bb8b9 c1
+> git reflog
+bfeb61c HEAD@{0}: reset: moving to ORIG_HEAD
+95bb8b9 HEAD@{1}: reset: moving to HEAD~1
+bfeb61c HEAD@{2}: reset: moving to HEAD
+bfeb61c HEAD@{3}: reset: moving to HEAD
+bfeb61c HEAD@{4}: reset: moving to HEAD~1
+a5be343 HEAD@{5}: commit: c3
+bfeb61c HEAD@{6}: commit: c2
+95bb8b9 HEAD@{7}: commit (initial): c1
+
+=== restore, rm, mv
+> git init -q w; cd w; mkdir d; echo 1 > d/a; echo 2 > d/b; echo 3 > c; git add .; git commit -qm one; echo x > d/a
+> git restore d/a
+> cat d/a
+1
+> git restore nope
+error: pathspec 'nope' did not match any file(s) known to git
+> git rm c
+rm 'c'
+> git status
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	deleted:    c
+> git restore --staged c
+> git status -s
+ D c
+> git restore c
+> git rm d
+fatal: not removing 'd' recursively without -r
+> git rm -r d
+rm 'd/a'
+rm 'd/b'
+> git status -s
+D  d/a
+D  d/b
+> git reset -q --hard
+> echo y > c; git rm c
+error: the following file has local modifications:
+    c
+(use --cached to keep the file, or -f to force removal)
+> git rm --cached c
+rm 'c'
+> git status
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	deleted:    c
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	c
+> git add c; git rm c
+error: the following file has changes staged in the index:
+    c
+(use --cached to keep the file, or -f to force removal)
+> git rm -f c
+rm 'c'
+> git reset -q --hard
+> git mv c e
+> git status
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	renamed:    c -> e
+> git mv d f
+> git status -s
+R  c -> e
+R  d/a -> f/a
+R  d/b -> f/b
+> git mv nope x
+fatal: bad source, source=nope, destination=x
+> git commit -m moved
+[main 7de314c] moved
+ 3 files changed, 0 insertions(+), 0 deletions(-)
+ rename c => e (100%)
+ rename {d => f}/a (100%)
+ rename {d => f}/b (100%)
+> git show --stat
+commit 7de314c6f94a0636c8a7fe591c473c0159581da8
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    moved
+
+ c => e     | 0
+ {d => f}/a | 0
+ {d => f}/b | 0
+ 3 files changed, 0 insertions(+), 0 deletions(-)
+> git show
+commit 7de314c6f94a0636c8a7fe591c473c0159581da8
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    moved
+
+diff --git a/c b/e
+similarity index 100%
+rename from c
+rename to e
+diff --git a/d/a b/f/a
+similarity index 100%
+rename from d/a
+rename to f/a
+diff --git a/d/b b/f/b
+similarity index 100%
+rename from d/b
+rename to f/b
+
+=== stash
+> git init -q w; cd w; printf 'a\nb\nc\n' > a; git add a; git commit -qm one; git stash
+No local changes to save
+> echo x >> a; echo n > n; git stash
+Saved working directory and index state WIP on main: a72a05d one
+> git status -s
+?? n
+> git stash list
+stash@{0}: WIP on main: a72a05d one
+> git stash show
+ a | 1 +
+ 1 file changed, 1 insertion(+)
+> git stash show -p
+diff --git a/a b/a
+index de98044..2155939 100644
+--- a/a
++++ b/a
+@@ -1,3 +1,4 @@
+ a
+ b
+ c
++x
+> git stash pop
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   a
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	n
+
+no changes added to commit (use "git add" and/or "git commit -a")
+Dropped refs/stash@{0} (b75e19cf0540b82120a0c2facf3acc51a2581f8a)
+> git status -s
+ M a
+?? n
+> git stash push -m "my work" -u
+Saved working directory and index state On main: my work
+> git status
+On branch main
+nothing to commit, working tree clean
+> git stash list
+stash@{0}: On main: my work
+> git stash apply
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   a
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	n
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git stash drop
+Dropped refs/stash@{0} (48a8dcb5a9ae46064b6d14288e08e32733f515f1)
+> git stash drop
+No stash entries found.
+> git stash pop
+No stash entries found.
+> git add .; git stash
+Saved working directory and index state WIP on main: a72a05d one
+> git stash branch neu
+Switched to a new branch 'neu'
+On branch neu
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	modified:   a
+	new file:   n
+
+Dropped refs/stash@{0} (52631b5db893bc61d2eb78adb661f1fe677f714d)
+> git stash list
+> git log --oneline --all
+a72a05d one
+
+=== stash conflict
+> git init -q w; cd w; printf 'a\nb\nc\n' > a; git add a; git commit -qm one; sed -i 's/b/x/' a; git stash
+Saved working directory and index state WIP on main: a72a05d one
+> tick; sed -i 's/b/y/' a; git commit -qam two; git stash pop
+Auto-merging a
+CONFLICT (content): Merge conflict in a
+On branch main
+Unmerged paths:
+  (use "git restore --staged <file>..." to unstage)
+  (use "git add <file>..." to mark resolution)
+	both modified:   a
+
+no changes added to commit (use "git add" and/or "git commit -a")
+The stash entry is kept in case you need it again.
+> git status
+On branch main
+Unmerged paths:
+  (use "git restore --staged <file>..." to unstage)
+  (use "git add <file>..." to mark resolution)
+	both modified:   a
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> cat a
+a
+<<<<<<< Updated upstream
+y
+=======
+x
+>>>>>>> Stashed changes
+c
+> git stash list
+stash@{0}: WIP on main: a72a05d one
+> git checkout --theirs a
+Updated 1 path from the index
+> git reset
+Unstaged changes after reset:
+M	a
+> git status -s
+ M a
+
+=== tag and describe
+> git init -q w; cd w; echo a > a; git add a; git commit -qm one; git tag v1
+> tick; echo b > a; git commit -qam two; git tag
+v1
+> git tag v1
+fatal: tag 'v1' already exists
+> git describe
+fatal: No annotated tags can describe '381f1cd7075237ce17f1d18bc3b90e0ba16ea525'.
+However, there were unannotated tags: try --tags.
+> git describe --tags
+v1-1-g381f1cd
+> git tag -a v2 -m "Version two"
+> git describe
+v2
+> git describe --tags
+v2
+> git tag -l 'v*'
+v1
+v2
+> git log --oneline --decorate
+381f1cd (HEAD -> main, tag: v2) two
+23c2ca3 (tag: v1) one
+> git log --decorate
+commit 381f1cd7075237ce17f1d18bc3b90e0ba16ea525 (HEAD -> main, tag: v2)
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    two
+
+commit 23c2ca31e0aeaea4993bd413565e064b623ba987 (tag: v1)
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    one
+> git show v1 --stat
+commit 23c2ca31e0aeaea4993bd413565e064b623ba987
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    one
+
+ a | 1 +
+ 1 file changed, 1 insertion(+)
+> git tag -d v1
+Deleted tag 'v1' (was 23c2ca3)
+> git tag -d v9
+error: tag 'v9' not found.
+> git checkout v2
+Note: switching to 'v2'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at 381f1cd two
+> git status
+HEAD detached at v2
+nothing to commit, working tree clean
+> git rev-parse HEAD
+381f1cd7075237ce17f1d18bc3b90e0ba16ea525
+> git rev-parse --short HEAD
+381f1cd
+> git rev-parse --abbrev-ref HEAD
+HEAD
+> git rev-parse nope
+nope
+fatal: ambiguous argument 'nope': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+> git rev-parse --show-toplevel
+/tmp/w
+> git rev-list --count HEAD
+2
+> git rev-list HEAD
+381f1cd7075237ce17f1d18bc3b90e0ba16ea525
+23c2ca31e0aeaea4993bd413565e064b623ba987
+
+=== push the first time, clone, pull ff
+> git init -q a; cd a; echo a > a; mkdir s; echo s > s/s; git add .; git commit -qm one; git push
+fatal: No configured push destination.
+Either specify the URL from the command-line or configure a remote repository using
+
+    git remote add <name> <url>
+
+and then push using the remote name
+
+    git push <name>
+> git remote add origin /tmp/r.git
+> git remote -v
+origin	/tmp/r.git (fetch)
+origin	/tmp/r.git (push)
+> git push
+fatal: The current branch main has no upstream branch.
+To push the current branch and set the remote as upstream, use
+
+    git push --set-upstream origin main
+
+To have this happen automatically for branches without a tracking
+upstream, see 'push.autoSetupRemote' in 'git help config'.
+> git push -u origin main
+To /tmp/r.git
+ * [new branch]      main -> main
+branch 'main' set up to track 'origin/main'.
+> git status
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+> git branch -vv
+* main 7e60642 [origin/main] one
+> cd ..; git clone /tmp/r.git b
+Cloning into 'b'...
+> cd b; git status
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+> git log --oneline
+7e60642 one
+> git branch -a
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+> tick; echo b >> a; git commit -qam two; git status
+On branch main
+Your branch is ahead of 'origin/main' by 1 commit.
+  (use "git push" to publish your local commits)
+
+nothing to commit, working tree clean
+> git status -sb
+## main...origin/main [ahead 1]
+> git push
+To /tmp/r.git
+   7e60642..999d7e2  main -> main
+> git push
+Everything up-to-date
+> cd ../a; git fetch
+From /tmp/r
+   7e60642..999d7e2  main       -> origin/main
+> git status
+On branch main
+Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.
+  (use "git pull" to update your local branch)
+
+nothing to commit, working tree clean
+> git log --oneline --all --decorate
+999d7e2 (origin/main) two
+7e60642 (HEAD -> main) one
+> git pull
+Updating 7e60642..999d7e2
+Fast-forward
+ a | 1 +
+ 1 file changed, 1 insertion(+)
+> git pull
+Already up to date.
+> git log --oneline
+999d7e2 two
+7e60642 one
+> git remote show origin
+* remote origin
+  Fetch URL: /tmp/r.git
+  Push  URL: /tmp/r.git
+  HEAD branch: main
+  Remote branch:
+    main tracked
+  Local branch configured for 'git pull':
+    main merges with remote main
+  Local ref configured for 'git push':
+    main pushes to main (up to date)
+> git remote
+origin
+
+=== rejected push, divergent pull
+> git init -q a; cd a; echo a > a; echo x > x; git add .; git commit -qm one; git remote add origin /tmp/r.git
+> git push -qu origin main; cd ..; git clone -q /tmp/r.git b; cd b; tick; echo b >> a; git commit -qam b1
+> git push -q; cd ../a; tick; echo y > x; git commit -qam a1; git push
+To /tmp/r.git
+ ! [rejected]        main -> main (fetch first)
+error: failed to push some refs to '/tmp/r.git'
+hint: Updates were rejected because the remote contains work that you do not
+hint: have locally. This is usually caused by another repository pushing to
+hint: the same ref. If you want to integrate the remote changes, use
+hint: 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+> git fetch
+From /tmp/r
+   8e53ea5..51bc32f  main       -> origin/main
+> git status
+On branch main
+Your branch and 'origin/main' have diverged,
+and have 1 and 1 different commits each, respectively.
+  (use "git pull" if you want to integrate the remote branch with yours)
+
+nothing to commit, working tree clean
+> git push
+To /tmp/r.git
+ ! [rejected]        main -> main (non-fast-forward)
+error: failed to push some refs to '/tmp/r.git'
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. If you want to integrate the remote changes,
+hint: use 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+> git pull
+hint: You have divergent branches and need to specify how to reconcile them.
+hint: You can do so by running one of the following commands sometime before
+hint: your next pull:
+hint:
+hint:   git config pull.rebase false  # merge
+hint:   git config pull.rebase true   # rebase
+hint:   git config pull.ff only       # fast-forward only
+hint:
+hint: You can replace "git config" with "git config --global" to set a default
+hint: preference for all repositories. You can also pass --rebase, --no-rebase,
+hint: or --ff-only on the command line to override the configured default per
+hint: invocation.
+fatal: Need to specify how to reconcile divergent branches.
+> git pull --no-rebase
+Merge made by the 'ort' strategy.
+ a | 1 +
+ 1 file changed, 1 insertion(+)
+> git log --graph --oneline
+*   a983366 Merge branch 'main' of /tmp/r
+|\
+| * 51bc32f b1
+* | e79fdf6 a1
+|/
+* 8e53ea5 one
+> git status
+On branch main
+Your branch is ahead of 'origin/main' by 2 commits.
+  (use "git push" to publish your local commits)
+
+nothing to commit, working tree clean
+> git push
+To /tmp/r.git
+   51bc32f..a983366  main -> main
+> cd ../b; tick; echo z > z; git add z; git commit -qm b2; git pull --rebase
+From /tmp/r
+   51bc32f..a983366  main       -> origin/main
+Rebasing (1/1)Successfully rebased and updated refs/heads/main.
+> git log --graph --oneline
+* e0a6c16 b2
+*   a983366 Merge branch 'main' of /tmp/r
+|\
+| * 51bc32f b1
+* | e79fdf6 a1
+|/
+* 8e53ea5 one
+> git push
+To /tmp/r.git
+   a983366..e0a6c16  main -> main
+
+=== pull with conflict, both ways
+> git init -q a; cd a; echo a > a; git add .; git commit -qm one; git remote add origin /tmp/r.git
+> git push -qu origin main; cd ..; git clone -q /tmp/r.git b; cd b; tick; echo b > a; git commit -qam b1
+> git push -q; cd ../a; tick; echo c > a; git commit -qam a1; git pull --no-rebase
+From /tmp/r
+   23c2ca3..559f0e8  main       -> origin/main
+Auto-merging a
+CONFLICT (content): Merge conflict in a
+Automatic merge failed; fix conflicts and then commit the result.
+> git status
+On branch main
+Your branch and 'origin/main' have diverged,
+and have 1 and 1 different commits each, respectively.
+  (use "git pull" if you want to integrate the remote branch with yours)
+
+You have unmerged paths.
+  (fix conflicts and run "git commit")
+  (use "git merge --abort" to abort the merge)
+
+Unmerged paths:
+  (use "git add <file>..." to mark resolution)
+	both modified:   a
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git diff
+diff --cc a
+index f2ad6c7,6178079..0000000
+--- a/a
++++ b/a
+@@@ -1,1 -1,1 +1,5 @@@
+++<<<<<<< HEAD
+ +c
+++=======
++ b
+++>>>>>>> 559f0e8f6898f2be2b960655dff81c700f2ff73d
+> git pull
+error: Pulling is not possible because you have unmerged files.
+hint: Fix them up in the work tree, and then use 'git add/rm <file>'
+hint: as appropriate to mark resolution and make a commit.
+fatal: Exiting because of an unresolved conflict.
+> echo d > a; git add a; git status
+On branch main
+Your branch and 'origin/main' have diverged,
+and have 1 and 1 different commits each, respectively.
+  (use "git pull" if you want to integrate the remote branch with yours)
+
+All conflicts fixed but you are still merging.
+  (use "git commit" to conclude merge)
+
+Changes to be committed:
+	modified:   a
+> git pull
+error: You have not concluded your merge (MERGE_HEAD exists).
+hint: Please, commit your changes before merging.
+fatal: Exiting because of unfinished merge.
+> git commit -qm merged; git push
+To /tmp/r.git
+   559f0e8..66fe513  main -> main
+> cd ../b; tick; echo e > a; git commit -qam b2; git pull --rebase
+From /tmp/r
+   559f0e8..66fe513  main       -> origin/main
+Rebasing (1/1)Auto-merging a
+CONFLICT (content): Merge conflict in a
+error: could not apply 77d0987... b2
+hint: Resolve all conflicts manually, mark them as resolved with
+hint: "git add/rm <conflicted_files>", then run "git rebase --continue".
+hint: You can instead skip this commit: run "git rebase --skip".
+hint: To abort and get back to the state before "git rebase", run "git rebase --abort".
+Could not apply 77d0987... b2
+> git status
+interactive rebase in progress; onto 66fe513
+Last command done (1 command done):
+   pick 77d0987 b2
+No commands remaining.
+You are currently rebasing branch 'main' on '66fe513'.
+  (fix conflicts and then run "git rebase --continue")
+  (use "git rebase --skip" to skip this patch)
+  (use "git rebase --abort" to check out the original branch)
+
+Unmerged paths:
+  (use "git restore --staged <file>..." to unstage)
+  (use "git add <file>..." to mark resolution)
+	both modified:   a
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git rebase --abort
+> git log --oneline
+77d0987 b2
+559f0e8 b1
+23c2ca3 one
+
+=== branches on the remote
+> git init -q a; cd a; echo a > a; git add .; git commit -qm one; git remote add origin /tmp/r.git
+> git push -qu origin main; git checkout -qb feat; tick; echo f > f; git add f; git commit -qm f1; git push
+fatal: The current branch feat has no upstream branch.
+To push the current branch and set the remote as upstream, use
+
+    git push --set-upstream origin feat
+
+To have this happen automatically for branches without a tracking
+upstream, see 'push.autoSetupRemote' in 'git help config'.
+> git push -u origin feat
+To /tmp/r.git
+ * [new branch]      feat -> feat
+branch 'feat' set up to track 'origin/feat'.
+> git branch -avv
+* feat                6841117 [origin/feat] f1
+  main                23c2ca3 [origin/main] one
+  remotes/origin/feat 6841117 f1
+  remotes/origin/main 23c2ca3 one
+> cd ..; git clone -q /tmp/r.git b; cd b; git branch -a
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/feat
+  remotes/origin/main
+> git checkout feat
+Switched to a new branch 'feat'
+branch 'feat' set up to track 'origin/feat'.
+> git status
+On branch feat
+Your branch is up to date with 'origin/feat'.
+
+nothing to commit, working tree clean
+> tick; echo g >> f; git commit -qam f2; git push
+To /tmp/r.git
+   6841117..99b5edf  feat -> feat
+> git switch main
+Switched to branch 'main'
+Your branch is up to date with 'origin/main'.
+> git merge origin/feat
+Updating 23c2ca3..99b5edf
+Fast-forward
+ f | 2 ++
+ 1 file changed, 2 insertions(+)
+ create mode 100644 f
+> git push origin main
+To /tmp/r.git
+   23c2ca3..99b5edf  main -> main
+> git push origin --delete feat
+To /tmp/r.git
+ - [deleted]         feat
+> git branch -d feat
+Deleted branch feat (was 99b5edf).
+> git branch -a
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+> cd ../a; git fetch
+From /tmp/r
+   23c2ca3..99b5edf  main       -> origin/main
+> git status
+On branch feat
+Your branch is up to date with 'origin/feat'.
+
+nothing to commit, working tree clean
+> git fetch --prune
+From /tmp/r
+ - [deleted]         (none)     -> origin/feat
+> git status
+On branch feat
+Your branch is based on 'origin/feat', but the upstream is gone.
+  (use "git branch --unset-upstream" to fixup)
+
+nothing to commit, working tree clean
+> git branch -vv
+* feat 6841117 [origin/feat: gone] f1
+  main 23c2ca3 [origin/main: behind 2] one
+> git checkout main
+Switched to branch 'main'
+Your branch is behind 'origin/main' by 2 commits, and can be fast-forwarded.
+  (use "git pull" to update your local branch)
+> git pull
+Updating 23c2ca3..99b5edf
+Fast-forward
+ f | 2 ++
+ 1 file changed, 2 insertions(+)
+ create mode 100644 f
+> git branch -d feat
+Deleted branch feat (was 6841117).
+> git branch
+* main
+> git ls-remote
+From /tmp/r.git
+99b5edf024a11603a494e72b40bb5247f40d9b79	HEAD
+99b5edf024a11603a494e72b40bb5247f40d9b79	refs/heads/main
+> git push origin nope
+error: src refspec nope does not match any
+error: failed to push some refs to '/tmp/r.git'
+> git push origin main:other
+To /tmp/r.git
+ * [new branch]      main -> other
+> git push --force origin main~1:other
+To /tmp/r.git
+ + 99b5edf...6841117 main~1 -> other (forced update)
+> git push origin main~1:main
+To /tmp/r.git
+ ! [rejected]        main~1 -> main (non-fast-forward)
+error: failed to push some refs to '/tmp/r.git'
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. If you want to integrate the remote changes,
+hint: use 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+
+=== amend and force push
+> git init -q a; cd a; echo a > a; git add .; git commit -qm one; git remote add origin /tmp/r.git
+> git push -qu origin main; tick; echo b > a; git commit -qam two; git push -q; tick; git commit --amend -m "two again"
+[main 7c86df7] two again
+ Date: Wed Nov 15 00:13:20 2023 +0000
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+> git status
+On branch main
+Your branch and 'origin/main' have diverged,
+and have 1 and 1 different commits each, respectively.
+  (use "git pull" if you want to integrate the remote branch with yours)
+
+nothing to commit, working tree clean
+> git push
+To /tmp/r.git
+ ! [rejected]        main -> main (non-fast-forward)
+error: failed to push some refs to '/tmp/r.git'
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. If you want to integrate the remote changes,
+hint: use 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+> git push --force-with-lease
+To /tmp/r.git
+ + 381f1cd...7c86df7 main -> main (forced update)
+> git status
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+> cd ..; git clone -q /tmp/r.git b; cd a; tick; echo c > a; git commit -q --amend -am "three"; git push -f
+To /tmp/r.git
+ + 7c86df7...091c09f main -> main (forced update)
+> cd ../b; git fetch
+From /tmp/r
+ + 7c86df7...091c09f main       -> origin/main  (forced update)
+> git status
+On branch main
+Your branch and 'origin/main' have diverged,
+and have 1 and 1 different commits each, respectively.
+  (use "git pull" if you want to integrate the remote branch with yours)
+
+nothing to commit, working tree clean
+> git reset --hard origin/main
+HEAD is now at 091c09f three
+> git status
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+> git log --oneline
+091c09f three
+23c2ca3 one
+
+=== tags to the remote, clone of a branch, into an existing folder
+> git init -q a; cd a; echo a > a; git add .; git commit -qm one; git tag v1
+> git remote add origin /tmp/r.git
+> git push -qu origin main; git push origin v1
+To /tmp/r.git
+ * [new tag]         v1 -> v1
+> git push --tags
+Everything up-to-date
+> git checkout -qb dev; tick; echo b > b; git add b; git commit -qm two; git push -qu origin dev; cd ..
+> git clone -b dev /tmp/r.git c
+Cloning into 'c'...
+> cd c; git branch -a
+* dev
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/dev
+  remotes/origin/main
+> git tag
+v1
+> git log --oneline
+c58c935 two
+23c2ca3 one
+> cd ..; git clone /tmp/r.git c
+fatal: destination path 'c' already exists and is not an empty directory.
+> git clone /tmp/nope.git
+Cloning into 'nope'...
+fatal: repository '/tmp/nope.git' does not exist
+> git clone -b nope /tmp/r.git d
+Cloning into 'd'...
+fatal: Remote branch nope not found in upstream origin
+> git clone
+fatal: You must specify a repository to clone.
+
+usage: git clone [<options>] [--] <repo> [<dir>]
+> cd c; git remote get-url origin
+/tmp/r.git
+> git config remote.origin.url; git config user.name; git config nope.x; git config my.key val; git config my.key
+/tmp/r.git
+Alex Archer
+val
+> git config --get my.key; git config --unset my.key; git config my.key
+val
+
+=== gitignore
+> git init -q w; cd w; mkdir -p d/e __pycache__ build; printf '__pycache__/\n*.log\nbuild\n!keep.log\n/top\n# note\n\nd/*.tmp\n' > .gitignore
+> echo 1 > __pycache__/x.pyc; echo 2 > a.log; echo 3 > keep.log; echo 4 > build/o; echo 5 > top; echo 6 > d/top
+> echo 7 > d/x.tmp; echo 8 > d/e/x.tmp; git status
+On branch main
+
+No commits yet
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	.gitignore
+	d/
+	keep.log
+
+nothing added to commit but untracked files present (use "git add" to track)
+> git status -s
+?? .gitignore
+?? d/
+?? keep.log
+> git add a.log; git add -f a.log; git status -s
+The following paths are ignored by one of your .gitignore files:
+a.log
+hint: Use -f if you really want to add them.
+hint: Turn this message off by running
+hint: "git config advice.addIgnoredFile false"
+A  a.log
+?? .gitignore
+?? d/
+?? keep.log
+> git check-ignore -v a.log top d/top build/o d/x.tmp
+.gitignore:5:/top	top
+.gitignore:3:build	build/o
+.gitignore:8:d/*.tmp	d/x.tmp
+> git add .; git status -s
+A  .gitignore
+A  a.log
+A  d/e/x.tmp
+A  d/top
+A  keep.log
+> git ls-files
+.gitignore
+a.log
+d/e/x.tmp
+d/top
+keep.log
+> git commit -qm one; echo 9 >> a.log; git status -s
+ M a.log
+> git rm --cached a.log
+rm 'a.log'
+> git status -s
+D  a.log
+> git clean -nd
+> git clean -fdx
+Removing __pycache__/
+Removing a.log
+Removing build/
+Removing d/x.tmp
+Removing top
+> git status -s
+D  a.log
+
+=== log options
+> git init -q w; cd w; echo 1 > a; git add .; git commit -qm "Add a"; tick; echo 2 > b; git add .; git commit -qm "Add b"
+> tick; echo 3 > a; git commit -qam "Change a"; git log --oneline a
+5f72835 Change a
+f40c96a Add a
+> git log --oneline -- b
+55dc0af Add b
+> git log -1
+commit 5f728350b5ffcded2162631c4df4d046c1c3b882
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 01:13:20 2023 +0000
+
+    Change a
+> git log -n 2 --oneline
+5f72835 Change a
+55dc0af Add b
+> git log --skip=1 --oneline
+55dc0af Add b
+f40c96a Add a
+> git log --reverse --oneline
+f40c96a Add a
+55dc0af Add b
+5f72835 Change a
+> git log --grep=Add --oneline
+55dc0af Add b
+f40c96a Add a
+> git log --author=Alex --oneline
+5f72835 Change a
+55dc0af Add b
+f40c96a Add a
+> git log --author=nobody
+> git log --pretty=format:"%h - %an, %ar : %s"
+5f72835 - Alex Archer, 0 seconds ago : Change a
+55dc0af - Alex Archer, 60 minutes ago : Add b
+f40c96a - Alex Archer, 2 hours ago : Add a
+> echo; git log --pretty=format:'%H|%ae|%as|%s' -2
+
+5f728350b5ffcded2162631c4df4d046c1c3b882|alex.archer@bestrun.example|2023-11-15|Change a
+55dc0af551e234039b36f3de2248294d07f20c55|alex.archer@bestrun.example|2023-11-15|Add b
+> echo; git log --format='%C(yellow)%h%Creset %s %d'
+
+5f72835 Change a  (HEAD -> main)
+55dc0af Add b
+f40c96a Add a
+> git log --pretty=oneline
+5f728350b5ffcded2162631c4df4d046c1c3b882 Change a
+55dc0af551e234039b36f3de2248294d07f20c55 Add b
+f40c96ad8c059b61b69df8a076eae7db0cc4ff8d Add a
+> git log --pretty=short
+commit 5f728350b5ffcded2162631c4df4d046c1c3b882
+Author: Alex Archer <alex.archer@bestrun.example>
+
+    Change a
+
+commit 55dc0af551e234039b36f3de2248294d07f20c55
+Author: Alex Archer <alex.archer@bestrun.example>
+
+    Add b
+
+commit f40c96ad8c059b61b69df8a076eae7db0cc4ff8d
+Author: Alex Archer <alex.archer@bestrun.example>
+
+    Add a
+> git log --pretty=fuller -1
+commit 5f728350b5ffcded2162631c4df4d046c1c3b882
+Author:     Alex Archer <alex.archer@bestrun.example>
+AuthorDate: Wed Nov 15 01:13:20 2023 +0000
+Commit:     Alex Archer <alex.archer@bestrun.example>
+CommitDate: Wed Nov 15 01:13:20 2023 +0000
+
+    Change a
+> git log --abbrev-commit -1
+commit 5f72835
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 01:13:20 2023 +0000
+
+    Change a
+> git log --date=short -1
+commit 5f728350b5ffcded2162631c4df4d046c1c3b882
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   2023-11-15
+
+    Change a
+> git log --date=iso --format=%ad
+2023-11-15 01:13:20 +0000
+2023-11-15 00:13:20 +0000
+2023-11-14 23:13:20 +0000
+> git log HEAD~1..
+commit 5f728350b5ffcded2162631c4df4d046c1c3b882
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 01:13:20 2023 +0000
+
+    Change a
+> git log ..HEAD --oneline
+> git log nope
+fatal: ambiguous argument 'nope': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+> git log -- nope
+> git log -p -1 --oneline
+5f72835 Change a
+diff --git a/a b/a
+index d00491f..00750ed 100644
+--- a/a
++++ b/a
+@@ -1 +1 @@
+-1
++3
+> git log --stat --oneline
+5f72835 Change a
+ a | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+55dc0af Add b
+ b | 1 +
+ 1 file changed, 1 insertion(+)
+f40c96a Add a
+ a | 1 +
+ 1 file changed, 1 insertion(+)
+> git log --name-only --oneline
+5f72835 Change a
+a
+55dc0af Add b
+b
+f40c96a Add a
+a
+> git log --name-status -1
+commit 5f728350b5ffcded2162631c4df4d046c1c3b882
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 01:13:20 2023 +0000
+
+    Change a
+
+M	a
+> git shortlog
+> git shortlog -sn HEAD
+     3	Alex Archer
+> git blame a
+5f728350 (Alex Archer 2023-11-15 01:13:20 +0000 1) 3
+> git log -S3 --oneline
+5f72835 Change a
+> git log --since="2023-11-15 00:00" --oneline
+5f72835 Change a
+55dc0af Add b
+> git log --shortstat --oneline
+5f72835 Change a
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+55dc0af Add b
+ 1 file changed, 1 insertion(+)
+f40c96a Add a
+ 1 file changed, 1 insertion(+)
+
+=== renames and binaries
+> git init -q w; cd w; for i in 1 2 3 4 5 6 7 8 9 10; do echo "line $i of the file" >> long.txt; done; printf 'a\0b' > bin
+> git add .; git commit -qm one; mkdir docs; git mv long.txt docs/renamed.txt
+> echo more >> docs/renamed.txt; printf 'a\0c\0d' > bin; git add .; git status
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	modified:   bin
+	renamed:    long.txt -> docs/renamed.txt
+> git status -s
+M  bin
+R  long.txt -> docs/renamed.txt
+> git diff --staged
+diff --git a/bin b/bin
+index 20b5be9..57e6c15 100644
+Binary files a/bin and b/bin differ
+diff --git a/long.txt b/docs/renamed.txt
+similarity index 97%
+rename from long.txt
+rename to docs/renamed.txt
+index 94591a2..03094ff 100644
+--- a/long.txt
++++ b/docs/renamed.txt
+@@ -8,3 +8,4 @@ line 7 of the file
+ line 8 of the file
+ line 9 of the file
+ line 10 of the file
++more
+> git diff --staged --stat
+ bin                          | Bin 3 -> 5 bytes
+ long.txt => docs/renamed.txt |   1 +
+ 2 files changed, 1 insertion(+)
+> git diff --staged --name-status
+M	bin
+R097	long.txt	docs/renamed.txt
+> git diff --staged --numstat
+-	-	bin
+1	0	long.txt => docs/renamed.txt
+> tick; git commit -m two
+[main 95ccc04] two
+ 2 files changed, 1 insertion(+)
+ rename long.txt => docs/renamed.txt (97%)
+> git log --stat -1
+commit 95ccc0498f338957306e34c37f5928b546d830bc
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    two
+
+ bin                          | Bin 3 -> 5 bytes
+ long.txt => docs/renamed.txt |   1 +
+ 2 files changed, 1 insertion(+)
+> git log --follow --oneline docs/renamed.txt
+95ccc04 two
+f224da8 one
+> git show --summary
+commit 95ccc0498f338957306e34c37f5928b546d830bc
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Wed Nov 15 00:13:20 2023 +0000
+
+    two
+
+ rename long.txt => docs/renamed.txt (97%)
+> git show --name-status --oneline
+95ccc04 two
+M	bin
+R097	long.txt	docs/renamed.txt
+> git diff HEAD~1 HEAD --shortstat
+ 2 files changed, 1 insertion(+)
+
+=== subfolders and pathspecs
+> git init -q w; cd w; mkdir -p src/lib docs; echo 1 > src/a.py; echo 2 > src/lib/b.py; echo 3 > docs/c.md
+> echo 4 > top; git add .; git commit -qm one; cd src; echo x >> a.py; echo y >> lib/b.py; echo z >> ../top
+> echo n > new; git status
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   a.py
+	modified:   lib/b.py
+	modified:   ../top
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	new
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git status -s
+ M a.py
+ M lib/b.py
+ M ../top
+?? new
+> git diff --stat
+ src/a.py     | 1 +
+ src/lib/b.py | 1 +
+ top          | 1 +
+ 3 files changed, 3 insertions(+)
+> git diff --name-only
+src/a.py
+src/lib/b.py
+top
+> git add .; git status -s
+M  a.py
+M  lib/b.py
+A  new
+ M ../top
+> git restore --staged .
+> git status -s
+ M a.py
+ M lib/b.py
+ M ../top
+?? new
+> git add '*.py'; git status -s
+M  a.py
+M  lib/b.py
+ M ../top
+?? new
+> git add ../top; git commit -qm two; git log --oneline -- a.py
+21ed0b0 two
+15f82d3 one
+> git ls-files
+a.py
+lib/b.py
+> git ls-files ..
+../docs/c.md
+a.py
+lib/b.py
+../top
+> git ls-tree HEAD
+100644 blob a460078488e8ca922704769413d5625886f8de1c	a.py
+040000 tree 9aaaabd330b84a6a6bd67be81da486ef763df27f	lib
+> git ls-tree -r HEAD --name-only
+a.py
+lib/b.py
+> git rev-parse --show-prefix
+src/
+> git rev-parse --show-toplevel
+/tmp/w
+> git show HEAD:src/a.py
+1
+x
+> git show HEAD:./a.py
+1
+x
+> git show HEAD:nope
+fatal: path 'nope' does not exist in 'HEAD'
+> git diff HEAD~1 -- lib
+diff --git a/src/lib/b.py b/src/lib/b.py
+index 0cfbf08..815e6f0 100644
+--- a/src/lib/b.py
++++ b/src/lib/b.py
+@@ -1 +1,2 @@
+ 2
++y
+> git checkout HEAD~1 -- a.py
+> git status -s
+M  a.py
+?? new
+> git -C .. status -s
+M  src/a.py
+?? src/new
+> git grep -n y
+lib/b.py:2:y
+> git grep nope
+> git grep -c x
+> git grep -l 3 ..
+../docs/c.md
+
+=== spaces and special letters
+> git init -q w; cd w; echo 1 > "a b.txt"; echo 2 > 'ü.txt'; echo 3 > 'q"x'; git add .; git status -s
+A  "a b.txt"
+A  "q\"x"
+A  "\303\274.txt"
+> git commit -m "Ünicode"
+[main (root-commit) c1fb05e] Ünicode
+ 3 files changed, 3 insertions(+)
+ create mode 100644 a b.txt
+ create mode 100644 "q\"x"
+ create mode 100644 "\303\274.txt"
+> echo 4 >> 'ü.txt'; echo 5 >> "a b.txt"; git status
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   a b.txt
+	modified:   "\303\274.txt"
+
+no changes added to commit (use "git add" and/or "git commit -a")
+> git diff
+diff --git a/a b.txt b/a b.txt
+index d00491f..26b37d0 100644
+--- a/a b.txt
++++ b/a b.txt
+@@ -1 +1,2 @@
+ 1
++5
+diff --git "a/\303\274.txt" "b/\303\274.txt"
+index 0cfbf08..da7f847 100644
+--- "a/\303\274.txt"
++++ "b/\303\274.txt"
+@@ -1 +1,2 @@
+ 2
++4
+> git diff --stat
+ a b.txt        | 1 +
+ "\303\274.txt" | 1 +
+ 2 files changed, 2 insertions(+)
+> git commit -am "more"
+[main 93b576b] more
+ 2 files changed, 2 insertions(+)
+> git show --stat --oneline
+93b576b more
+ a b.txt        | 1 +
+ "\303\274.txt" | 1 +
+ 2 files changed, 2 insertions(+)
+
+=== long names in the statistics
+> git init -q w; cd w; mkdir -p a/very/long/path/that/goes/on/and/on/for/a/while/until/it/is/too/long; seq 1 200 > a/very/long/path/that/goes/on/and/on/for/a/while/until/it/is/too/long/file.txt
+> seq 1 5 > s; git add .; git commit -m one
+[main (root-commit) 1dc953c] one
+ 2 files changed, 205 insertions(+)
+ create mode 100644 a/very/long/path/that/goes/on/and/on/for/a/while/until/it/is/too/long/file.txt
+ create mode 100644 s
+> seq 1 90 > a/very/long/path/that/goes/on/and/on/for/a/while/until/it/is/too/long/file.txt; seq 3 40 > s
+> git diff --stat
+ .../on/for/a/while/until/it/is/too/long/file.txt   | 110 ---------------------
+ s                                                  |  37 ++++++-
+ 2 files changed, 35 insertions(+), 112 deletions(-)
+> git diff --shortstat
+ 2 files changed, 35 insertions(+), 112 deletions(-)
+> seq 1 500 > big; git add .; git commit -m two
+[main 9e2cd3e] two
+ 3 files changed, 535 insertions(+), 112 deletions(-)
+ create mode 100644 big
+> git show --stat
+commit 9e2cd3ef53ae907b7189d0214e7719b94583bccd
+Author: Alex Archer <alex.archer@bestrun.example>
+Date:   Tue Nov 14 23:13:20 2023 +0000
+
+    two
+
+ .../on/for/a/while/until/it/is/too/long/file.txt   | 110 -----
+ big                                                | 500 +++++++++++++++++++++
+ s                                                  |  37 +-
+ 3 files changed, 535 insertions(+), 112 deletions(-)
+
+=== octopus of branches in the graph
+> git init -q w; cd w; echo 0 > f; git add .; git commit -qm base; for b in x y z; do tick; git checkout -qb $b main; echo $b > $b; git add .; git commit -qm "$b 1"; tick; echo $b >> $b; git commit -qam "$b 2"; done
+> git checkout -q main; tick; git merge -q --no-ff x -m "take x"; tick; echo m > m; git add m; git commit -qm m
+> tick; git merge -q --no-ff y -m "take y"; tick; git merge -q z -m "take z"; git log --graph --oneline
+*   bbf71c0 take z
+|\
+| * 8f0fc1e z 2
+| * e62cea7 z 1
+* |   44bd4f6 take y
+|\ \
+| * | b32be6d y 2
+| * | d6b44a4 y 1
+| |/
+* | d530e5f m
+* |   2e30185 take x
+|\ \
+| |/
+|/|
+| * d7ae0b4 x 2
+| * 90198fc x 1
+|/
+* 98365d2 base
+> git log --graph --oneline --all
+*   bbf71c0 take z
+|\
+| * 8f0fc1e z 2
+| * e62cea7 z 1
+* |   44bd4f6 take y
+|\ \
+| * | b32be6d y 2
+| * | d6b44a4 y 1
+| |/
+* | d530e5f m
+* |   2e30185 take x
+|\ \
+| |/
+|/|
+| * d7ae0b4 x 2
+| * 90198fc x 1
+|/
+* 98365d2 base
+> git log --graph --format='%h %s'
+*   bbf71c0 take z
+|\
+| * 8f0fc1e z 2
+| * e62cea7 z 1
+* |   44bd4f6 take y
+|\ \
+| * | b32be6d y 2
+| * | d6b44a4 y 1
+| |/
+* | d530e5f m
+* |   2e30185 take x
+|\ \
+| |/
+|/|
+| * d7ae0b4 x 2
+| * 90198fc x 1
+|/
+* 98365d2 base
+> git log --oneline
+bbf71c0 take z
+44bd4f6 take y
+d530e5f m
+2e30185 take x
+8f0fc1e z 2
+e62cea7 z 1
+b32be6d y 2
+d6b44a4 y 1
+d7ae0b4 x 2
+90198fc x 1
+98365d2 base
+> git log --graph --stat
+*   commit bbf71c010625950daef6e149b7001fbddf1996c3
+|\  Merge: 44bd4f6 8f0fc1e
+| | Author: Alex Archer <alex.archer@bestrun.example>
+| | Date:   Wed Nov 15 09:13:20 2023 +0000
+| |
+| |     take z
+| |
+| * commit 8f0fc1e030e2698f688cb4c91887f106ab0a8683
+| | Author: Alex Archer <alex.archer@bestrun.example>
+| | Date:   Wed Nov 15 05:13:20 2023 +0000
+| |
+| |     z 2
+| |
+| |  z | 1 +
+| |  1 file changed, 1 insertion(+)
+| |
+| * commit e62cea77ac8fb08479c1862506115f44e34450a2
+| | Author: Alex Archer <alex.archer@bestrun.example>
+| | Date:   Wed Nov 15 04:13:20 2023 +0000
+| |
+| |     z 1
+| |
+| |  z | 1 +
+| |  1 file changed, 1 insertion(+)
+| |
+* |   commit 44bd4f62866b430eff7ee0ab15a3f36f3f725a75
+|\ \  Merge: d530e5f b32be6d
+| | | Author: Alex Archer <alex.archer@bestrun.example>
+| | | Date:   Wed Nov 15 08:13:20 2023 +0000
+| | |
+| | |     take y
+| | |
+| * | commit b32be6d0b124edfeb37154845389aa87799951a3
+| | | Author: Alex Archer <alex.archer@bestrun.example>
+| | | Date:   Wed Nov 15 03:13:20 2023 +0000
+| | |
+| | |     y 2
+| | |
+| | |  y | 1 +
+| | |  1 file changed, 1 insertion(+)
+| | |
+| * | commit d6b44a4b9c4927a5abd382fcdf9d8ff36d98baa1
+| |/  Author: Alex Archer <alex.archer@bestrun.example>
+| |   Date:   Wed Nov 15 02:13:20 2023 +0000
+| |
+| |       y 1
+| |
+| |    y | 1 +
+| |    1 file changed, 1 insertion(+)
+| |
+* | commit d530e5f3a788ce9539eee977a2a52bb398a18c2c
+| | Author: Alex Archer <alex.archer@bestrun.example>
+| | Date:   Wed Nov 15 07:13:20 2023 +0000
+| |
+| |     m
+| |
+| |  m | 1 +
+| |  1 file changed, 1 insertion(+)
+| |
+* |   commit 2e30185020675f3954f0319c57696b9667186851
+|\ \  Merge: 98365d2 d7ae0b4
+| |/  Author: Alex Archer <alex.archer@bestrun.example>
+|/|   Date:   Wed Nov 15 06:13:20 2023 +0000
+| |
+| |       take x
+| |
+| * commit d7ae0b491c91f5376c9a18695d88d8519c53a77b
+| | Author: Alex Archer <alex.archer@bestrun.example>
+| | Date:   Wed Nov 15 01:13:20 2023 +0000
+| |
+| |     x 2
+| |
+| |  x | 1 +
+| |  1 file changed, 1 insertion(+)
+| |
+| * commit 90198fc3e94ca9df092ea319171efd2f8a732050
+|/  Author: Alex Archer <alex.archer@bestrun.example>
+|   Date:   Wed Nov 15 00:13:20 2023 +0000
+|
+|       x 1
+|
+|    x | 1 +
+|    1 file changed, 1 insertion(+)
+|
+* commit 98365d22129e4a346a6098e91e6396e67a73b7ee
+  Author: Alex Archer <alex.archer@bestrun.example>
+  Date:   Tue Nov 14 23:13:20 2023 +0000
+
+      base
+
+   f | 1 +
+   1 file changed, 1 insertion(+)
+> git checkout -q x; git log --graph --oneline --all
+*   bbf71c0 take z
+|\
+| * 8f0fc1e z 2
+| * e62cea7 z 1
+* |   44bd4f6 take y
+|\ \
+| * | b32be6d y 2
+| * | d6b44a4 y 1
+| |/
+* | d530e5f m
+* |   2e30185 take x
+|\ \
+| |/
+|/|
+| * d7ae0b4 x 2
+| * 90198fc x 1
+|/
+* 98365d2 base
+> tick; echo n > n; git add n; git commit -qm n; git log --graph --oneline --all --decorate
+* 17ce48a (HEAD -> x) n
+| *   bbf71c0 (main) take z
+| |\
+| | * 8f0fc1e (z) z 2
+| | * e62cea7 z 1
+| * |   44bd4f6 take y
+| |\ \
+| | * | b32be6d (y) y 2
+| | * | d6b44a4 y 1
+| | |/
+| * | d530e5f m
+| * |   2e30185 take x
+| |\ \
+| |/ /
+|/| /
+| |/
+* | d7ae0b4 x 2
+* | 90198fc x 1
+|/
+* 98365d2 base
+> git merge-base x z
+98365d22129e4a346a6098e91e6396e67a73b7ee
+> git merge-base --is-ancestor y main
+> echo $?; git rev-list --count main..x
+0
+1
+> git rev-list --left-right --count main...x
+8	1
+> git log --oneline main..x
+17ce48a n
+> git log --oneline x...z
+17ce48a n
+8f0fc1e z 2
+e62cea7 z 1
+d7ae0b4 x 2
+90198fc x 1
+> git diff main...x --stat
+ n | 1 +
+ 1 file changed, 1 insertion(+)
+> git branch --merged main
+  main
+  y
+  z
+> git branch --no-merged main
+* x
+> git branch --contains y
+  main
+  y

@@ -950,8 +950,8 @@ def boot(ask_, out_, show_, info):
     except OSError:
         pass
     state["env"] = dict(os.environ), state["cwd"]
-    if state["cwd"] != "/":
-        sys.path.append(state["cwd"])
+    # the folder of the notebook, and in a Git folder also its root
+    sys.path.extend(p for p in dict.fromkeys([state["cwd"], o.get("root") or "/"]) if p != "/")
     return dbruntime.__name__
 
 

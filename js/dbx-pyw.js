@@ -48,16 +48,18 @@ const fileSystem = root => {
       setattr(n, a) { if (a.mode !== undefined) n.mode = a.mode; if (a.size !== undefined && !FS.isDir(n.mode)) { const u = n.data || (a.size ? ub64(F('read', real(n)).b) : new Uint8Array(0)); const v = new Uint8Array(a.size); v.set(u.subarray(0, a.size)); if (n.data) { n.data = v; n.dirty = true; } else F('write', real(n), b64(v)); } },
       lookup(parent, name) { const p = `${real(parent)}/${name}`; const s = F('stat', p).v; if (!s) throw new FS.ErrnoError(ERR.ENOENT); return T.node(parent, name, s.dir ? DIR : FILE, 0); },
       mknod(parent, name, mode, dev) { const p = `${real(parent)}/${name}`; F(FS.isDir(mode) ? 'mkdir' : 'write', p, ''); return T.node(parent, name, FS.isDir(mode) ? DIR : FILE, dev); },
-      rename(n, dir, name) { F('mv', real(n), `${real(dir)}/${name}`); n.name = name; n.parent = dir; }, unlink(parent, name) { F('rm', `${real(parent)}/${name}`); }, rmdir(parent, name) { F('rmdir', `${real(parent)}/${name}`); },
+      rename(n, dir, name) { F('mv', real(n), `${real(dir)}/${name}`); n.name = name; n.parent = dir; }, // a file that is still open lives on without its name
+      unlink(parent, name) { const n = FS.lookupNode(parent, name); F('rm', `${real(parent)}/${name}`); n.gone = true; }, rmdir(parent, name) { F('rmdir', `${real(parent)}/${name}`); },
       readdir(n) { return ['.', '..', ...F('list', real(n)).v]; }, symlink() { throw new FS.ErrnoError(ERR.EPERM); }, readlink() { throw new FS.ErrnoError(ERR.EPERM); },
     },
     streams: {
       open(s) { const n = s.node; if (FS.isDir(n.mode)) return; n.open = (n.open || 0) + 1; if (n.data && n.open > 1) return; n.dirty = false; n.data = s.flags & 512 ? new Uint8Array(0) : ub64(F('read', real(n)).b); if (s.flags & 512) n.dirty = true; },
-      close(s) { const n = s.node; if (FS.isDir(n.mode) || !n.data) return; if (n.dirty) { F('write', real(n), b64(n.data)); n.dirty = false; } if (!--n.open) n.data = null; },
+      dup(s) { s.node.open = (s.node.open || 0) + 1; },
+      close(s) { const n = s.node; if (FS.isDir(n.mode) || !n.data) return; if (n.dirty && !n.gone) { F('write', real(n), b64(n.data)); n.dirty = false; } if (!--n.open) n.data = null; },
       read(s, buf, off, len, pos) { const d = s.node.data; const k = Math.min(len, d.length - pos); if (k <= 0) return 0; buf.set(d.subarray(pos, pos + k), off); return k; },
       write(s, buf, off, len, pos) { const n = s.node; if (pos + len > n.data.length) { const v = new Uint8Array(pos + len); v.set(n.data); n.data = v; } n.data.set(buf.subarray(off, off + len), pos); n.dirty = true; n.at = Date.now(); return len; },
       llseek(s, off, how) { let p = off; if (how === 1) p += s.position; else if (how === 2 && !FS.isDir(s.node.mode)) p += s.node.data.length; if (p < 0) throw new FS.ErrnoError(ERR.EINVAL); return p; },
-      fsync(s) { const n = s.node; if (n.dirty) { F('write', real(n), b64(n.data)); n.dirty = false; } return 0; },
+      fsync(s) { const n = s.node; if (n.dirty && !n.gone) { F('write', real(n), b64(n.data)); n.dirty = false; } return 0; },
     },
   };
   FS.mkdirTree(root); FS.mount(T, {}, root);
@@ -118,7 +120,7 @@ const init = async m => {
   const args = L => L.map(x => (x[0] === '-' ? x : `"${x}"`)).join(' ');
   if ((m.deps || []).length) { logs = ''; let ok = false; try { ok = await pip('pip install ' + args(m.deps)); } catch (e) { logs += `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`; } const log = logs; logs = null; post({ t: 'env', ok, log, got: [...added.values()] }); added.clear(); extra = [...(m.pkgs || [])]; }
   if (extra.length) { logs = ''; try { await pip('pip install -q ' + args(extra)); } finally { logs = null; } }
-  KER = P.pyimport('_mybdc'); P.setInterruptBuffer(stopper); KER.boot(ask, say, t => { flush(); post({ t: 'out', k: JSON.parse(t) }); }, JSON.stringify({ cwd: m.cwd, env: m.env, tops: Object.keys(LIBS) })); post({ t: 'ready' });
+  KER = P.pyimport('_mybdc'); P.setInterruptBuffer(stopper); KER.boot(ask, say, t => { flush(); post({ t: 'out', k: JSON.parse(t) }); }, JSON.stringify({ cwd: m.cwd, root: m.root, env: m.env, tops: Object.keys(LIBS) })); post({ t: 'ready' });
   load(['numpy', 'pandas']).catch(() => {});
 };
 const cell = async m => {

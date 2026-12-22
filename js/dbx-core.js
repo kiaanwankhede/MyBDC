@@ -188,7 +188,8 @@
       ${DX.table({ id: 'rec', rows, key: x => x.t + x.id, page: 25, cols: [{ h: 'Name', f: x => `<span class="dnm">${svg(x.icon)}${link(esc(x.n), x.href)}</span>`, s: x => x.n }, { h: 'Type', f: x => DX.types[x.t].l, w: 150 }, { h: 'Location', f: x => `<span class="dmut">${esc(x.loc || '')}</span>`, s: x => x.loc }, { h: 'Owner', f: x => x.owner ? esc(DX.userName(x.owner)) : '-', w: 160 }, { h: 'Your last action', f: x => `<span data-tip="${DX.ts(x.seen)}">You ${x.why} it ${DX.ago(x.seen)}</span>`, s: x => -new Date(x.seen), w: 220 }], sort: null, empty: DX.empty('clock', all.length ? 'No matches' : 'Nothing here yet', all.length ? 'Change the filters.' : 'Objects that you open are listed here.') })}</div>`;
   } });
 
-  // timers that must also finish after the page was closed: every module checks its own work with DX.hooks
-  setInterval(() => { if (!S || !S.dbx) return; let hit = false; Object.values(DX.hooks).forEach(f => { try { if (f()) hit = true; } catch (e) { console.error(e); } }); if (hit) { save(); if (CTX && CTX.product === 'dbx') render(); } }, 1000);
+  // timers that must also finish after the page was closed: every module checks its own work with DX.hooks. A hook with own = true belongs to the page of
+  // each browser tab, the others run in one tab only
+  setInterval(() => { if (!S || !S.dbx) return; let hit = false; const all = leads(); Object.values(DX.hooks).forEach(f => { if (!all && !f.own) return; try { if (f()) hit = true; } catch (e) { console.error(e); } }); if (hit) { save(); if (CTX && CTX.product === 'dbx') render(); } }, 1000);
   SWITCH.splice(2, 0, { t: 'SAP Databricks', s: 'Notebooks, SQL and machine learning', i: 'multiselect-all', h: '#/dbx' });
 })();

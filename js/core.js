@@ -40,13 +40,71 @@ document.addEventListener('tab-select', e => {
 /* ---------------- state ---------------- */
 const STORE_KEY = 'mybdc-state-v1';
 let S = null;
+let SAVED = null; // the saved text that this browser tab knows
 function loadState() {
-  try { const raw = localStorage.getItem(STORE_KEY); if (raw) { S = JSON.parse(raw); if (S && S.version === SEED_VERSION) return; } } catch (e) { /* ignore */ }
+  try { const raw = localStorage.getItem(STORE_KEY); if (raw) { S = JSON.parse(raw); if (S && S.version === SEED_VERSION) { SAVED = raw; return; } } } catch (e) { /* ignore */ }
   S = seedState();
 }
-function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } if (window.PRS) PRS.changed(); }
-function resetState() { localStorage.removeItem(STORE_KEY); S = seedState(); (window.AFTER_LOAD || []).forEach(f => { try { f(); } catch (e) { console.error(e); } }); save(); }
+let saveWait = 0;
+let quiet = false; // while a page is drawn again because of another tab it saves nothing. Otherwise the tabs would wake each other forever
+function save() {
+  if (saveWait || quiet) return;
+  try { takeOver(); const t = JSON.stringify(S); if (t !== SAVED) { localStorage.setItem(STORE_KEY, t); SAVED = t; } } catch (e) { /* private mode */ }
+  if (window.PRS) PRS.changed();
+}
+// many changes at once: they are saved together at the end
+function saveOnce(f) { saveWait++; try { return f(); } finally { saveWait--; save(); } }
+function resetState() { localStorage.removeItem(STORE_KEY); SAVED = null; S = seedState(); S.born = Date.now(); (window.AFTER_LOAD || []).forEach(f => { try { f(); } catch (e) { console.error(e); } }); save(); }
 function commit(msg) { save(); render(); if (msg) toast(msg); }
+
+/* ---------------- several browser tabs with the same state ---------------- */
+const kindOf = x => Array.isArray(x) ? 2 : x && typeof x === 'object' ? 1 : 0;
+const alike = (a, b) => a === b || (kindOf(a) > 0 && kindOf(a) === kindOf(b) && JSON.stringify(a) === JSON.stringify(b));
+const keyIn = x => kindOf(x) === 1 && x.id !== undefined ? 'i' + x.id : JSON.stringify(x); // the entry of a list
+// m: the value in this tab, b: the last common value, t: the value that another tab saved. Gives the new value for this tab: what the other tab changed,
+// and what changed here since then. Objects and lists stay the same ones, because open pages and running work hold on to them
+function blend(m, b, t) {
+  const k = kindOf(t); if (!k || kindOf(m) !== k) return alike(m, b) ? t : m;
+  if (k === 1) {
+    const B = kindOf(b) === 1 ? b : {};
+    Object.keys(t).forEach(p => { if (p in m) m[p] = blend(m[p], B[p], t[p]); else if (!(p in B)) m[p] = t[p]; });
+    Object.keys(B).forEach(p => { if (!(p in t) && p in m && alike(m[p], B[p])) delete m[p]; });
+    return m;
+  }
+  const B = kindOf(b) === 2 ? b : []; if (alike(B, t)) return m;
+  const mine = new Map(m.map(x => [keyIn(x), x])); const old = new Map(B.map(x => [keyIn(x), x])); const theirs = new Map(t.map(x => [keyIn(x), x])); let R;
+  if (alike(m, B)) R = t.map(x => { const y = keyIn(x); return mine.has(y) ? blend(mine.get(y), old.get(y), x) : x; });
+  else { // both tabs changed the list
+    R = m.filter(x => { const y = keyIn(x); return theirs.has(y) || !old.has(y) || !alike(x, old.get(y)); }).map(x => { const y = keyIn(x); return theirs.has(y) ? blend(x, old.get(y), theirs.get(y)) : x; });
+    let at = 0; t.forEach(x => { const y = keyIn(x); if (mine.has(y) || old.has(y)) { const i = R.findIndex(z => keyIn(z) === y); if (i >= 0) at = i + 1; } else R.splice(at++, 0, x); });
+  }
+  m.length = 0; R.forEach(x => m.push(x)); return m;
+}
+// is there something new from another tab?
+function takeOver() {
+  const raw = localStorage.getItem(STORE_KEY); if (!raw || !SAVED || raw === SAVED) return false;
+  const t = JSON.parse(raw); if (t.version !== S.version || t.born !== S.born) { quiet = true; location.reload(); return false; } // the sample data was reset
+  blend(S, JSON.parse(SAVED), t); SAVED = raw; return true;
+}
+let news = false;
+// SAP Databricks changes only what is different on the page. Other pages are drawn again when nobody is typing and no dialog is open
+function showNews() {
+  if (!news || document.hidden) return;
+  if (!(curP && curP.paint) && ($$('.overlay, ui5-dialog[open]').length || /INPUT|TEXTAREA|SEARCH|COMBOBOX|SELECT/.test((document.activeElement || {}).tagName || ''))) { setTimeout(showNews, 1500); return; }
+  news = false; quiet = true; try { render(); } finally { quiet = false; }
+}
+function hasNews() { news = true; showNews(); }
+window.addEventListener('storage', e => { if (e.key !== STORE_KEY || !S || !e.newValue) return; try { if (takeOver()) hasNews(); } catch (err) { console.error(err); } });
+document.addEventListener('visibilitychange', showNews);
+// work in the background runs in one tab: the one that has it keeps it. SAP Databricks goes first, because its schedules need its page
+const TAB = Math.random().toString(36).slice(2);
+function leads() {
+  try {
+    const [id, at, p] = (localStorage.getItem('mybdc-tick') || '').split('|'); const n = Date.now(); const me = CTX && CTX.product === 'dbx' ? 'dbx' : '';
+    if (id !== TAB && n - at >= 0 && n - at < 2500 && !(me && !p)) return false;
+    localStorage.setItem('mybdc-tick', `${TAB}|${n}|${me}`); return true;
+  } catch (e) { return true; }
+}
 
 /* ---------------- router ---------------- */
 const Products = {};

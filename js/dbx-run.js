@@ -15,10 +15,13 @@
   const forget = k => { const e = MEM.get(k); if (e) { total -= e.n; MEM.delete(k); } };
   const keep = (k, v) => { forget(k); const n = weight(v); MEM.set(k, { v, n }); total += n; if (total > MAX && !noDb) for (const [x, e] of MEM) { if (total <= MAX * 0.8) break; if (x === k || busy.has(x)) continue; MEM.delete(x); total -= e.n; } };
   const get = k => { const e = MEM.get(k); if (!e) return undefined; MEM.delete(k); MEM.set(k, e); return e.v; };
-  const put = (k, v) => { keep(k, v); busy.add(k); return tx('readwrite', s => s.put(v, k)).catch(e => { console.error(e); DX.note('This browser could not save the data', 'The storage may be full. The data stays until you close the page.', 'warn'); }).finally(() => busy.delete(k)); };
-  const del = k => { forget(k); tx('readwrite', s => s.delete(k)).catch(() => {}); };
+  // other browser tabs forget their copy of what this tab writes. DX.stale: functions that get the key, for what a module remembers itself
+  DX.stale = []; const wire = window.BroadcastChannel ? new BroadcastChannel('mybdc-store') : null; const tell = k => { if (wire) wire.postMessage(k); }; const wake = DX.debounce(() => hasNews(), 60);
+  if (wire) wire.onmessage = e => { const k = String(e.data); if (!busy.has(k)) forget(k); DX.stale.forEach(f => { try { f(k); } catch (x) { console.error(x); } }); wake(); };
+  const put = (k, v) => { keep(k, v); busy.add(k); return tx('readwrite', s => s.put(v, k)).then(() => tell(k)).catch(e => { console.error(e); DX.note('This browser could not save the data', 'The storage may be full. The data stays until you close the page.', 'warn'); }).finally(() => busy.delete(k)); };
+  const del = k => { forget(k); tx('readwrite', s => s.delete(k)).then(() => tell(k)).catch(() => {}); };
   const load = async k => { const h = get(k); if (h !== undefined) return h; let v; try { v = await tx('readonly', s => s.get(k)); } catch (e) { console.error(e); } if (v === undefined) return undefined; const now1 = get(k); if (now1 !== undefined) return now1; keep(k, v); return v; };
-  DX.store = { get, put, del, load, has: k => MEM.has(k), wipe: () => { MEM.clear(); total = 0; return tx('readwrite', s => s.clear()).catch(() => {}); }, drop: p => tx('readonly', s => s.getAllKeys(IDBKeyRange.bound(p, p + '\uffff'))).then(l => (l || []).forEach(del)) };
+  DX.store = { get, put, del, load, fresh: k => { if (!busy.has(k)) forget(k); return load(k); }, has: k => MEM.has(k), wipe: () => { MEM.clear(); total = 0; return tx('readwrite', s => s.clear()).catch(() => {}); }, drop: p => tx('readonly', s => s.getAllKeys(IDBKeyRange.bound(p, p + '\uffff'))).then(l => (l || []).forEach(del)) };
   DX.wipe = () => { DX.store.wipe(); SES.clear(); UCS.clear(); };
 
   /* ---------- data products that BDC shares with an account ---------- */

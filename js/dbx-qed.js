@@ -49,9 +49,10 @@
   const stop = q => { const r = rt(q); if (r.run && r.run.h) r.run.h.cancel(); }; QE.stop = stop;
   // the rows of the last run come from the browser store when the query opens
   const recall = q => { const r = rt(q); if (r.asked) return; r.asked = true; if (r.list || r.run) return; DX.store.load('q:' + q.id).then(x => { if (!x || r.list || r.run) return; Object.assign(r, { list: x.list, at: x.at, i: Math.min(x.i || 0, x.list.length - 1), rev: 's' + x.at, prm: r.prm }); render(); }); };
+  DX.stale.push(k => { const r = k.startsWith('q:') && RT.get(k.slice(2)); if (r && !r.run) { r.list = null; r.asked = false; } }); // another browser tab has run the query
   // results that a schedule brought
   QE.fresh = (w, q, x) => { const r = rt(q); if (r.run) return; Object.assign(r, { list: x.list, at: x.at, i: x.list.length - 1, rev: uid(), asked: true }); keep(q, r); };
-  DX.hooks.qrun = () => { if (CTX && CTX.product === 'dbx' && DX.ctx() && /^(sql\/)?editor$/.test(DX.ctx().route) && [...RT.values()].some(r => r.run)) render(); return false; };
+  DX.hooks.qrun = () => { if (CTX && CTX.product === 'dbx' && DX.ctx() && /^(sql\/)?editor$/.test(DX.ctx().route) && [...RT.values()].some(r => r.run)) render(); return false; }; DX.hooks.qrun.own = true;
 
   /* ---------- save ---------- */
   const commit = (w, q, d) => { q.saved = { sql: q.sql, at: now(), by: DX.me(w) }; ver(w, q, d); OB.touch(w, q); DX.audit(w, 'databrickssql', 'updateQuery', { queryId: q.id }); };
@@ -85,7 +86,7 @@
     return runB + st; };
   const tools = (c, q, s) => {
     const w = c.ws; const L = lvl(w, q); const x = wh(w, q); const ed = L >= 3; const n = (q.sched || []).filter(y => DX.qs && DX.qs.see(w, q, y)).length; const nc = (q.cm || []).length;
-    return `<div class="dqtb">${runPart(c, q, s)}<button type="button" class="dqcs" id="qCs${s}" ${on.click(el => where(el, c, q))} data-tip="Catalog and schema for names without a path">${svg('cat-own', 15)}<span>${esc(q.cat)}</span><i>.</i>${svg('schema', 15)}<span>${esc(q.sch)}</span>${svg('chevron-down', 14)}</button><span class="grow"></span>${btn('', el => menu(el, kebab(c, q), { align: 'right' }), { icon: 'ellipsis-vertical', k: 'ghost', tip: 'More options', id: `qMore${s}` })}${DX.genieEdit && ed ? DX.genieEdit(c, q, K(q)) : ''}
+    return `<div class="dqtb">${runPart(c, q, s)}<button type="button" class="dqcs" id="qCs${s}" ${on.click(el => where(el, c, q))} data-tip="Catalog and schema for names without a path">${svg('cat-own', 15)}<span>${esc(q.cat)}</span><i>.</i>${svg('schema', 15)}<span>${esc(q.sch)}</span>${svg('chevron-down', 14)}</button>${DX.gitBtn(c, q, { id: 'qGit' + s })}<span class="grow"></span>${btn('', el => menu(el, kebab(c, q), { align: 'right' }), { icon: 'ellipsis-vertical', k: 'ghost', tip: 'More options', id: `qMore${s}` })}${DX.genieEdit && ed ? DX.genieEdit(c, q, K(q)) : ''}
       ${btn('', el => DX.whMenu(el, w, x && x.id, y => { q.wh = y.id; w.myWh = w.myWh || { m: 'last' }; if (w.myWh.m === 'last') w.myWh.id = y.id; save(); render(); }, { align: 'right', session: () => reset(w, q) }), { k: '', cls: 'dqwh', tip: x ? `${x.name}: ${{ RUNNING: 'running', STOPPED: 'stopped', STARTING: 'starting', STOPPING: 'stopping' }[x.st]}` : 'No compute', id: `qWh${s}` }).replace('</button>', `${x ? DX.whIcon(x, 13).replace(/ data-tip="[^"]*"/, '') : svg('offline', 14)}</button>`)}
       ${DX.qs ? btn(n ? `Schedule (${n})` : '', el => DX.qs.pop(el, c, q), { icon: 'calendar', tip: n ? '' : 'Schedule', id: `qSch${s}`, dis: L < 2 }) : ''}${btn('', () => store(c, q), { icon: 'save', tip: dirty(q) ? 'Save (unsaved changes)' : 'Save', cls: dirty(q) ? 'hasdot' : '', id: `qSave${s}` })}${btn(nc ? String(nc) : '', () => FR.panel(w, FR.state(w).rail === 'comments' ? '' : 'comments'), { icon: 'message-circle-more', tip: 'Comments', on: FR.state(w).rail === 'comments', id: `qCm${s}` })}${btn('', () => OB.share(w, q), { icon: 'share', k: 'primary', tip: 'Share', id: `qShare${s}` })}</div>`;
   };

@@ -33,7 +33,7 @@
   /* ---------- sessions ---------- */
   const boot = K => {
     K.st = 'start'; K.got = 0; K.up = new Promise((ok, no) => { K.ok = ok; K.no = no; }); K.up.catch(() => {}); const f = K.o && OB.up(K.w, K.o);
-    Promise.all([helper(), K.o && DX.nbEnv ? DX.nbEnv.start(K.w, K.o) : {}]).then(([, E]) => { if (K.st === 'dead') return; const wk = K.wk = new Worker(`js/dbx-pyw.js?v=${V}`); wk.onmessage = e => { if (K.wk === wk) got(K, e.data); }; wk.onerror = e => { e.preventDefault(); if (K.wk === wk) dead(K, e.message || 'Python could not start.'); }; wk.postMessage({ t: 'init', id: K.id, base: BASE, py: HOME, v: V, cwd: f ? OB.path(K.w, f) : '/home/spark', env: NB.env(K.w, K.o), pkgs: K.pkgs, ...E }); }).catch(e => dead(K, e.message));
+    Promise.all([helper(), K.o && DX.nbEnv ? DX.nbEnv.start(K.w, K.o) : {}]).then(([, E]) => { if (K.st === 'dead') return; const wk = K.wk = new Worker(`js/dbx-pyw.js?v=${V}`); wk.onmessage = e => { if (K.wk === wk) got(K, e.data); }; wk.onerror = e => { e.preventDefault(); if (K.wk === wk) dead(K, e.message || 'Python could not start.'); }; wk.postMessage({ t: 'init', id: K.id, base: BASE, py: HOME, v: V, cwd: f ? OB.path(K.w, f) : '/home/spark', root: f && WF.git(K.w, f) ? OB.path(K.w, WF.git(K.w, f)) : '', env: NB.env(K.w, K.o), pkgs: K.pkgs, ...E }); }).catch(e => dead(K, e.message));
   };
   const make = (key, w, o) => { const K = { id: DX.hex(16), key, w, o, n: 0, wait: [], res: new Map(), pend: new Map(), X: null, cut: false, pkgs: [], hide: new Set(), nm: 0, at: Date.now() }; KS.set(K.id, K); MINE.set(key, K); if (o) { K.ses = NB.ses(w, o); K.srv = serve(K); } boot(K); return K; };
   // what a cell leaves open when it ends: a running statement, a question without an answer
