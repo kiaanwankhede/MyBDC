@@ -13,14 +13,14 @@ saved only in your browser. To start again, open the profile menu (top right) an
 |---|---|
 | Home | See installed content and the latest content, notifications, support, settings (language, themes) |
 | Intelligent Content and Data Packages | Install, open, update, repair and uninstall intelligent content. Activate, update and deactivate data products |
-| Catalog & Marketplace | Search and filter 169 data products, see details, APIs, versions, impact and lineage. Request access through a cart, then install, reinstall or end access. Search assets of SAP Datasphere and SAP Analytics Cloud, publish and enrich them. Create glossaries, terms, KPIs and tags |
+| Catalog & Marketplace | Search and filter 169 data products, see details, APIs, versions, impact and lineage. Request access through a cart, then install, reinstall or end access. Search assets of SAP Datasphere and SAP Analytics Cloud, publish and enrich them. Create glossaries, terms, KPIs and tags, or import terms and KPIs from Excel. Synchronize source systems, change the authorized user, read the extraction logs |
 | Governance | Approve or reject access requests, switch on auto-approval, write terms and conditions, edit the domain |
 | System Landscape | See the systems of a formation and test connections |
 | Monitoring | Follow data loads, the Data Flow Monitor, the run history, and download error records |
 
 ## For developers
 
-- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/bdc-*.js` the cockpit.
+- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/xlsx-lite.js` the Excel reader, `js/bdc-*.js` the cockpit.
 - `vendor/ui5.js` is a bundle of SAP's open-source UI5 Web Components (Apache-2.0). Rebuild it with `npm ci && npm run build` in `tools/ui5`.
 - Tests: `node tests/flows.js [name filter]` (needs Playwright).
 - What is guessed because no public source shows it: [GUESSES.md](GUESSES.md).

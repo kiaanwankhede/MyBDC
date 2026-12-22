@@ -14,3 +14,5 @@ These parts have no public source, or differ from it:
 - **Access requests.** The people, spaces, schemas and requests are made up. You play both the person who asks and the steward who approves.
 - **Notifications about access.** The wording is ours.
 - **Assets, terms, KPIs and tags.** The objects are made up. SAP Help shows the parts of these pages only in small pictures, so the layout of the New Term, New KPI, glossary and template pages is our own.
+- **Import from Excel.** SAP Help describes the steps without pictures, so the layout of the upload and mapping pages is our own. The sample file is ours too.
+- **Metadata extractions.** The two failed objects are practice cases: one is fixed by synchronizing again, the other needs an authorized user who has the missing privilege. Signing in is a practice page without a password.

@@ -102,7 +102,7 @@ Products.bdc = {
   nav: () => [
     { label: 'Home', icon: 'home', href: '#/bdc/home' },
     { label: 'Intelligent Content and Data Packages', icon: 'ic', href: '#/bdc/content' },
-    { label: 'Catalog & Marketplace', icon: 'course-book', children: [{ label: 'Search', icon: 'search', href: '#/bdc/catalog' }, { label: 'Data Product Access', icon: 'unlocked', href: '#/bdc/access' }] },
+    { label: 'Catalog & Marketplace', icon: 'course-book', children: [{ label: 'Search', icon: 'search', href: '#/bdc/catalog' }, { label: 'Data Product Access', icon: 'unlocked', href: '#/bdc/access' }, { label: 'Metadata Extractions', icon: 'synchronize', href: '#/bdc/extract' }] },
     { label: 'Governance', icon: 'official-service', children: [{ label: 'Domains', icon: 'tree', href: '#/bdc/gov/domains' }, { label: 'Access Management', icon: 'unlocked', href: '#/bdc/gov/access' }, { label: 'Data Product Management', icon: 'product', href: '#/bdc/gov/products' }] },
     { label: 'System Landscape', icon: 'it-system', href: '#/bdc/landscape' },
     { label: 'Monitoring', icon: 'sys-monitor', href: '#/bdc/monitoring' },
