@@ -553,7 +553,7 @@ def _one(e, first):
             fn = "" if code.co_name == "<module>" else f", in {C}{code.co_qualname}{N}{_args(tb.tb_frame)}"
             out.append(f"File {G}{_path(f)}, line {no}{N}{fn}" if f.startswith("<command-") else f"File {G}{_path(f)}:{no}{N}{fn}")
             lo, hi = max(1, no - 2), min(len(lines), no + 2)
-            while lo < no and not lines[lo - 1].strip():
+            while lo < no and lo <= len(lines) and not lines[lo - 1].strip():
                 lo += 1
             for i in range(lo, hi + 1):
                 t = lines[i - 1].rstrip("\n")

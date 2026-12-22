@@ -299,4 +299,20 @@ module.exports = test => {
     await d.click('#nbDkX'); await d.click('#dqR-term'); await line('echo back', '\nback'); await d.click('#wtLoad'); await h.wait(300); await idle(); await line('ls data', '\na.txt  b.txt'); await d.go(await p.evaluate(() => 'terminal/' + [...DX.wt.SS.keys()][0])); await d.has('Web terminal'); await line('echo page', '\npage'); await p.keyboard.type('exit'); await p.keyboard.press('Enter'); await h.wait(200); await d.same(/\nexit\n\nThe session has ended. Press Enter to start a new one.$/.test(await text()), true, 'the end of the session');
     await d.go('settings/other'); await p.evaluate(() => { const w = DX.ctx().ws; DX.setW(w, 'wt', false); save(); }); await d.go('editor'); await h.wait(300); await d.same(await p.$('#dqR-term'), null, 'the icon after the terminal is turned off');
   });
+  dbx('sample notebooks: opened from the workspace, permission of the finance team, parameter', async (d, h, p) => {
+    await d.start('workspace', { wh: true });
+    // the folder of the sample notebooks at the root of the workspace
+    await d.go('workspace'); await h.wait(300); const open = await p.evaluate(() => { const w = DX.ctx().ws; return ['clu', 'cash'].map(k => { const o = DX.ob.get(w, DX.SAM[k].id); return `${DX.ob.path(w, o)} ${o.lang} ${o.cells.length}`; }).join(' / '); });
+    await d.same(open, '/Workspace/Project_Artifacts/Company Code Clustering python 16 / /Workspace/Project_Artifacts/Cash Flow Preparation python 15', 'the two notebooks of bestrun-ml');
+    // the checks of the cost plan: only the finance team may read the plan, an admin can open the schema
+    const go = async () => { await p.evaluate(() => { location.hash = DX.ob.href(DX.ctx().ws, DX.ob.get(DX.ctx().ws, DX.SAM.plan.id)); }); await p.waitForSelector('.nbc'); await h.wait(300); };
+    const run = async () => { await d.click('[id^=nbRunAll]'); await p.waitForFunction(() => { const r = DX.nb.rt(DX.ob.get(DX.ctx().ws, DX.SAM.plan.id)); window.RUNS = (window.RUNS || 0) + (r.busy || (r.Q || []).length ? 1 : 0); return window.RUNS > 0 && !r.busy && !(r.Q || []).length; }, null, { timeout: 40000, polling: 100 }); await p.evaluate(() => { window.RUNS = 0; }); };
+    const last = () => p.evaluate(() => { const w = DX.ctx().ws; const o = DX.ob.get(w, DX.SAM.plan.id); return o.cells.map(c => (DX.nb.rt(o).out[c.id] || []).filter(y => y.k === 'table' || y.k === 'err').map(y => y.k === 'err' ? y.m.split(']')[0].slice(1) : y.rows.length).join()).slice(1).join(' '); });
+    await p.evaluate(() => { location.hash = '#/dbx/bestrun-finance/'; }); await h.wait(500); await go(); await run(); await d.same(await last(), 'INSUFFICIENT_PERMISSIONS   ', 'the first run without the permission');
+    await p.evaluate(() => { location.hash = '#/dbx/bestrun-finance/explore/data/bestrun_finance/planning?tab=permissions'; }); await h.wait(500);
+    await d.click('#dGrant'); await p.click('.ddlg .dsel'); await h.wait(150); await p.click('[role=option] >> text=Alex Archer'); await h.wait(100); await p.click('.ddlg header'); await p.click('.ddlg .dchk >> text="USE SCHEMA"'); await p.click('.ddlg .dchk >> text="SELECT"'); await d.click('#dGrantOk'); await h.wait(300);
+    await go(); await run(); await d.same(await last(), '12 0 12 6', 'the checks with the permission');
+    // a smaller tolerance shows more deviations
+    await d.fill('#pv-tolerance', '5'); await p.keyboard.press('Enter'); await h.wait(300); await run(); await d.same(+(await last()).split(' ')[3] > 20, true, 'more deviations with a tolerance of 5 percent');
+  });
 };

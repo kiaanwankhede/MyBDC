@@ -43,13 +43,13 @@ select * from bestrun_ml.clustering.company_code_clusters limit 2
 --- result
 ok
 TABLE TSNE_X:decimal(38,18) | TSNE_Y:decimal(38,18) | labels:bigint | CompanyCode:string
--5.282641199761314965 | -3.273434380297008950 | 4 | 1000
--3.114787619771797189 | 1.284765825944834017 | 0 | 1010
+-5.855453968048096000 | 6.944535255432129000 | 4 | 1000
+-3.616263389587402300 | 1.684901475906372000 | 0 | 1010
 --- cell
 _sqldf.toPandas()
 --- result
 ok
-HTML TSNE_X TSNE_Y labels CompanyCode 0 -5.282641199761314965 -3.273434380297008950 4 1000 1 -3.114787619771797189 1.284765825944834017 0 1010
+HTML TSNE_X TSNE_Y labels CompanyCode 0 -5.855453968048096000 6.944535255432129000 4 1000 1 -3.616263389587402300 1.684901475906372000 0 1010
 --- cell
 1/0
 --- result
@@ -579,3 +579,122 @@ n > 40, text
 --- result
 ok
 (True, '0, 1, 4')
+
+=== sample notebooks write the sample tables again
+--- cell
+cash = "bestrun_ml.cash_flow.prepared_cash_flow_time_series"
+groups = "bestrun_ml.clustering.company_code_clusters"
+cash_before = spark.read.table(cash).orderBy("date").toPandas()
+groups_before = spark.read.table(groups).orderBy("CompanyCode").toPandas()
+print(len(cash_before), len(groups_before))
+--- result
+ok
+VARIABLES cash_before: DataFrame [date: object, value: float64]; groups_before: DataFrame [TSNE_X: object, TSNE_Y: object, labels: int64, CompanyCode: object]
+36 38
+--- cell
+%run "/Workspace/Project_Artifacts/Cash Flow Preparation"
+--- result
+ok
+VARIABLES cash_flow: DataFrame [CashFlowID: string, CompanyCode: string, PostingDate: date, TransactionDate: date, PlanningLevel: string, CertaintyLevel: string, LiquidityItem: string, GLAccount: string, HouseBank: string, AmountInTransactionCurrency: decimal(23,2), TransactionCurrency: string, AmountInCompanyCodeCurrency: decimal(23,2), CompanyCodeCurrency: string]; missing: DataFrame [CashFlowID: long, CompanyCode: long, PostingDate: long, TransactionDate: long, PlanningLevel: long, CertaintyLevel: long, LiquidityItem: long, GLAccount: long, HouseBank: long, AmountInTransactionCurrency: long, TransactionCurrency: long, AmountInCompanyCodeCurrency: long, CompanyCodeCurrency: long]; rate_table: DataFrame [CompanyCodeCurrency: string, rate: double]; valid: DataFrame [CompanyCodeCurrency: string, PostingDate: date, AmountInCompanyCodeCurrency: decimal(23,2), rate: double, amount_eur: double]; monthly: DataFrame [date: date, value: double]; calendar: DataFrame [date: date]; prepared: DataFrame [date: date, value: double]; series: DataFrame [date: object, value: float64]
+10,428 rows, 13 columns
+
+TABLE CashFlowID:string | CompanyCode:string | PostingDate:date | TransactionDate:date | PlanningLevel:string | CertaintyLevel:string | LiquidityItem:string | GLAccount:string | HouseBank:string | AmountInTransactionCurrency:decimal(23,2) | TransactionCurrency:string | AmountInCompanyCodeCurrency:decimal(23,2) | CompanyCodeCurrency:string
+0000000001 | 1000 | 2024-01-28 | 2024-01-28 | F1 | ACTUAL | CUST_RECEIPT | 11002000 | BANK1 | 2115161.25 | EUR | 2115161.25 | EUR
+0000000002 | 1000 | 2024-01-13 | 2024-01-13 | F1 | ACTUAL | CUST_RECEIPT | 11002000 | DEUT1 | 2071654.16 | USD | 1883321.96 | EUR
+0000000003 | 1000 | 2024-01-04 | 2024-01-04 | F1 | ACTUAL | SUPP_PAYMENT | 11003000 | BANK1 | -1694786.91 | EUR | -1694786.91 | EUR
+0000000004 | 1000 | 9999-12-31 | 2024-01-27 | F1 | ACTUAL | SUPP_PAYMENT | 11003000 | DEUT1 | -1570779.10 | EUR | -1570779.10 | EUR
+0000000005 | 1000 | 2024-01-25 | 2024-01-25 | HR | ACTUAL | PAYROLL | 11003000 | DEUT1 | -997008.63 | EUR | -997008.63 | EUR
+0000000006 | 1000 | 2024-01-10 | 2024-01-10 | TX | ACTUAL | TAX | 11003000 | DEUT1 | -584639.27 | EUR | -584639.27 | EUR
+... 1000 rows
+TABLE year:int | items:bigint
+null | 60
+1900 | 37
+2024 | 3475
+2025 | 3474
+2026 | 3352
+9999 | 30
+TABLE CashFlowID:bigint | CompanyCode:bigint | PostingDate:bigint | TransactionDate:bigint | PlanningLevel:bigint | CertaintyLevel:bigint | LiquidityItem:bigint | GLAccount:bigint | HouseBank:bigint | AmountInTransactionCurrency:bigint | TransactionCurrency:bigint | AmountInCompanyCodeCurrency:bigint | CompanyCodeCurrency:bigint
+0 | 0 | 60 | 0 | 0 | 0 | 0 | 0 | 323 | 0 | 0 | 0 | 0
+10,301 of 10,428 rows are left
+
+TABLE date:date | value:double
+2024-01-01 | 1.080577762E7
+2024-02-01 | 1.282003402E7
+2024-03-01 | 2.4033543E7
+2024-04-01 | 3.123639319E7
+2024-05-01 | 2.41373807E7
+2024-06-01 | 2.75329235E7
+... 36 rows
+36 months, 0 of them without a cash flow
+
+TABLE date:date | value:double
+2024-01-01 | 1.080577762E7
+2024-02-01 | 1.282003402E7
+2024-03-01 | 2.4033543E7
+2024-04-01 | 3.123639319E7
+2024-05-01 | 2.41373807E7
+2024-06-01 | 2.75329235E7
+... 36 rows
+TABLE version:bigint | timestamp:timestamp | userName:string | operation:string | operationMetrics:map<string,string>
+1 | 2026-12-22T23:14:38.698+00:00 | alex.archer@bestrun.example | CREATE OR REPLACE TABLE AS SELECT | {"numFiles":"1","numOutputRows":"36","numOutputBytes":"1301","executionTimeMs":"424"}
+0 | 2026-10-06T09:12:00.000+00:00 | alex.archer@bestrun.example | CREATE OR REPLACE TABLE AS SELECT | {"numFiles":"1","numOutputRows":"36","numOutputBytes":"3468"}
+IMAGE of 848 pixels
+--- cell
+%run "/Workspace/Project_Artifacts/Company Code Clustering"
+--- result
+ok
+VARIABLES monthly: DataFrame [CompanyCode: string, month: date, CUST_RECEIPT: double, INTEREST: double, SUPP_PAYMENT: double, PAYROLL: double]; flows: DataFrame [CompanyCode: object, month: datetime64[ns], CUST_RECEIPT: float64, INTEREST: float64, SUPP_PAYMENT: float64, PAYROLL: float64]; total: DataFrame [CUST_RECEIPT: float64, INTEREST: float64, SUPP_PAYMENT: float64, PAYROLL: float64]; receipts: DataFrame [2024-01-01 00:00:00: float64, 2024-02-01 00:00:00: float64, 2024-03-01 00:00:00: float64, 2024-04-01 00:00:00: float64, 2024-05-01 00:00:00: float64, 2024-06-01 00:00:00: float64, 2024-07-01 00:00:00: float64, 2024-08-01 00:00:00: float64, 2024-09-01 00:00:00: float64, 2024-10-01 00:00:00: float64, 2024-11-01 00:00:00: float64, 2024-12-01 00:00:00: float64, 2025-01-01 00:00:00: float64, 2025-02-01 00:00:00: float64, 2025-03-01 00:00:00: float64, 2025-04-01 00:00:00: float64, 2025-05-01 00:00:00: float64, 2025-06-01 00:00:00: float64, 2025-07-01 00:00:00: float64, 2025-08-01 00:00:00: float64, 2025-09-01 00:00:00: float64, 2025-10-01 00:00:00: float64, 2025-11-01 00:00:00: float64, 2025-12-01 00:00:00: float64, 2026-01-01 00:00:00: float64, 2026-02-01 00:00:00: float64, 2026-03-01 00:00:00: float64, 2026-04-01 00:00:00: float64, 2026-05-01 00:00:00: float64, 2026-06-01 00:00:00: float64, 2026-07-01 00:00:00: float64, 2026-08-01 00:00:00: float64, 2026-09-01 00:00:00: float64, 2026-10-01 00:00:00: float64, 2026-11-01 00:00:00: float64, 2026-12-01 00:00:00: float64]; years: DataFrame [2024: float64, 2025: float64, 2026: float64]; quarters: DataFrame [1: float64, 2: float64, 3: float64, 4: float64]; facts: DataFrame [growth: float64, season: float64, swing: float64, interest: float64, cover: float64]; trials: DataFrame [damping: float64, preference: int64, groups: int64, silhouette: float64]; members: DataFrame [2024-01-01 00:00:00: float64, 2024-02-01 00:00:00: float64, 2024-03-01 00:00:00: float64, 2024-04-01 00:00:00: float64, 2024-05-01 00:00:00: float64, 2024-06-01 00:00:00: float64, 2024-07-01 00:00:00: float64, 2024-08-01 00:00:00: float64, 2024-09-01 00:00:00: float64, 2024-10-01 00:00:00: float64, 2024-11-01 00:00:00: float64, 2024-12-01 00:00:00: float64, 2025-01-01 00:00:00: float64, 2025-02-01 00:00:00: float64, 2025-03-01 00:00:00: float64, 2025-04-01 00:00:00: float64, 2025-05-01 00:00:00: float64, 2025-06-01 00:00:00: float64, 2025-07-01 00:00:00: float64, 2025-08-01 00:00:00: float64, 2025-09-01 00:00:00: float64, 2025-10-01 00:00:00: float64, 2025-11-01 00:00:00: float64, 2025-12-01 00:00:00: float64, 2026-01-01 00:00:00: float64, 2026-02-01 00:00:00: float64, 2026-03-01 00:00:00: float64, 2026-04-01 00:00:00: float64, 2026-05-01 00:00:00: float64, 2026-06-01 00:00:00: float64, 2026-07-01 00:00:00: float64, 2026-08-01 00:00:00: float64, 2026-09-01 00:00:00: float64, 2026-10-01 00:00:00: float64, 2026-11-01 00:00:00: float64, 2026-12-01 00:00:00: float64]; clusters: DataFrame [TSNE_X: float64, TSNE_Y: float64, labels: int32, CompanyCode: object]; result: DataFrame [TSNE_X: decimal(38,18), TSNE_Y: decimal(38,18), labels: long, CompanyCode: string]
+TABLE CompanyCode:string | month:date | CUST_RECEIPT:double | INTEREST:double | SUPP_PAYMENT:double | PAYROLL:double
+1000 | 2024-01-01 | 3998483.21 | 1659657.34 | -3265566.01 | -997008.63
+1000 | 2024-02-01 | 5357827.96 | 2539673.9 | -3231350.56 | -1045279.19
+1000 | 2024-03-01 | 7713454.9 | 2874243.18 | -2357463.56 | -647887.22
+1000 | 2024-04-01 | 7298700.13 | 3445121.11 | -2733809.4 | -779844.82
+1000 | 2024-05-01 | 8410318.5 | 3145289.11 | -3114688.8 | 0.0
+1000 | 2024-06-01 | 5749871.14 | 2321948.75 | -2863483.22 | -890459.6
+... 1368 rows
+TABLE CompanyCode:string | growth:double | season:double | swing:double | interest:double | cover:double
+1000 | 0.096 | 0.231 | 0.179 | 0.257 | 1.622
+1010 | 0.032 | 0.157 | 0.097 | 0.018 | 1.677
+1110 | 0.052 | 0.122 | 0.112 | 0.019 | 1.584
+1210 | 0.057 | 0.142 | 0.183 | 0.017 | 1.6
+1310 | 0.587 | 0.179 | 0.15 | 0.017 | 1.68
+1410 | 0.06 | 0.606 | 0.17 | 0.015 | 1.646
+... 38 rows
+TABLE damping:double | preference:bigint | groups:bigint | silhouette:double
+0.5 | -15 | 6 | 0.5874517882357637
+0.6 | -15 | 6 | 0.5874517882357637
+0.7 | -15 | 6 | 0.5874517882357637
+0.8 | -15 | 6 | 0.5874517882357637
+0.5 | -30 | 4 | 0.5075193043795829
+0.5 | -20 | 5 | 0.5050454206796836
+... 16 rows
+Best trial: 6 groups with a silhouette score of 0.587
+
+TABLE cluster:int | growth:double | season:double | swing:double | interest:double | cover:double | companies:bigint
+0 | 0.05 | 0.15 | 0.12 | 0.02 | 1.61 | 14
+1 | 0.05 | 0.57 | 0.15 | 0.02 | 1.65 | 7
+2 | 0.38 | 0.2 | 0.14 | 0.02 | 1.58 | 7
+3 | 0.05 | 0.4 | 0.6 | 0.02 | 1.48 | 5
+4 | 0.07 | 0.16 | 0.25 | 0.25 | 1.62 | 3
+5 | 0.0 | 0.0 | 0.0 | 0.05 | 0.12 | 2
+IMAGE of 1088 pixels
+IMAGE of 845 pixels
+TABLE cluster:bigint | companies:bigint | members:string
+0 | 14 | BestRun Austria GmbH, BestRun Belgium NV, BestRun Czech s.r.o., BestRun Danmark A/S, BestRun France SAS, BestRun Germany GmbH, BestRun Hungary Kft, BestRun Italia Srl, BestRun Japan KK, BestRun Korea Ltd, BestRun Nederland BV, BestRun Schweiz AG, BestRun UK Ltd, BestRun US Inc.
+1 | 7 | BestRun Australia Pty Ltd, BestRun Canada Inc., BestRun Espana SL, BestRun Norge AS, BestRun Portugal Lda, BestRun Sverige AB, BestRun US East LLC
+2 | 7 | BestRun China Co. Ltd, BestRun India Pvt Ltd, BestRun Mexico SA de CV, BestRun Middle East LLC, BestRun Polska Sp. z o.o., BestRun Saudi Arabia Ltd, BestRun Singapore Pte Ltd
+3 | 5 | BestRun Argentina SA, BestRun Brasil Ltda, BestRun Chile SpA, BestRun South Africa Pty Ltd, BestRun Turkiye AS
+4 | 3 | BestRun AG, BestRun Financing BV, BestRun Ireland Ltd
+5 | 2 | BestRun Shared Services GmbH, BestRun Shared Services India Pvt Ltd
+--- cell
+import pandas as pd
+
+for name, before, key in [(cash, cash_before, "date"), ("bestrun_ml.clustering.company_code_clusters", groups_before, "CompanyCode")]:
+    after = spark.read.table(name).orderBy(key).toPandas()
+    pd.testing.assert_frame_equal(before, after)
+    print(name, len(after), "rows, the same as before, in version", spark.sql(f"DESCRIBE HISTORY {name}").agg({"version": "max"}).first()[0])
+--- result
+ok
+VARIABLES before: DataFrame [TSNE_X: object, TSNE_Y: object, labels: int64, CompanyCode: object]; after: DataFrame [TSNE_X: object, TSNE_Y: object, labels: int64, CompanyCode: object]
+bestrun_ml.cash_flow.prepared_cash_flow_time_series 36 rows, the same as before, in version 1
+bestrun_ml.clustering.company_code_clusters 38 rows, the same as before, in version 1

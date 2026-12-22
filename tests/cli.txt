@@ -651,6 +651,7 @@ supplier_feedback.json
 === workspace files
 > databricks workspace list /
 ID                Type       Language  Path
+<id>  DIRECTORY            /Project_Artifacts
 <id>  DIRECTORY            /Shared
 <id>  DIRECTORY            /Users
 > databricks workspace mkdirs $H/proj/sub; databricks workspace list $H

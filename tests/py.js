@@ -27,7 +27,7 @@ const trim = L => { const x = [...L]; while (x.length && !x[x.length - 1].trim()
 books.forEach(b => b.cells.forEach(c => { c.src = trim(c.src).join('\n'); c.want = trim(c.want).join('\n'); if (c.steps) c.steps = trim(c.steps); }));
 
 /* ---------- the output of a cell as text ---------- */
-const steady = t => t.replace(/\x1b\[[\d;]*m/g, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/0x[0-9a-f]{6,}/g, '<address>').replace(/(modificationTime=)\d+/g, '$1<ms>').replace(/\bspark-[0-9a-f]{12,}/g, '<user>').replace(/[ \t]+$/gm, '').replace(/\n+$/, '');
+const steady = t => t.replace(/\x1b\[[\d;]*m/g, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/0x[0-9a-f]{6,}/g, '<address>').replace(/(modificationTime=|"executionTimeMs":")\d+/g, '$1<ms>').replace(/\b20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+\+00:00/g, '<time>').replace(/\bspark-[0-9a-f]{12,}/g, '<user>').replace(/[ \t]+$/gm, '').replace(/\n+$/, '');
 // runs in the page
 const runCell = async ([id, i, ran]) => {
   const w = DX.ctx().ws; const o = DX.ob.get(w, id); const c = o.cells[i]; if (!ran) await DX.nb.run(w, o, [c], {});
