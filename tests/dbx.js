@@ -22,6 +22,10 @@ module.exports = test => {
       async hash(str) { const x = await p.evaluate(() => decodeURIComponent(location.hash)); if (!x.includes(str)) throw new Error(`expected the address ${str}, found ${x}`); },
       // runs statements like the pages do and returns the rows or the error text of the last one
       sql: (...l) => p.evaluate(async l => { const w = DX.ctx().ws; let o; for (const sql of l) { const r = await DX.query({ ws: w, wh: DX.wh.def(w).id, ses: DX.ses(w, 'test', { src: { k: 'UI', n: '', id: '' } }), sql, quiet: true, fast: true }).p; o = r.err ? r.err.m : r.r ? r.r.rows : []; } return typeof o === 'string' ? o : JSON.stringify(o); }, l),
+      // the SQL editor: types a statement, runs it and waits for the end
+      async type(t) { await p.click('.cm-content'); await p.keyboard.press('Control+a'); await p.keyboard.type(t); await p.keyboard.press('Escape'); await h.wait(400); },
+      async run() { await p.click('.dqrn'); await h.wait(300); for (let i = 0; i < 40 && await p.$('.dqrun'); i++) await h.wait(200); await h.wait(250); },
+      async other(route) { await p.evaluate(r => { const w = DX.allWs().map(x => x.w || x).find(x => x.name === 'bestrun-finance'); location.hash = DX.href(r, w); }, route); await h.wait(500); },
       async same(a, b, what) { if (a !== b) throw new Error(`${what}: expected ${b}, found ${String(a).slice(0, 200)}`); },
     };
     return d;
@@ -98,9 +102,61 @@ module.exports = test => {
     if (await p.$('#pfOk')) await d.click('#pfOk'); await d.click('#evOk'); await d.has('forecasting', 'table.dt');
   });
 
+  dbx('sql editor: run, error, save, versions', async (d, h, p) => {
+    await d.start('sql/editor', { wh: true }); await d.click('text=Create new query'); await h.wait(500); await d.type('SELECT Country, count(*) AS n\nFROM companycode_share.companycode.companycode\nGROUP BY Country'); await d.run(); await d.has('Country', '.dqres'); await d.has('rows', '.dqres');
+    await p.click('.cm-content'); await p.keyboard.press('Control+s'); await h.wait(400); await p.fill('.ddlg input >> nth=0', 'Companies per country'); await d.ok(); await d.has('Companies per country', '.dqtabs'); await d.type('SELECT Countri FROM companycode_share.companycode.companycode'); await d.run(); await d.has('UNRESOLVED_COLUMN', '.dqres');
+    await d.type('SELECT 1 AS a;\nSELECT 2 AS b;\nCREATE OR REPLACE TEMPORARY VIEW v AS SELECT 5 AS z;\nSELECT z FROM v'); await d.run(); await d.has('z', '.dqres'); await p.click('.cm-content'); await p.keyboard.press('Control+s'); await h.wait(400); await d.click('.dqr.r .db[data-tip="Version history"]'); await d.has('alex.archer@bestrun.example', '.dqs.r');
+    const n = await p.evaluate(() => DX.ob.all(DX.ctx().ws)[location.hash.split('/').pop()].vers.length); if (n < 1) throw new Error('no version was kept'); await d.go('sql/queries'); await d.has('Companies per country');
+  });
+
+  dbx('sql editor: parameters, split view, share, comment', async (d, h, p) => {
+    await d.start('sql/editor', { wh: true }); await d.click('text=Create new query'); await h.wait(500); await d.type("SELECT CompanyCode, Country FROM companycode_share.companycode.companycode WHERE Country = :country"); await h.wait(400); await p.fill('.dpw input >> nth=0', 'DE'); await p.keyboard.press('Enter'); await h.wait(1800); await d.has('DE', '.dqres');
+    await d.click('.dqr.l .db >> nth=0'); await d.click('.dqs.l .dtr >> text=Net cash flow per company'); await h.wait(600); await p.click('.dqtab >> nth=0', { button: 'right' }); await h.wait(200); await d.has('Close', '.dmenu'); await d.esc(); await d.click('[id^=qShare]'); await d.has('Can Manage', '.ddlg'); await d.esc();
+    await d.click('[id^=qCm]'); await h.wait(300); await d.has('omment', '.dqs.r'); await p.keyboard.press('Control+Shift+P'); await h.wait(300); await p.keyboard.type('format'); await h.wait(200); await d.has('ormat', '.ddlg'); await d.esc();
+  });
+
+  dbx('query schedules', async (d, h, p) => {
+    await d.start('sql/editor', { wh: true }); await d.click('.dqr.l .db >> nth=0'); await d.click('.dqs.l .dtr >> text=Net cash flow per company'); await h.wait(500); await d.click('[id^=qSch]'); await d.click('#qsAdd'); await d.click('#dRaw'); await p.fill('#dCron input, input#dCron', '*/5 * * * * ?'); await h.wait(200); await d.ok(); await d.note('chedule'); await h.wait(6500);
+    const r = await p.evaluate(() => { const w = DX.ctx().ws; const q = Object.values(w.obj).find(x => x.sched && x.sched.length); const x = w.qh.find(y => y.cli === 'Databricks SQL Query Schedule'); return [q ? q.sched[0].cron : '', x ? x.st : 'no run']; }); await d.same(r.join(' '), '*/5 * * * * ? FINISHED', 'schedule and run');
+    // a run that was missed while the page was closed is made up once
+    await d.same(await p.evaluate(async () => { const w = DX.ctx().ws; const q = Object.values(w.obj).find(x => x.sched && x.sched.length); const s = q.sched[0]; s.cron = '0 0 * * * ?'; s.next = Date.now() - 5 * 36e5; const n = w.qh.length; await new Promise(f => setTimeout(f, 2500)); return w.qh.length - n; }), 1, 'missed runs');
+  });
+
+  dbx('charts of a result', async (d, h, p) => {
+    await d.start('sql/editor', { wh: true }); await p.evaluate(() => DX.sqlOpen('SELECT o_orderdate, o_orderpriority, o_totalprice FROM samples.tpch.orders', { run: true, name: 'Orders' })); await h.wait(2600); await d.click('[id^=qAdd]'); await d.item('Visualization'); await h.wait(500); await d.pick('#v_by', 'o_orderpriority'); await d.click('.dvtabs [data-k=tab-x]'); await p.fill('[data-k=v-xn]', 'Order month'); await h.wait(200);
+    for (const t of ['Line', 'Area', 'Pie', 'Histogram', 'Heatmap', 'Pivot table', 'Counter', 'Bar']) { await d.click('#v_type'); await p.evaluate(t => { const o = [...document.querySelectorAll('.dpop .dso')].find(x => x.innerText.trim() === t); if (!o) throw new Error('no chart type ' + t); o.click(); }, t); await h.wait(350); if (!(await p.evaluate(() => document.querySelector('.dvd svg, .dvd table, .dvd canvas, .dvd .dvct')))) throw new Error('nothing is drawn for ' + t); }
+    await d.click('#v_save'); await h.wait(600); await d.same(await p.evaluate(() => { const q = Object.values(DX.ctx().ws.obj).find(x => x.n === 'Orders'); return q.viz.map(v => v.t).join(); }), 'bar', 'saved chart');
+  });
+
+  dbx('queries list, query history, query profile', async (d, h, p) => {
+    await d.start('sql/queries', { wh: true }); await d.click('.dpill >> text=All queries'); await d.has('sam.ito@bestrun.example'); await d.fill('#qlF', 'monthly'); await h.wait(300); await d.not('Companies per cluster', 'table.dt'); await d.go('sql/history'); await d.has('Started at', '.dyht'); await d.click('.dyht tr:has-text("SELECT CompanyCode") .dysq >> nth=0'); await h.wait(700); await d.has('Query wall-clock duration', '.ddlg'); await d.click('#qpLong'); await h.wait(600); if (!(await p.$('.dyop'))) throw new Error('no operators in the profile'); await d.esc();
+    await d.sql('SELECT 1'); await d.other('sql/history?status=FAILED'); await d.has('Departement', '.dyht'); await d.not('Finished', '.dyht');
+  });
+
+  dbx('sql warehouses', async (d, h, p) => {
+    await d.start('sql/warehouses'); await d.click('#whNew'); await d.fill('#whName', 'Reporting'); await d.click('#whOk'); await h.wait(700); await d.esc(); await d.has('Reporting'); await d.has('Running'); for (const [t, s] of [['Connection details', 'Server hostname'], ['Monitoring', 'Running clusters'], ['Insights', 'nsight']]) { await d.tab(t); await d.has(s); }
+    await d.click('#whOnOff'); await h.wait(500); if (await p.$('.ddlg')) await d.ok(); await d.go('sql/warehouses'); await d.has('Reporting'); await d.click('text=Reporting'); await d.click('#whKebab'); await d.item('Delete'); await d.ok(); await d.go('sql/warehouses'); await d.not('Reporting'); await d.other('sql/warehouses'); await d.has('Finance Reporting');
+  });
+
+  dbx('alerts: create, test, run, message, schedule', async (d, h, p) => {
+    await d.start('sql/alerts', { wh: true }); await d.click('#alNew'); await h.wait(500); await d.type('SELECT to_date(tpep_pickup_datetime) AS date, sum(fare_amount) AS amount\nFROM samples.nyctaxi.trips\nGROUP BY ALL'); await h.wait(500); await d.pick('#aAgg', 'Sum'); await d.pick('#aCol', 'amount'); await d.pick('#aOp', '>'); await d.fill('#aTh input, input#aTh', '4000'); await d.click('#aTest'); await d.has('Triggered', '#aTestR'); await d.has('35,903.5', '#aTestR');
+    await d.click('#aTo'); await d.click('.dpop .dso >> text=Alex Archer'); await d.esc(); await d.click('#aView'); await h.wait(400); await d.hash('sql/alerts/'); await d.click('#aNow'); await h.wait(1200); await d.has('A message went to Alex Archer', '.dnote'); await d.click('.dnote >> text=Show the message'); await d.has('changed status to TRIGGERED', '.ddlg'); await d.esc(); await p.evaluate(() => document.querySelectorAll('.dnote button').forEach(b => b.click()));
+    await d.click('#aSch'); await d.click('#dSchOk'); await d.note('Schedule saved'); await d.has('Every hour'); await d.click('#aPau'); await d.has('Resume'); await d.go('sql/alerts'); await d.has('New Alert'); await d.pick('#alSt', 'Error'); await d.has('Bakery with too little sales'); await d.not('Taxi fares');
+    await d.same(await d.sql('SELECT count(*) > 4 FROM system.alert.alerts'), '[[true]]', 'system table of the alerts');
+  });
+
+  dbx('alerts: the stored evaluations of the examples are right', async (d, h, p) => {
+    await d.start('sql/alerts', { wh: true }); const bad = await p.evaluate(async () => { const out = []; for (const w of DX.allWs().map(x => x.w || x)) for (const a of Object.values(DX.ob.all(w)).filter(x => x.t === 'alert')) for (const e of a.ev.slice(0, 6)) { const R = await DX.al.evaluate(w, a, a.saved, { user: e.err || DX.perm(w, a.ras) ? a.ras : DX.me(w), late: e.at }); if (R.st !== e.st || Math.abs((R.v || 0) - (e.v || 0)) > 1e-6 || (R.err || '') !== (e.err || '')) out.push(`${a.n}: stored ${e.st} ${e.v} ${e.err || ''}, real ${R.st} ${R.v} ${R.err}`); } return out; }); if (bad.length) throw new Error(bad.slice(0, 3).join('; '));
+  });
+
+  dbx('Markdown', async (d, h, p) => {
+    await d.start(); const md = t => p.evaluate(t => DX.md(t), t); await d.same(await md('# A\n**b** *i* `c`\n\n1. x\n   - y'), '<h1>A</h1><p><strong>b</strong> <em>i</em> <code>c</code></p><ol><li>x\n<ul><li>y</li></ul></li></ol>', 'headings and lists'); await d.same(await md('| a | b |\n|---|--:|\n| 1 | 2 |'), '<table><thead><tr><th>a</th><th align="right">b</th></tr></thead><tbody><tr><td>1</td><td align="right">2</td></tr></tbody></table>', 'table');
+    const x = await md('<img src=x onerror=alert(1)><a href="javascript:alert(1)">z</a> [k](javascript:alert(1)) <script>alert(1)</script>'); if (/onerror|javascript|<script/.test(x)) throw new Error('unsafe HTML is kept: ' + x);
+  });
+
   dbx('phone width', async (d, h, p) => {
     await p.setViewportSize({ width: 390, height: 800 }); await d.start();
-    for (const r of ['', 'recents', 'explore', 'explore/data/bestrun_ml', 'explore/data/bestrun_ml/procurement/supplier_contacts', 'explore/sharing', 'explore/tags', 'search?q=cash', 'settings', 'settings/identity/users']) {
+    for (const r of ['', 'recents', 'explore', 'explore/data/bestrun_ml', 'explore/data/bestrun_ml/procurement/supplier_contacts', 'explore/sharing', 'explore/tags', 'search?q=cash', 'settings', 'settings/identity/users', 'sql/editor', 'sql/queries', 'sql/alerts', 'sql/history', 'sql/warehouses']) {
       await d.go(r); const w = await p.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)); if (w > 392) throw new Error(`${r || 'home'} is ${w} px wide`);
     }
   });

@@ -11,7 +11,7 @@
   /* ---------- actions ---------- */
   const start = (w, x) => { W.start(w, x); aud(w, 'startWarehouse', { id: x.id }); render(); };
   const stop = (w, x) => { const n = W.running(x) + W.queued(x); const go1 = () => { DX.live.forEach(l => { if (l.h.wh === x.id) l.cancel(); }); W.stop(w, x); aud(w, 'stopWarehouse', { id: x.id }); render(); }; if (!n) { go1(); return; } ask('Stop the warehouse?', `${plural(n, 'statement')} still ${n === 1 ? 'runs' : 'run'} on <b class="i">${esc(x.name)}</b>. Stopping cancels ${n === 1 ? 'it' : 'them'}.`, 'Stop', go1, { danger: true }); };
-  const users = (w, x) => Object.values(w.obj || {}).flatMap(o => [...(o.sched || []).filter(s => s.wh === x.id).map(() => o), ...(o.t === 'alert' && o.saved && o.saved.wh === x.id && o.sched ? [o] : [])]);
+  const users = (w, x) => Object.values(w.obj || {}).flatMap(o => o.t === 'alert' ? o.sched && o.saved && o.saved.wh === x.id ? [o] : [] : (o.sched || []).filter(s => s.wh === x.id).map(() => o));
   const drop = (w, x) => { const U = users(w, x); ask('Delete SQL warehouse', `<p>Do you want to delete <b class="i">${esc(x.name)}</b>? Statements that run on it are canceled. Within 14 days only the support can restore it.</p>${U.length ? box('warn', `${plural(U.length, 'schedule')} of queries and alerts ${U.length === 1 ? 'uses' : 'use'} this warehouse and will fail: ${U.slice(0, 5).map(o => esc(o.n)).join(', ')}${U.length > 5 ? ' …' : ''}`) : ''}`, 'Delete', () => { W.drop(w, x); aud(w, 'deleteWarehouse', { id: x.id }); if (CTX.parts.includes(x.id)) DX.go('sql/warehouses', w); render(); note('SQL warehouse deleted', esc(x.name)); }, { danger: true }); };
 
   /* ---------- permissions ---------- */
@@ -66,7 +66,7 @@
 
   /* ---------- monitoring ---------- */
   const META = /^(SHOW|DESCRIBE|USE|SET|RESET|EXPLAIN|LIST)/; const MS = new Map(); const ms = x => { if (!MS.has(x.id)) MS.set(x.id, { r: { k: '8h' }, lay: 'cols', act: false, f: DX.histNone(), flt: false, fetch: false, off: [] }); return MS.get(x.id); };
-  const wall = h => DX.wallMs(h); const fetching = h => h.st === 'FINISHED' && h.at + h.ms.total > Date.now() && h.ms.fetch > 1000 && !(DX.fetchOff || {})[h.id]; const starts = h => h.at + (h.ms.wait || 0) + (h.ms.queue || 0);
+  const wall = h => DX.wallMs(h); const { fetching } = DX; const starts = h => h.at + (h.ms.wait || 0) + (h.ms.queue || 0);
   const peaks = (L, a, n, win, f) => { const E = []; const b = a + n * win; L.forEach(h => { const [s, e] = f(h); if (e <= a || s >= b || e <= s) return; E.push([Math.max(s, a), 1], [Math.min(e, b), -1]); }); E.sort((p, q) => p[0] - q[0] || p[1] - q[1]); let cur = 0; let i = 0; const out = []; for (let k = 0; k < n; k++) { const t = a + (k + 1) * win; let m = cur; while (i < E.length && E[i][0] < t) { cur += E[i][1]; m = Math.max(m, cur); i++; } out.push(m); } return out; };
   const levels = (w, x, a, b) => { const E = DX.whEvents(w, x).map(e => [e.at, /^(RUNNING|SCALED)/.test(e.t) ? Math.max(1, e.n) : 0]).sort((p, q) => p[0] - q[0]); let cur = 0; const out = []; let from = a; E.forEach(([t, n]) => { if (t > a && t < b && n !== cur) { out.push([from, t, cur]); from = t; } if (t < b) cur = n; }); if (x.st === 'RUNNING' && b >= Date.now() - 5000) cur = Math.max(1, x.n); out.push([from, b, cur]); return out.filter(z => z[1] > z[0]); };
   const GREEN = 'var(--d-act1)'; const GRAY = 'var(--d-act2)'; const PALE = 'var(--d-act3)';

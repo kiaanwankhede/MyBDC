@@ -34,7 +34,7 @@ saved only in your browser. To start again, open the profile menu (top right) an
 
 ### SAP Databricks (its own look, light and dark)
 
-Notebooks, the SQL editor, jobs and the machine learning screens are being built now. These areas are ready:
+Notebooks, jobs and the machine learning screens are being built now. These areas are ready:
 
 | Area | What you can do |
 |---|---|
@@ -45,6 +45,12 @@ Notebooks, the SQL editor, jobs and the machine learning screens are being built
 | Sharing | Create shares and recipients, look at providers, mount a share as a catalog |
 | External data | External locations with a dummy AWS console (CloudFormation quickstart, IAM role), credentials, external metadata |
 | Search | Quick search (Ctrl + P) and a results page with filters |
+| SQL editor | Write SQL with suggestions from the catalog, run all, one or the marked statements, use parameters, two files side by side, versions with a comparison, comments, sharing, formatting, a command palette and keyboard shortcuts |
+| Results and charts | Sort, filter, profile, search and download results. 20 chart types (bars, lines, heatmap, pivot table, maps, Sankey and more) with an editor for axes, series, colours and labels |
+| Queries and schedules | List with search and favorites. Schedules run while the page is open; a run that was missed is made up when you come back |
+| Query history | All statements with filters, their times, and a query profile with the operators, rows and memory. Tips on slow statements. Download and import a profile |
+| SQL warehouses | Create, change, start, stop and share warehouses. Connection details for other tools, monitoring charts, insights |
+| Alerts | Check a value of a query on a schedule and tell people by email, Slack, Teams, webhook and other ways, with your own text. History of all evaluations, run as a service principal |
 | Settings | 12 pages: appearance, users, groups, service principals, security, warehouses, packages, base environments for Python, tokens, Git, notification destinations, previews. Act as a role |
 | SQL behind it | About 400 SQL functions and the statements for tables, views, Delta history, grants, tags and policies run in the browser, with the error messages of the real product |
 
