@@ -12,6 +12,10 @@ import { markdown } from '@codemirror/lang-markdown';
 import { json } from '@codemirror/lang-json';
 import { yaml } from '@codemirror/legacy-modes/mode/yaml';
 import { shell } from '@codemirror/legacy-modes/mode/shell';
+import { toml } from '@codemirror/legacy-modes/mode/toml';
+import { properties } from '@codemirror/legacy-modes/mode/properties';
+import { r } from '@codemirror/legacy-modes/mode/r';
+import { scala } from '@codemirror/legacy-modes/mode/clike';
 import { MergeView, unifiedMergeView } from '@codemirror/merge';
 import { tags } from '@lezer/highlight';
 window.CM = { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, placeholder, Decoration, ViewPlugin, WidgetType, hoverTooltip, showTooltip, gutter, GutterMarker,
@@ -20,4 +24,4 @@ window.CM = { EditorView, keymap, lineNumbers, highlightActiveLine, highlightAct
   syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput, foldGutter, foldKeymap, codeFolding, foldAll, unfoldAll, StreamLanguage, syntaxTree, indentUnit, LanguageSupport,
   autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, startCompletion, acceptCompletion, completeFromList, snippetCompletion,
   search, searchKeymap, highlightSelectionMatches, openSearchPanel, closeSearchPanel, linter, lintGutter, setDiagnostics,
-  python, pythonLanguage, sql, SQLDialect, markdown, json, yaml: () => StreamLanguage.define(yaml), shell: () => StreamLanguage.define(shell), MergeView, unifiedMergeView, tags };
+  python, pythonLanguage, sql, SQLDialect, markdown, json, yaml: () => StreamLanguage.define(yaml), shell: () => StreamLanguage.define(shell), toml: () => StreamLanguage.define(toml), properties: () => StreamLanguage.define(properties), r: () => StreamLanguage.define(r), scala: () => StreamLanguage.define(scala), MergeView, unifiedMergeView, tags };

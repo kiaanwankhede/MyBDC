@@ -34,7 +34,7 @@
     const BAR = new class extends CM.GutterMarker { constructor() { super(); this.elementClass = 'on'; } }(); const cur = new WeakMap(); const range = s => { let r = cur.get(s); if (r === undefined) { r = DX.stmtAt(s.doc.toString(), s.selection.main.from, s.selection.main.to); r = r ? [s.doc.lineAt(r.s).from, r.e] : null; cur.set(s, r); } return r; };
     E.bar = CM.gutter({ class: 'cm-sbar', lineMarker: (v, l) => { const r = range(v.state); return r && l.from >= r[0] && l.from <= r[1] ? BAR : null; }, lineMarkerChange: u => u.docChanged || u.selectionSet });
   };
-  const langOf = o => ({ sql: () => [CM.sql({ dialect: DIA, upperCaseKeywords: true }), E.names], python: () => CM.python(), markdown: () => CM.markdown(), md: () => CM.markdown(), json: () => CM.json(), yaml: () => CM.yaml(), sh: () => CM.shell() }[o.lang] || (() => []))();
+  const langOf = o => ({ sql: () => [CM.sql({ dialect: DIA, upperCaseKeywords: true }), E.names], python: () => CM.python(), markdown: () => CM.markdown(), md: () => CM.markdown(), json: () => CM.json(), yaml: () => CM.yaml(), sh: () => CM.shell(), toml: () => CM.toml(), properties: () => CM.properties(), r: () => CM.r(), scala: () => CM.scala() }[o.lang] || (() => []))();
 
   /* ---------- statements in a text ---------- */
   const bare = (o, t) => o && o.magic ? t.replace(/^(\s*)%[A-Za-z_]\w*/, (m, a) => a + ' '.repeat(m.length - a.length)) : t; DX.codeBare = t => bare({ magic: true }, t);

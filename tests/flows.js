@@ -253,6 +253,8 @@ test('phone width', async (h, p) => {
 
 require('./dbx.js')(test);
 
+// the step that failed: the statement at that place of the test file
+const where = e => { const L = [...(e.stack || '').matchAll(/(\/[^()\s]*tests\/(?:flows|dbx)\.js):(\d+):(\d+)/g)].filter((x, i, a) => i < a.length - 2 || a.length < 3); const x = L[L.length - 1]; if (!x) return ''; const l = fs.readFileSync(x[1], 'utf8').split('\n')[x[2] - 1] || ''; return `\n       at line ${x[2]}: ${l.slice(Math.max(0, x[3] - 12), +x[3] + 90).trim()}`; };
 process.on('unhandledRejection', () => {}); // a download that never came is reported by the failed step before it
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -261,12 +263,12 @@ process.on('unhandledRejection', () => {}); // a download that never came is rep
   const todo = T.filter(t => t.name.includes(only));
   const worker = async () => { for (let t = todo.shift(); t; t = todo.shift()) {
     n++;
-    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true, acceptDownloads: true });
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     const p = await ctx.newPage(); p.setDefaultTimeout(12000); const errs = [];
     p.on('pageerror', e => { if (e.message !== 'Failed to fetch') errs.push(e.message); }); // UI5 loads CLDR data from a CDN; offline test runs can't reach it
     p.on('console', m => { if (m.type() === 'error' && !/fonts|cdn|ERR_|net::|locale|CLDR|Failed to load resource|Failed to fetch/i.test(m.text())) errs.push(m.text()); });
     try { await t.fn(H(p), p); if (errs.length) throw new Error('page error: ' + errs.join(' | ')); console.log('ok   ', t.name); }
-    catch (e) { fail++; console.log('FAIL ', t.name, '\n      ', e.message.split('\n')[0], (e.stack || '').split('\n').filter(l => /flows.js/.test(l)).slice(0, 2).join(' ')); await p.screenshot({ path: path.join(OUT, t.name.replace(/[^a-z0-9]+/gi, '-') + '.png') }).catch(() => {}); }
+    catch (e) { fail++; console.log('FAIL ', t.name, '\n      ', e.message.split('\n')[0], where(e)); await p.screenshot({ path: path.join(OUT, t.name.replace(/[^a-z0-9]+/gi, '-') + '.png') }).catch(() => {}); }
     await ctx.close();
   } };
   await Promise.all(Array.from({ length: +process.env.JOBS || 4 }, worker)); // each test has its own browser context

@@ -10,7 +10,7 @@
   WF.bytes = c => typeof c === 'string' ? enc.encode(c) : c;
   WF.now = o => DX.store.get('f:' + key(o)); WF.load = async o => { const c = await DX.store.load('f:' + key(o)); return c === undefined ? '' : c; };
   WF.read = o => { const c = WF.now(o); if (c === undefined) throw Object.assign(new Error('file'), { need: 'file:' + key(o) }); return c; };
-  WF.put = (w, o, c) => { const t = WF.text(c); const v = t === null ? c : t; DX.store.put('f:' + key(o), v); o.size = sizeOf(v); OB.touch(w, o); };
+  WF.put = (w, o, c) => { const t = WF.text(c); const v = t === null ? c : t; DX.store.put('f:' + key(o), v); o.size = sizeOf(v); o.rev = (o.rev || 0) + 1; OB.touch(w, o); };
   WF.make = (w, p, n, c = '') => { const o = OB.mk(w, 'file', { p, n, size: 0 }); WF.put(w, o, c); return o; };
 
   /* ---------- names in the file system: a notebook has the ending of its format ---------- */
@@ -105,9 +105,9 @@
   };
 
   /* ---------- the kind of object ---------- */
-  const KIND = [[/\.(py|r|scala|java|js|ts|sh|sql|toml|ini|cfg|conf)$/i, 'file-code'], [/\.(png|jpe?g|gif|svg|webp|bmp)$/i, 'file-image'], [/\.(csv|tsv|xlsx?|parquet)$/i, 'file-spreadsheet'], [/\.(json|ya?ml|xml)$/i, 'file-braces'], [/\.(md|txt|log|rst)$/i, 'file-text']];
+  const KIND = [[/\.(py|r|scala|java|js|ts|sh|sql|toml|ini|cfg|conf)$/i, 'file-code'], [/\.(png|jpe?g|gif|svg|webp|bmp)$/i, 'file-image'], [/\.(csv|tsv|xlsx?|parquet)$/i, 'table-2'], [/\.(json|ndjson|jsonl|ya?ml|xml)$/i, 'file-json'], [/\.(md|txt|log|rst)$/i, 'file-text']];
   WF.icon = n => { const k = KIND.find(x => x[0].test(n)); return k && DX.hasIcon(k[1]) ? k[1] : 'file'; };
   OB.kind('file', { l: 'File', pl: 'Files', icon: 'file', iconOf: o => WF.icon(o.n), page: 'editor', route: o => 'editor/' + o.id, size: o => o.size || 0, body: o => { const c = WF.now(o); return typeof c === 'string' ? c.slice(0, 20000) : ''; }, own: o => ({ size: o.size, tags: o.tags || [] }),
-    cloned: (w, o, c) => { WF.load(o).then(x => { DX.store.put('f:' + key(c), x); }); }, gone: (w, o) => DX.store.del('f:' + key(o)),
+    cloned: (w, o, c) => { WF.load(o).then(x => { DX.store.put('f:' + key(c), x); }); }, gone: (w, o) => { ['f:' + key(o), `nb:f${o.id}/main`, `nbv:f${o.id}`].forEach(DX.store.del); },
     down: o => [{ l: 'File', fn: () => { WF.load(o).then(c => DX.download(o.n, c, 'application/octet-stream')); } }] });
 })();

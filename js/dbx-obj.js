@@ -18,10 +18,10 @@
     if (!w.obj) { w.obj = {}; w.objSeed = {}; const base = { p: ROOT, own: 'System user', at: w.at, upd: w.at, by: 'System user', acl: [], sys: 1, t: 'folder' }; const u = sid(w, 'Users'); const s = sid(w, 'Shared'); w.obj[u] = { id: u, n: 'Users', role: 'users', ...base }; w.obj[s] = { id: s, n: 'Shared', role: 'shared', ...base }; }
     if (!swept.has(w)) { swept.add(w); Object.values(w.obj).filter(o => o.del && Date.now() - new Date(o.del.at) > 30 * DAY).forEach(o => OB.kill(w, o)); } // the trash keeps objects for 30 days
     SEED.forEach(([k, f]) => { if (!w.objSeed[k]) { w.objSeed[k] = 1; f(w); save(); } }); return w.obj; };
-  const get = OB.get = (w, id) => String(id) === ROOT ? root : all(w)[id] || null; const up = OB.up = (w, o) => o && o.p !== null && o.p !== undefined ? get(w, o.p) : null;
+  const get = OB.get = (w, id) => String(id) === ROOT ? root : all(w)[id] || (OB.far && String(id).startsWith('v~') ? OB.far(w, String(id)) : null); const up = OB.up = (w, o) => o && o.p !== null && o.p !== undefined ? get(w, o.p) : null;
   const trail = OB.trail = (w, o) => { const l = []; for (let x = o; x && l.length < 40; x = up(w, x)) l.unshift(x); return l; };
   const binned = OB.binned = (w, o) => trail(w, o).some(x => x.del); // in the trash, by itself or with its folder
-  const path = OB.path = (w, o) => '/' + trail(w, o).map(x => x.n).join('/'); // /Workspace/Users/...
+  const path = OB.path = (w, o) => (o && o.vol) || '/' + trail(w, o).map(x => x.n).join('/'); // /Workspace/Users/...
   const short = OB.short = (w, o) => path(w, o).replace(/^\/Workspace(?=\/|$)/, '') || '/Workspace';
   const role = (w, r) => Object.values(all(w)).find(o => o.role === r); const usersF = w => role(w, 'users');
   const mk = OB.mk = (w, t, x = {}) => { const me = x.own || DX.me(w); const p = x.p || home(w).id; const at = x.at || now(); const o = { acl: [], ...x, id: x.id || (K[t].uuid ? DX.gid() : DX.num(16)), t, n: free(w, p, x.n || K[t].l), p, own: me, at, upd: x.upd || at, by: x.by || me }; all(w)[o.id] = o; save(); return o; };
@@ -40,7 +40,7 @@
 
   /* ---------- who may do what ---------- */
   const names = (w, p) => [p, ...DX.groupsOf(DX.accOf(w), p), 'users'];
-  const lvl = OB.lvl = (w, o, p = DX.me(w)) => { if (!o) return 0; if (DX.perm(w, p) === 'admin') return 4; const P = names(w, p); let m = 0; for (const x of trail(w, o)) { if ((x.own === p && !x.sys) || x.role === 'shared') return 4; (x.acl || []).forEach(a => { if (P.includes(a.who)) m = Math.max(m, RANK[a.l]); }); } return m; };
+  const lvl = OB.lvl = (w, o, p = DX.me(w)) => { if (!o) return 0; if (o.vol) return OB.farLvl(w, o); if (DX.perm(w, p) === 'admin') return 4; const P = names(w, p); let m = 0; for (const x of trail(w, o)) { if ((x.own === p && !x.sys) || x.role === 'shared') return 4; (x.acl || []).forEach(a => { if (P.includes(a.who)) m = Math.max(m, RANK[a.l]); }); } return m; };
   OB.may = (w, o, l, p) => lvl(w, o, p) >= RANK[l];
   const see = OB.see = (w, o) => !!o.sys || lvl(w, o) > 0 || (o.t === 'folder' && Object.values(w.obj).some(x => x.p === o.id && !x.del && see(w, x)));
   OB.no = l => note('Not allowed', `You need the permission ${LN[l]} for this.`, 'error');
@@ -54,7 +54,7 @@
      of the Create menus), own(o) (own fields of a copy), down(o): [{ l, fn }] downloads, menu(c, o): more entries, trash(w, o), back(w, o), gone(w, o) } */
   const href = OB.href = (w, o) => { const r = K[o.t].route && K[o.t].route(o, w); return r ? DX.href(r, w) : ''; };
   OB.icon = o => o.role === 'shared' ? 'file-text' : o.role === 'users' ? 'users' : o.home ? 'house' : K[o.t].iconOf ? K[o.t].iconOf(o) : K[o.t].icon;
-  const item = (w, o) => { const d = K[o.t]; return { id: o.id, n: o.n, href: href(w, o), loc: short(w, up(w, o)), owner: o.own, at: o.upd, made: o.at, text: o.d || '', tags: Object.fromEntries((o.tags || []).map(t => [t, ''])), icon: OB.icon(o), ...(d.body ? { body: () => d.body(o) } : {}), ...(d.pop ? { pop: d.pop(w, o) } : {}) }; };
+  const item = (w, o) => { const d = K[o.t]; return { id: o.id, n: o.n, href: href(w, o), loc: o.vol ? o.vol.split('/').slice(0, -1).join('/') : short(w, up(w, o)), owner: o.own, at: o.upd, made: o.at, text: o.d || '', tags: Object.fromEntries((o.tags || []).map(t => [t, ''])), icon: OB.icon(o), ...(d.body ? { body: () => d.body(o) } : {}), ...(d.pop ? { pop: d.pop(w, o) } : {}) }; };
   OB.kind = (t, def) => { K[t] = { t, ...def };
     DX.type(t, { l: def.l, pl: def.pl, icon: def.icon, list: w => Object.values(all(w)).filter(o => o.t === t && !o.sys && !o.role && !binned(w, o) && see(w, o)).map(o => item(w, o)), get: (w, id) => { const o = get(w, id); return o && o.t === t && !binned(w, o) && see(w, o) ? item(w, o) : null; },
       trash: w => Object.values(all(w)).filter(o => o.t === t && o.del && lvl(w, o) >= 4).map(o => ({ ...item(w, o), restore: () => OB.restore(w, o), purge: () => OB.kill(w, o), bin: DX.href('workspace/trash', w) })) }); };

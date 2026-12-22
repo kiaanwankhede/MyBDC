@@ -35,10 +35,10 @@
   NB.hidden = o => { const H = new Set(); let lv = 0; o.cells.forEach(c => { const h = heads(o, c)[0]; if (lv && h && h.lv <= lv) lv = 0; if (lv) { H.add(c.id); return; } if (h && c.fold) lv = h.lv; }); return H; };
 
   /* ---------- the notebook ---------- */
-  NB.make = (w, x = {}) => { const lang = x.lang || DX.pref().nbLang || 'python'; const o = OB.mk(w, 'notebook', { lang, fmt: DX.ed().fmt === 'source' ? 'source' : 'ipynb', com: '', cells: [cell()], cm: [], ...(DX.nbEnv && DX.nbEnv.first(w) ? { env: DX.nbEnv.first(w) } : {}), ...x, n: x.n || `Untitled Notebook ${stamp()}`, p: x.p || OB.drafts(w).id }); DX.audit(w, 'notebook', 'createNotebook', { notebookId: o.id, path: OB.path(w, o) }); return o; };
+  NB.make = (w, x = {}) => { const lang = x.lang || DX.pref().nbLang || 'python'; const o = OB.mk(w, 'notebook', { lang, fmt: DX.ed().fmt === 'source' ? 'source' : 'ipynb', com: '', cells: [cell()], cm: [], ...(DX.nbEnv && DX.nbEnv.first(w) ? { env: DX.nbEnv.first(w) } : {}), ...x, n: x.n || `Untitled Notebook ${stamp()}`, p: x.p || OB.drafts(w).id }); DX.audit(w, 'notebook', 'createNotebook', { notebookId: o.file || o.id, path: OB.path(w, o) }); return o; };
   NB.fresh = (c, g, p, x = {}) => { const o = NB.make(c.ws, { ...(p ? { p } : {}), ...x }); const r = rt(o); r.sel = o.cells[0].id; r.mode = 'edit'; FR.open(c.ws, o.id, 'home', () => DX.codeReady().then(() => setTimeout(() => DX.codeFocus(NB.key(o, o.cells[0])), 80))); return o; };
   NB.key = (o, c) => `nb-${o.id}-${c.id}`; const okey = (o, id) => `nb:${o.id}/${id}`; NB.okey = okey;
-  NB.touch = (w, o) => { o.upd = now(); o.by = DX.me(w); const r = rt(o); r.dirty = true; if (!r.modAt || Date.now() - r.modAt > 6e5) { r.modAt = Date.now(); DX.audit(w, 'notebook', 'modifyNotebook', { notebookId: o.id, path: OB.path(w, o) }); } NB.later(w, o); save(); };
+  NB.touch = (w, o) => { o.upd = now(); o.by = DX.me(w); const r = rt(o); r.dirty = true; if (!r.modAt || Date.now() - r.modAt > 6e5) { r.modAt = Date.now(); DX.audit(w, 'notebook', 'modifyNotebook', { notebookId: o.file || o.id, path: OB.path(w, o) }); } NB.later(w, o); if (o.file) DX.fe.push(w, o); save(); };
   // while typing: save a little later, and keep a version now and then
   let tm; NB.typed = (w, o, c, t) => { const h0 = kind(o, c); c.t = t; o.upd = now(); o.by = DX.me(w); rt(o).dirty = true; clearTimeout(tm); tm = setTimeout(() => { NB.touch(w, o); render(); }, h0 !== kind(o, c) ? 0 : 500); };
 
@@ -49,7 +49,7 @@
   // is the notebook different from this version?
   NB.changed = (o, v) => !v || !same(v.cells, o.cells) || v.lang !== o.lang;
   NB.keep = async (w, o, d = '') => { if (o.ghost) return null; const L = await NB.vers(o); const s = slim(o); const t = L[0]; if (t && same(t.cells, s) && t.lang === o.lang) { if (d) { t.d = d; DX.store.put(VK(o), L); } return t; } const v = { id: uid(), at: now(), by: DX.me(w), lang: o.lang, cells: s, d }; if (t && !t.d && !d && t.by === v.by && Date.now() - new Date(t.at) < 3e5) L[0] = v; else L.unshift(v); if (L.length > 60) L.splice(60); DX.store.put(VK(o), L); rt(o).dirty = false; return v; };
-  const vt = new Map(); NB.later = (w, o) => { clearTimeout(vt.get(o.id)); vt.set(o.id, setTimeout(() => { if (OB.get(w, o.id)) NB.keep(w, o).then(() => { if (CTX && CTX.product === 'dbx') render(); }); }, 9000)); };
+  const vt = new Map(); NB.later = (w, o) => { clearTimeout(vt.get(o.id)); vt.set(o.id, setTimeout(() => { if (OB.get(w, o.file || o.id)) NB.keep(w, o).then(() => { if (CTX && CTX.product === 'dbx') render(); }); }, 9000)); };
   NB.restore = (w, o, v) => { NB.snap(o, 'restore'); const old = new Map(o.cells.map(c => [c.id, c])); o.cells = v.cells.map(c => ({ ...(old.get(c.id) || {}), ...c, ti: c.ti, hc: c.hc, hr: c.hr, col: c.col, fold: c.fold })); o.lang = v.lang; NB.touch(w, o); NB.keep(w, o); };
   NB.versDel = (o, id) => { const L = VER.get(o.id) || []; VER.set(o.id, id ? L.filter(v => v.id !== id) : []); DX.store.put(VK(o), VER.get(o.id)); };
 
@@ -82,23 +82,23 @@
   NB.table = (cols, rows, x = {}) => { let l = rows; if (l.length > LIM.rows) l = l.slice(0, LIM.rows); const b = weigh(l); if (b > LIM.bytes) l = l.slice(0, Math.max(1, Math.floor(l.length * LIM.bytes / b))); return { k: 'table', id: uid(), cols: cols.map(c => ({ n: c.n, t: c.t })), rows: l, cut: x.cut || l.length < rows.length, at: Date.now(), ...x, ...(l.length < rows.length ? { all: rows.length } : {}) }; };
 
   /* ---------- compute ---------- */
-  const isWh = NB.isWh = o => !!o.com && o.com !== 'serverless'; const src = NB.src = o => ({ k: 'NOTEBOOK', n: o.n, id: o.ghost || o.id }); const sid = o => `nb:${o.id}:${isWh(o) ? o.com : ''}`;
+  const isWh = NB.isWh = o => !!o.com && o.com !== 'serverless'; const src = NB.src = o => ({ k: 'NOTEBOOK', n: o.n, id: o.file || o.ghost || o.id }); const sid = o => `nb:${o.id}:${isWh(o) ? o.com : ''}`;
   NB.ses = (w, o) => { const s = DX.ses(w, sid(o), { src: src(o), ...(o.cat ? { cat: o.cat, sch: o.sch || 'default' } : {}) }); return s; };
   NB.comName = (w, o) => { if (!isWh(o)) return 'Serverless'; const x = DX.wh.get(w, o.com); return x ? x.name : 'Compute'; };
   // connects the notebook: serverless compute is there after a moment, a SQL warehouse starts with the first statement
   NB.connect = async (w, o) => {
     const r = rt(o); if (!o.com) { o.com = 'serverless'; save(); } if (r.st === 'on') return true; if (r.wait) return r.wait; r.st = 'wait'; r.t0 = Date.now(); render();
-    r.wait = (async () => { const flag = 'dxs-nb-' + o.id; if (sessionStorage.getItem(flag)) { sessionStorage.removeItem(flag); note('This notebook has a new session', 'Variables and temporary views of the last visit are gone. Run the cells that make them again.', 'info'); } if (!isWh(o)) await sleep(900 + Math.random() * 900); if (r.st !== 'wait') return false; r.st = 'on'; r.since = Date.now(); sessionStorage.setItem(flag, '1'); DX.audit(w, 'notebook', 'attachNotebook', { notebookId: o.id, path: OB.path(w, o), clusterId: isWh(o) ? o.com : 'serverless' }); return true; })();
+    r.wait = (async () => { const flag = 'dxs-nb-' + o.id; if (sessionStorage.getItem(flag)) { sessionStorage.removeItem(flag); note('This notebook has a new session', 'Variables and temporary views of the last visit are gone. Run the cells that make them again.', 'info'); } if (!isWh(o)) await sleep(900 + Math.random() * 900); if (r.st !== 'wait') return false; r.st = 'on'; r.since = Date.now(); sessionStorage.setItem(flag, '1'); DX.audit(w, 'notebook', 'attachNotebook', { notebookId: o.file || o.id, path: OB.path(w, o), clusterId: isWh(o) ? o.com : 'serverless' }); return true; })();
     try { return await r.wait; } finally { r.wait = null; render(); } };
   // ends the session: variables, temporary views and installed packages are gone
-  NB.end = (w, o, quiet) => { const r = rt(o); NB.stop(o); DX.sesDrop(sid(o)); sessionStorage.removeItem('dxs-nb-' + o.id); if (DX.py) DX.py.end(o.id); if (r.st !== 'off' && !quiet) DX.audit(w, 'notebook', 'detachNotebook', { notebookId: o.id, path: OB.path(w, o), clusterId: isWh(o) ? o.com : 'serverless' }); r.st = 'off'; r.vars = null; r.named = {}; };
+  NB.end = (w, o, quiet) => { const r = rt(o); NB.stop(o); DX.sesDrop(sid(o)); sessionStorage.removeItem('dxs-nb-' + o.id); if (DX.py) DX.py.end(o.id); if (r.st !== 'off' && !quiet) DX.audit(w, 'notebook', 'detachNotebook', { notebookId: o.file || o.id, path: OB.path(w, o), clusterId: isWh(o) ? o.com : 'serverless' }); r.st = 'off'; r.vars = null; r.named = {}; };
   NB.attach = (w, o, id) => { const r = rt(o); if (o.com === id && r.st === 'on') return; NB.end(w, o); o.com = id; save(); NB.connect(w, o); };
 
   /* ---------- the queue ---------- */
   // how: cell (chosen cells), all, above, below. text: only a part of the cell
   NB.run = (w, o, L, x = {}) => {
     if (lvl(w, o) < 2) { OB.no('RUN'); return; } const r = rt(o); L = L.filter(c => c && !r.Q.some(j => j.id === c.id) && !(r.run && r.run.id === c.id && !x.text)); if (!L.length) return;
-    r.first = r.first || L[0].id; L.forEach(c => r.Q.push({ id: c.id, text: x.text, from: x.from || 0, batch: !!x.batch || L.length > 1, then: x.then })); if (L.length > 1) DX.audit(w, 'notebook', 'submitCommand', { notebookId: o.id, commandCount: String(L.length) }); render(); return pump(w, o);
+    r.first = r.first || L[0].id; L.forEach(c => r.Q.push({ id: c.id, text: x.text, from: x.from || 0, batch: !!x.batch || L.length > 1, then: x.then })); if (L.length > 1) DX.audit(w, 'notebook', 'submitCommand', { notebookId: o.file || o.id, commandCount: String(L.length) }); render(); return pump(w, o);
   };
   NB.runAll = (w, o, x) => NB.run(w, o, o.cells.filter(c => kind(o, c) !== 'md' && c.t.trim()), { batch: true, ...x });
   const pump = async (w, o) => {
@@ -107,7 +107,7 @@
     await r.busy; charge(w, o, Date.now() - t0); if (NB.done) NB.done(w, o, { n, bad, ms: Date.now() - t0 }); return !bad;
   };
   // serverless compute costs DBUs while cells run; the usage policy puts its tags on the record
-  const charge = (w, o, ms) => { if (isWh(o) || ms < 200) return; const e = o.env || {}; const j = o.job || {}; const pol = j.pol !== undefined ? j.pol : e.pol || (DX.pol ? DX.pol.def(w) : ''); DX.meter(w, j.id ? 'JOBS' : 'INTERACTIVE', Math.max(ms, 1000) / 36e5 * (e.mem === 'high' ? 4 : 2), { ...(j.id ? { job_id: String(j.id), ...(j.n ? { job_name: j.n } : {}) } : {}), notebook_id: o.ghost || o.id, notebook_path: OB.path(w, o.ghost && OB.get(w, o.ghost) || o), ...(pol ? { usage_policy_id: pol } : {}) }); };
+  const charge = (w, o, ms) => { if (isWh(o) || ms < 200) return; const e = o.env || {}; const j = o.job || {}; const pol = j.pol !== undefined ? j.pol : e.pol || (DX.pol ? DX.pol.def(w) : ''); DX.meter(w, j.id ? 'JOBS' : 'INTERACTIVE', Math.max(ms, 1000) / 36e5 * (e.mem === 'high' ? 4 : 2), { ...(j.id ? { job_id: String(j.id), ...(j.n ? { job_name: j.n } : {}) } : {}), notebook_id: o.file || o.ghost || o.id, notebook_path: OB.path(w, o.ghost && OB.get(w, o.ghost) || o), ...(pol ? { usage_policy_id: pol } : {}) }); };
   // one cell -> ok | err | stop | skip
   const one = async (w, o, c, j) => {
     const r = rt(o); const text = j.text === undefined ? c.t : j.text; const k = kind(o, j.text === undefined ? c : text); if (k === 'md') { return 'ok'; } const run = r.run = { id: c.id, at: Date.now(), k, text, from: j.from, stop: null, cut: false, ids: [], wait: '' }; const m = magic(text); const set = (st, x) => { c.run = { at: now(), ms: Date.now() - run.at, st, by: DX.me(w), on: NB.comName(w, o), ...x }; };
@@ -115,7 +115,7 @@
     const out = r.out[c.id] = []; r.asked.add(c.id); r.err = null; DX.codeErr(NB.key(o, c), null); run.out = out; render(); let st = 'ok'; const perf = { k: 'perf', ids: run.ids }; const X = { w, o, c, r, run, out, text, m, add: y => { add(out, y); NB.say(); }, head: () => { if (out[0] !== perf) out.unshift(perf); } };
     // head: the line with the statements comes first
     if (!text.trim()) { set('ok'); return 'ok'; } NB.keep(w, o); r.acc[c.id] = new Set();
-    DX.audit(w, 'notebook', 'runCommand', { notebookId: o.id, path: OB.path(w, o), commandId: c.id, commandLanguage: k === 'sql' ? 'sql' : 'python', commandText: '<REDACTED>' });
+    DX.audit(w, 'notebook', 'runCommand', { notebookId: o.file || o.id, path: OB.path(w, o), commandId: c.id, commandLanguage: k === 'sql' ? 'sql' : 'python', commandText: '<REDACTED>' });
     try { if (k === 'scala' || k === 'r') X.add({ k: 'err', n: 'UnsupportedLanguage', m: `${LN[k]} does not run on ${isWh(o) ? 'a SQL warehouse' : 'the serverless compute of SAP Databricks'}. Use Python or SQL.` }); else if (k === 'sql') st = await sqlCell(X); else if (isWh(o)) X.add({ k: 'err', n: 'UnsupportedOperation', m: 'A SQL warehouse runs SQL cells only. Attach the notebook to serverless compute to run this cell.' }); else st = await DX.py.cell(X); if (out.some(y => y.k === 'err')) st = 'err'; } catch (e) { if (e && e.stop) st = 'stop'; else { console.error(e); st = 'err'; X.add({ k: 'err', n: e.name || 'Error', m: e.message || String(e) }); } }
     if (run.cut && st !== 'err') { st = 'stop'; } if (st === 'stop') add(out, { k: 'stop' }); set(st, { o: out.length }); if (st === 'err') r.err = c.id; keepOut(o, c.id); run.over = true; r.vat = Date.now(); save(); render(); return st;
   };
@@ -173,7 +173,7 @@
   const textOf = o => o.cells.map(c => c.t).join('\n');
   OB.kind('notebook', { l: 'Notebook', pl: 'Notebooks', icon: 'notebook', page: 'editor', route: o => 'editor/' + o.id, body: textOf, size: o => textOf(o).length, own, make: (w, f, then) => { const o = NB.make(w, { p: f.id }); if (then) then(o); else FR.open(w, o.id, 'home'); },
     // a copy keeps the results, but not the history
-    cloned: (w, o, c) => { c.cells.forEach((x, i) => { const from = o.cells[i]; x.id = cid(); if (OB.noOut) { delete x.run; return; } DX.store.load(okey(o, from.id)).then(L => { if (L) DX.store.put(okey(c, x.id), L); }); }); DX.audit(w, 'notebook', 'cloneNotebook', { notebookId: o.id, path: OB.path(w, o), clonedNotebookId: c.id, destinationPath: OB.path(w, c) }); },
-    renamed: (w, o) => DX.audit(w, 'notebook', 'renameNotebook', { notebookId: o.id, newName: o.n, parentPath: OB.path(w, OB.up(w, o)) }), trash: (w, o) => { if (RT.has(o.id)) NB.end(w, o, true); DX.audit(w, 'notebook', 'deleteNotebook', { notebookId: o.id, path: OB.path(w, o) }); }, back: (w, o) => DX.audit(w, 'notebook', 'restoreNotebook', { notebookId: o.id, path: OB.path(w, o) }),
+    cloned: (w, o, c) => { c.cells.forEach((x, i) => { const from = o.cells[i]; x.id = cid(); if (OB.noOut) { delete x.run; return; } DX.store.load(okey(o, from.id)).then(L => { if (L) DX.store.put(okey(c, x.id), L); }); }); DX.audit(w, 'notebook', 'cloneNotebook', { notebookId: o.file || o.id, path: OB.path(w, o), clonedNotebookId: c.id, destinationPath: OB.path(w, c) }); },
+    renamed: (w, o) => DX.audit(w, 'notebook', 'renameNotebook', { notebookId: o.file || o.id, newName: o.n, parentPath: OB.path(w, OB.up(w, o)) }), trash: (w, o) => { if (RT.has(o.id)) NB.end(w, o, true); DX.audit(w, 'notebook', 'deleteNotebook', { notebookId: o.file || o.id, path: OB.path(w, o) }); }, back: (w, o) => DX.audit(w, 'notebook', 'restoreNotebook', { notebookId: o.file || o.id, path: OB.path(w, o) }),
     gone: (w, o) => { DX.store.drop(`nb:${o.id}/`); DX.store.del(VK(o)); RT.delete(o.id); VER.delete(o.id); }, down: (o, w) => NB.downs ? NB.downs(w, o) : [] });
 })();
