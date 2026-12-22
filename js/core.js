@@ -88,7 +88,7 @@ function render() {
   document.title = (page.title || titleBits) === 'MyBDC' ? 'MyBDC' : (page.title || titleBits) + ' · MyBDC';
   document.body.dataset.shell = P.shell || 'classic';
   const key = JSON.stringify([ctx.product, titleBits, sub, !!jctx, nav && navSig(nav)]);
-  if (key !== shellKey || !$('#shell')) { shellKey = key; buildShell(P, ctx, nav, titleBits, sub, jctx); }
+  if (key !== shellKey || !$(P.frame || '#shell')) { shellKey = key; buildShell(P, ctx, nav, titleBits, sub, jctx); }
   else if (P.markNav) P.markNav(ctx, nav); else if (nav) selectNav(nav, ctx);
   if (P.notifications) { const n = P.notifications().filter(x => !x.read).length; const sb = $('#shell'); if (sb) sb.notificationsCount = n ? String(n) : ''; }
   const main = $('#main');

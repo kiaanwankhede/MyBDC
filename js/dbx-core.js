@@ -61,6 +61,7 @@
       if (!def) return { title: 'Page not found', html: `<div class="dpane">${DX.empty('map', 'Page not found', 'This address does not exist in the workspace.', btn('Go to the home page', () => DX.go(''), { k: 'primary' }))}</div>` };
       const r = def.draw(C); const p = typeof r === 'string' ? { html: r } : r; return { title: p.title || (typeof def.title === 'function' ? def.title(C) : def.title) || 'SAP Databricks', ...p, full: p.full ?? def.full, after: () => { if (def.after) def.after(C); if (p.after) p.after(C); DX.LAYERS.forEach(l => l.live && l.paint()); } };
     },
+    frame: '.dbx',
     drawShell(ctx) { document.body.dataset.look = ''; $('#app').innerHTML = '<div class="dbx"><header id="dtop"></header><div class="dbody"><nav id="dnav" aria-label="Main navigation"></nav><main class="main dmain" id="main"></main><aside id="dside" hidden></aside></div></div>'; this.markNav(ctx); },
     markNav() {
       const bare = !C || !st().in; $('.dbx').classList.toggle('bare', bare); if (bare) { paint($('#dtop'), ''); paint($('#dnav'), ''); return; }
