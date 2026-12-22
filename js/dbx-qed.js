@@ -12,7 +12,7 @@
   /* ---------- queries ---------- */
   QE.make = (w, x = {}) => { const n = `New Query ${stamp()}`; const q = OB.mk(w, 'query', { sql: '', all: true, lim: DX.ed().limit !== false, cat: w.cat || slug(w.name).replace(/-/g, '_'), sch: 'default', wh: '', prm: [], viz: [], tags: [], cm: [], vers: [], cred: 'viewer', p: x.p || OB.drafts(w).id, n: x.n || n, ...x }); if (!DX.uc(w).cat(q.cat)) q.cat = 'samples'; PM.sync(q); DX.audit(w, 'databrickssql', 'createQuery', { queryId: q.id }); return q; };
   DX.sqlOpen = (sql, o = {}) => { const w = DX.ctx().ws; const q = QE.make(w, { sql, ...(o.name ? { n: OB.free(w, OB.drafts(w).id, o.name) } : {}), ...(o.cat ? { cat: o.cat, sch: o.sch } : {}) }); FR.open(w, q.id, 'sql', () => { if (o.run) run(DX.ctx(), q, 'all'); }); return q; };
-  const fresh = (c, g, p) => { const q = QE.make(c.ws, p ? { p } : {}); FR.open(c.ws, q.id, g || 'sql', () => DX.codeReady().then(() => setTimeout(() => DX.codeFocus(K(q)), 60))); };
+  const fresh = (c, g, p) => { p = p || (g === 'home' && FR.folder(c)); const q = QE.make(c.ws, p ? { p } : {}); FR.open(c.ws, q.id, g || 'sql', () => DX.codeReady().then(() => setTimeout(() => DX.codeFocus(K(q)), 60))); };
   const dirty = QE.dirty = q => q.saved ? q.saved.sql !== q.sql : q.sql.trim() !== ''; const lvl = (w, q) => OB.lvl(w, q); const may = QE.may = (w, q, l) => lvl(w, q) >= OB.RANK[l];
   // who can put the draft into effect: with the credentials of the owner only the owner
   const maySave = (w, q) => q.cred === 'owner' ? q.own === DX.me(w) : may(w, q, 'MANAGE') || q.own === DX.me(w);

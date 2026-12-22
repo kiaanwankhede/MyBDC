@@ -47,7 +47,7 @@
   const clash = (w, f, o) => { if (f.cf) return; const end = g => () => { f.cf = null; g(); render(); }; f.cf = dlg({ title: 'Conflict detected', w: 560, noX: true, body: `<p>The file <b class="i">${esc(o.n)}</b> was changed outside the editor while you had it open. Do you want to load the latest version? What you typed since the last save gets lost then.</p>`, foot: [{ l: 'No, overwrite contents', id: 'feKeep', fn: end(() => flush(w, f, true)) }, { l: 'Yes, I would like to fetch the latest changes', k: 'primary', id: 'feTake', fn: end(() => { f.dirty = false; load(w, f); }) }], onClose: () => { f.cf = null; } }); };
   window.addEventListener('pagehide', () => { const c = DX.ctx && document.body.dataset.shell === 'dbx' && DX.ctx(); if (c && c.ws) FE.flushAll(c.ws); });
 
-  FE.fresh = (c, folder, n) => { const w = c.ws; const p = folder && OB.lvl(w, folder) >= 3 ? folder : OB.home(w); const o = WF.make(w, p.id, n || `New File ${NB.stamp()}.py`, ''); DX.audit(w, 'workspace', 'fileCreate', { path: OB.path(w, o) }); open(w, o); return o; };
+  FE.fresh = (c, folder, n) => { const w = c.ws; folder = folder || OB.get(w, FR.folder(c)); const p = folder && OB.lvl(w, folder) >= 3 ? folder : OB.home(w); const o = WF.make(w, p.id, n || `New File ${NB.stamp()}.py`, ''); DX.audit(w, 'workspace', 'fileCreate', { path: OB.path(w, o) }); open(w, o); return o; };
   const open = (w, o) => FR.open(w, o.id, 'home', () => DX.codeReady().then(() => setTimeout(() => DX.codeFocus(NB.key(st(w, o).g, { id: 'main' })), 80)));
 
   /* ---------- running ---------- */

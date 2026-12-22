@@ -36,7 +36,7 @@
 
   /* ---------- the notebook ---------- */
   NB.make = (w, x = {}) => { const lang = x.lang || DX.pref().nbLang || 'python'; const o = OB.mk(w, 'notebook', { lang, fmt: DX.ed().fmt === 'source' ? 'source' : 'ipynb', com: '', cells: [cell()], cm: [], ...(DX.nbEnv && DX.nbEnv.first(w) ? { env: DX.nbEnv.first(w) } : {}), ...x, n: x.n || `Untitled Notebook ${stamp()}`, p: x.p || OB.drafts(w).id }); DX.audit(w, 'notebook', 'createNotebook', { notebookId: o.file || o.id, path: OB.path(w, o) }); return o; };
-  NB.fresh = (c, g, p, x = {}) => { const o = NB.make(c.ws, { ...(p ? { p } : {}), ...x }); const r = rt(o); r.sel = o.cells[0].id; r.mode = 'edit'; FR.open(c.ws, o.id, 'home', () => DX.codeReady().then(() => setTimeout(() => DX.codeFocus(NB.key(o, o.cells[0])), 80))); return o; };
+  NB.fresh = (c, g, p, x = {}) => { p = p || FR.folder(c); const o = NB.make(c.ws, { ...(p ? { p } : {}), ...x }); const r = rt(o); r.sel = o.cells[0].id; r.mode = 'edit'; FR.open(c.ws, o.id, 'home', () => DX.codeReady().then(() => setTimeout(() => DX.codeFocus(NB.key(o, o.cells[0])), 80))); return o; };
   NB.key = (o, c) => `nb-${o.id}-${c.id}`; const okey = (o, id) => `nb:${o.id}/${id}`; NB.okey = okey;
   NB.touch = (w, o) => { o.upd = now(); o.by = DX.me(w); const r = rt(o); r.dirty = true; if (!r.modAt || Date.now() - r.modAt > 6e5) { r.modAt = Date.now(); DX.audit(w, 'notebook', 'modifyNotebook', { notebookId: o.file || o.id, path: OB.path(w, o) }); } NB.later(w, o); if (o.file) DX.fe.push(w, o); save(); };
   // while typing: save a little later, and keep a version now and then

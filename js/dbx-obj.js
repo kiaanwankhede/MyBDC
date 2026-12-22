@@ -129,7 +129,7 @@
 
   /* ---------- the tree beside an editor ---------- */
   // o: { c, cur (id of the open object), open(object) }
-  const T0 = w => { w.tree = w.tree || { on: true, root: '', open: [], sort: 'name' }; const t = w.tree; if (!t.root || !get(w, t.root) || binned(w, get(w, t.root))) t.root = home(w).id; return t; };
+  const T0 = w => { const t = DX.fr && DX.fr.tree(w) || (w.tree = w.tree || { on: true, root: '', open: [], sort: 'name' }); if (!t.root || !get(w, t.root) || binned(w, get(w, t.root))) t.root = home(w).id; return t; };
   OB.reveal = (w, o) => { const t = T0(w); const T = trail(w, o).slice(0, -1); const i = T.findIndex(x => x.id === t.root); if (i < 0 || !t.on) t.root = T.length ? T[T.length - 1].id : ROOT; else t.open = [...new Set([...t.open, ...T.slice(i + 1).map(x => x.id)])]; save(); };
   OB.tree = o => {
     const w = o.c.ws; const t = T0(w); const r = get(w, t.root); const R = []; const cur = o.cur && get(w, o.cur); const setRoot = f => { t.root = f.id; save(); render(); }; const tog = f => { t.open = t.open.includes(f.id) ? t.open.filter(x => x !== f.id) : [...t.open, f.id]; save(); render(); };

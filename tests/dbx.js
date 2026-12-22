@@ -205,6 +205,17 @@ module.exports = test => {
     await d.click('#dqPlus'); await d.item('Create new file'); await p.waitForSelector('.cm-content'); await put('# Databricks notebook source\nprint(1)'); await d.click('.dqtab.on .dqx'); await d.go('workspace'); await d.has('New File 20'); await d.has('Notebook', '.dwb');
   });
 
+  dbx('spaces: create, switch, move tabs, folder, search, delete', async (d, h, p) => {
+    await d.start('editor'); await d.has('Home', '#dqGrp'); const make = n => p.evaluate(n => { const w = DX.ctx().ws; DX.fr.open(w, DX.wf.make(w, DX.ob.home(w).id, n, 'x = 1').id, 'home'); }, n); await make('alpha.py'); await make('beta.py'); await d.has('beta.py', '.dqtabs'); const list = async () => { await d.click('#dqGrp'); await h.wait(150); };
+    // the open tabs become a new space with its own folder
+    await list(); await d.click('#spMv'); await d.click('#spNew2'); await d.click('#spOk'); await d.has('Enter a name', '.ddlg'); await d.fill('#spName', 'Cash flow'); await d.click('.spcs button >> nth=2'); await d.click('#spFold'); await h.wait(150); await d.click('.dpickd >> text=Create folder'); await d.fill('#obName', 'Flow'); await d.click('#obOk'); await d.click('#pkOk'); await d.has('/Flow', '.ddlg'); await d.click('#spOk'); await d.has('Cash flow', '#dqGrp'); await d.has('alpha.py', '.dqtabs');
+    await d.click('#dqPlus'); await d.item('Create new file'); await h.wait(400); await d.click('#dqL-files'); await d.has('New File 20', '.dqs.l'); await d.not('beta.py', '.dqs.l'); await p.keyboard.press('Control+p'); await h.wait(150); await d.has('Flow', '.dqsd'); await d.has('New File 20', '.dqsl'); await d.not('beta.py', '.dqsl'); await d.esc();
+    // Home is empty now; the browser tab remembers its space
+    await list(); await d.click('.spr >> text=Home'); await d.has('Edit notebooks and files'); await d.not('alpha.py', '.dqtabs'); await list(); await d.click('.spr >> text=Cash flow'); await p.reload(); await h.wait(900); await d.has('Cash flow', '#dqGrp'); await d.has('alpha.py', '.dqtabs');
+    // name, pin and delete in the fly-out
+    await list(); await d.click('.spr:has-text("Cash flow") .spch'); await d.fill('#spN', 'Cash flow 2026'); await d.has('Cash flow 2026', '#dqGrp'); await d.click('#spPin'); await d.has('Unpin', '.spfly'); await d.click('#spKill'); await d.has('3 saved tabs', '.ddlg'); await d.click('#spDel'); await d.note('Space deleted'); await d.has('Home', '#dqGrp'); await d.go('workspace'); await d.has('alpha.py', '.dwb');
+  });
+
   dbx('serverless usage policies', async (d, h, p) => {
     await d.start('settings/compute'); await d.click('#polMan'); await d.click('#poNew'); await d.click('#poOk'); await d.has('Enter', '.ddlg'); await d.fill('#poN', 'forecast-team'); await d.fill('#poK0', 'team'); await d.fill('#poV0', 'forecasting'); await d.click('#poOk'); await d.has('forecasting'); await d.tab('Permissions'); await d.has('Manager');
     await p.evaluate(() => { DX.nb.fresh(DX.ctx(), 0, '', { lang: 'sql', n: 'With tags', cells: [DX.nb.cell('SELECT 1')] }); }); await h.wait(600); await d.click('[id^="dqR-env"]'); await d.has('forecast-team', '.nvp'); await p.click('[id^=nbRunAll]'); await over(h, p);
