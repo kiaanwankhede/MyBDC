@@ -31,11 +31,11 @@
   // { catalog name: { dp, share, prov, cmt, at, bind, schemas } }; a.mnt = { share: [catalog names] } when somebody changed them
   const SHC = new Map();
   DX.shares = (a, all) => {
-    const l = S.acc ? S.acc.filter(r => r.target === a.sys && r.inst === 'Installed') : []; const sig = JSON.stringify([l.map(r => [r.dp, r.loc, r.start]), a.mnt, a.ws.map(w => w.name + w.key), all]); const c = SHC.get(a.id + !!all); if (c && c.sig === sig) return c.v;
+    const l = S.acc ? S.acc.filter(r => r.target === a.sys && r.inst === 'Installed') : []; const sig = JSON.stringify([l.map(r => [r.dp, r.loc, r.start]), a.mnt, a.mntOff, a.ws.map(w => w.name + w.key), all]); const c = SHC.get(a.id + !!all); if (c && c.sig === sig) return c.v;
     const g = new Map(); l.forEach(r => { if (!g.has(r.dp)) g.set(r.dp, []); g.get(r.dp).push(r); }); const v = {}; const used = {};
-    g.forEach((rs, dp) => { const [n, src] = dp.split('@'); let share = n.toLowerCase() + '_share'; if (used[share]) share = `${n.toLowerCase()}_${provOf(B.sys(src) || { name: src })}_share`; used[share] = 1; const s = B.sys(src) || { name: src, type: '' }; const names = (a.mnt && a.mnt[share]) || [share]; const own = OWN_DPS.find(o => o.n === n);
+    g.forEach((rs, dp) => { const [n, src] = dp.split('@'); let share = n.toLowerCase() + '_share'; if (used[share]) share = `${n.toLowerCase()}_${provOf(B.sys(src) || { name: src })}_share`; used[share] = 1; const s = B.sys(src) || { name: src, type: '' }; const last = Math.max(...rs.map(r => +new Date(r.start || r.on))); const m = a.mnt && a.mnt[share]; const names = m && (m.length || last < ((a.mntOff || {})[share] || 0)) ? m : [share]; const own = OWN_DPS.find(o => o.n === n);
       const x = { dp: n, src, share, prov: provOf(s), provT: s.type, cmt: `${own ? own.label : dpLabel(n)}: data product of ${s.name}`, at: Math.min(...rs.map(r => +new Date(r.start || r.on))), bind: a.ws.filter(w => rs.some(r => r.loc === w.name)).map(w => w.key), schemas: {} }; x.schemas[n.toLowerCase()] = tablesOf(n, names[0] || share);
-      if (all) v[share] = { ...x, names }; else names.forEach(c2 => { v[c2] = x; }); });
+      if (all) v[share] = { ...x, names }; else names.forEach(c2 => { v[c2] = v[c2] ? { ...v[c2], cmt: `${v[c2].cmt}; ${x.cmt}`, schemas: { ...v[c2].schemas, ...x.schemas } } : x; }); });
     SHC.set(a.id + !!all, { sig, v }); return v;
   };
 
@@ -46,18 +46,20 @@
   DX.uc = w => {
     const f = DX.find(w.key); const a = f.a; const st = state(a); let u = UCS.get(w.id);
     if (!u || u.uc !== st) {
-      const env = { uc: st, shares: {}, get ws() { return w; }, get me() { return S.me.email; }, get admin() { return DX.isAdmin(w); }, get metaAdmin() { return DX.accAdmin(a); }, get groups() { return Object.fromEntries(a.groups.map(g => [g.n, g.m])); }, region: `${a.cloud}:${a.region}`, metaId: a.meta.id, now: () => Date.now(),
+      const env = { uc: st, shares: {}, get ws() { return w; }, get me() { return S.me.email; }, get admin() { return DX.isAdmin(w); }, get metaAdmin() { return DX.accAdmin(a); }, get groups() { return Object.fromEntries(a.groups.map(g => [g.n, g.m])); }, store: DXFI.store, region: `${a.cloud}:${a.region}`, metaId: a.meta.id, now: () => Date.now(),
         rows: { get: k => get('r:' + k), put: (k, v) => put('r:' + k, v), del: k => del('r:' + k) }, file: { get: k => get('f:' + k), put: (k, v) => put('f:' + k, v), del: k => del('f:' + k) },
         sys: (k, cols) => DX.sys[k] ? DX.sys[k](a, cols, w) : [], principal: n => n === 'account users' || n === 'admins' || n === u.admins || a.users.some(x => x.mail === n) || a.groups.some(g => g.n === n) || a.sps.some(p => p.id === n || p.name === n), users: () => a.users.filter(x => x.active).map(x => x.mail), uid: uidOf,
-        provs: () => DX.provs(a), mount: (n, path, pos) => { const p = path.map(x => x.toLowerCase()); const x = Object.values(DX.shares(a, true)).find(y => y.share === p[1] && y.prov === p[0]); if (!x) DXL.fail('SHARE_NOT_FOUND', `Share '${path.join('.')}' does not exist.`, pos && pos.pos, '42704'); a.mnt = a.mnt || {}; a.mnt[x.share] = [...(a.mnt[x.share] || [x.share]), n]; fresh(u, a); },
-        rename: (from, to) => { const x = Object.values(DX.shares(a, true)).find(y => y.names.includes(from)); if (!x) return null; a.mnt = a.mnt || {}; a.mnt[x.share] = x.names.map(n => n === from ? to : n); if (st.ovl[from]) { st.ovl[to] = st.ovl[from]; delete st.ovl[from]; } fresh(u, a); return [to]; } };
+        provs: () => DX.provs(a), mount: (n, path, pos) => { const p = path.map(x => x.toLowerCase()); const x = Object.values(DX.shares(a, true)).find(y => y.share === p[1] && y.prov === p[0]); if (!x) DXL.fail('SHARE_NOT_FOUND', `Share '${path.join('.')}' does not exist.`, pos && pos.pos, '42704'); const nw = !DX.shares(a)[n]; a.mnt = a.mnt || {}; a.mnt[x.share] = [...x.names.filter(y => y !== n), n]; if (nw) st.ovl[n] = { owner: S.me.email, by: S.me.email, updBy: S.me.email, at: Date.now(), upd: Date.now(), bind: null, grants: {} }; fresh(u, a); },
+        unmount: n => { a.mnt = a.mnt || {}; a.mntOff = a.mntOff || {}; Object.values(DX.shares(a, true)).filter(y => y.names.includes(n)).forEach(x => { a.mnt[x.share] = x.names.filter(y => y !== n); a.mntOff[x.share] = Date.now(); }); Object.keys(st.ovl).filter(k => k === n || k.startsWith(n + '.')).forEach(k => { delete st.ovl[k]; }); fresh(u, a); },
+        rename: (from, to) => { const L = Object.values(DX.shares(a, true)).filter(y => y.names.includes(from)); if (!L.length) return null; a.mnt = a.mnt || {}; L.forEach(x => { a.mnt[x.share] = x.names.map(n => n === from ? to : n); }); if (st.ovl[from]) { st.ovl[to] = st.ovl[from]; delete st.ovl[from]; } fresh(u, a); return [to]; } };
       u = DXUC.make(env); u.files = DXFI.make(u); UCS.set(w.id, u);
     }
     fresh(u, a); return u;
   };
   const fresh = (u, a) => { const s = DX.shares(a); if (u.env.shares !== s) { u.env.shares = s; u.bump(); } };
   DX.accAdmin = a => a.users.some(x => x.mail === S.me.email && x.admin);
-  DX.provs = a => { const m = new Map(); Object.values(DX.shares(a, true)).forEach(x => { const p = m.get(x.prov) || { n: x.prov, at: x.at, by: 'System user', cmt: x.provT, auth: 'DATABRICKS', shares: [] }; p.shares.push(x); p.at = Math.min(p.at, x.at); m.set(x.prov, p); }); return [...m.values()]; };
+  // providers: every SAP application in the same formation as this SAP Databricks system, also when it shares nothing yet
+  DX.provs = a => { const m = new Map(); const F = S.formations.filter(f => f.systems.includes(a.sys)); S.systems.filter(s => s.source && F.some(f => f.systems.includes(s.id))).forEach(s => m.set(provOf(s), { n: provOf(s), at: +new Date(s.on || a.at || Date.UTC(2026, 7, 3, 6)), by: 'System user', cmt: s.type, auth: 'OIDC_FEDERATION', sys: s.id, shares: [] })); Object.values(DX.shares(a, true)).forEach(x => { const p = m.get(x.prov) || { n: x.prov, at: x.at, by: 'System user', cmt: x.provT, auth: 'OIDC_FEDERATION', shares: [] }; p.shares.push(x); p.at = Math.min(p.at, x.at); m.set(x.prov, p); }); return [...m.values()]; };
 
   /* ---------- sessions and statements ---------- */
   const SES = new Map(); DX.aiFns = DX.aiFns || {}; DX.tvfs = DX.tvfs || {};
