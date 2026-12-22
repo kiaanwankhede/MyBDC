@@ -32,9 +32,26 @@ saved only in your browser. To start again, open the profile menu (top right) an
 | Capacity Unit Estimator | Estimate capacity units for a landscape, export and import it as a file, print it as PDF |
 | Several cockpits | A cockpit that you provision yourself opens empty and gets its own formations, content, catalog and users. *Switch Tenant* in the profile menu changes between them |
 
+### SAP Databricks (its own look, light and dark)
+
+Notebooks, the SQL editor, jobs and the machine learning screens are being built now. These areas are ready:
+
+| Area | What you can do |
+|---|---|
+| Log in and home | Log in as the practice user, choose a workspace, search, see suggestions, favorites, popular objects and recents |
+| Catalog Explorer | Find the data products of the cockpit as catalogs. Create catalogs, schemas, tables, views, volumes and functions, upload files, turn files into tables, read comments, history, lineage and insights, profile data quality |
+| Sample data | Ask questions about a table in plain English, see the SQL statement and the answer, sort, filter, profile and download the rows |
+| Permissions and governance | Grant and revoke privileges, request access, row filters and column masks, governed tags, policies by tag, data classification |
+| Sharing | Create shares and recipients, look at providers, mount a share as a catalog |
+| External data | External locations with a dummy AWS console (CloudFormation quickstart, IAM role), credentials, external metadata |
+| Search | Quick search (Ctrl + P) and a results page with filters |
+| Settings | 12 pages: appearance, users, groups, service principals, security, warehouses, packages, base environments for Python, tokens, Git, notification destinations, previews. Act as a role |
+| SQL behind it | About 400 SQL functions and the statements for tables, views, Delta history, grants, tags and policies run in the browser, with the error messages of the real product |
+
 ## For developers
 
-- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/xlsx-lite.js` the Excel reader, `js/bdc-*.js` the cockpit, `js/me-*.js` SAP for Me.
+- Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/xlsx-lite.js` the Excel reader, `js/bdc-*.js` the cockpit, `js/me-*.js` SAP for Me, `js/dbx-*.js` SAP Databricks (`dbx-core.js` the frame, `dbx-ui.js` its controls, `dbx-sql*.js` the SQL engine, `dbx-uc.js` Unity Catalog, `dbx-gen.js` the sample data).
 - `vendor/ui5.js` is a bundle of SAP's open-source UI5 Web Components (Apache-2.0). Rebuild it with `npm ci && npm run build` in `tools/ui5`.
-- Tests: `node tests/flows.js [name filter]` (needs Playwright).
+- `js/dbx-icons.js` has icons of Lucide (ISC licence).
+- Tests: `node tests/flows.js [name filter]` clicks through the screens (needs Playwright), `node tests/sql.js` checks the SQL engine (needs only Node).
 - What is guessed because no public source shows it: [GUESSES.md](GUESSES.md).

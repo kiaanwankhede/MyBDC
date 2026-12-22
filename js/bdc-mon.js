@@ -7,7 +7,7 @@ B.pages.landscape = () => ({ cls: 'opage', title: BAR_L.label, bar: [BAR_L], htm
     { h: '', f: s => s.source ? btn('Test Connection', () => B.testConn(s), 'ghost') : '' }], f.systems.map(B.sys), { id: 'land-' + f.id })).join('') + '</div>' });
 // a new cockpit has no systems yet
 B.noForm = () => `<ui5-illustrated-message name="NoData" title-text="No systems are connected" subtitle-text="Create a formation with this cockpit and your business applications in SAP for Me.">${btn('Open SAP for Me', () => go('#/forme/bdc/landscape/formations'), 'primary')}</ui5-illustrated-message>`;
-B.openSystem = s => { if (s.type === T_BDC) return go('#/bdc/home'); const sol = S.forme.sols.find(x => x.sys === s.id);
+B.openSystem = s => { if (s.type === T_BDC) return go('#/bdc/home'); if (s.type === T_DBX) return go(DX.entry(s.id)); const sol = S.forme.sols.find(x => x.sys === s.id);
   infoDlg(s.name, B.facts([['System Type', esc(s.type)], ['URL', esc(s.url)], ['Formation', esc(Me.inForms(s.id).map(f => f.name).join(', ')) || '-'], ...(s.dc ? [['Data Center', esc(dcName(s.dc))]] : []), ...(s.full ? [['Version', esc(s.full)]] : [])]) + (sol ? `<p>${Me.link('Show the solution in SAP for Me', () => { $$('ui5-dialog[open]').forEach(d => { d.open = false; }); go(Me.url('resources', 't-' + sol.id)); })}</p>` : '')); };
 B.testConn = s => {
   const { d, close } = dialogShell('Test Connection', 'sm');

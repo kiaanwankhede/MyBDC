@@ -139,7 +139,7 @@ test('access: request, approve, install, end', async (h, p) => {
   await h.select('loc', 'bestrun-ml'); await h.fill('c', 'Cost forecast'); await h.check('ok'); await h.ok('Send'); await h.wait(300); let s = await h.state(); await h.expect(s.acc[0].dp === 'CostCenter@s4' && s.acc[0].status === 'Awaiting Approval', 'request is saved'); const id = s.acc[0].id;
   await h.go('#/bdc/gov/access?id=' + id); await h.btn('Approve'); await h.fill('c', 'Fine'); await h.ok('Approve'); s = await h.state(); await h.expect(s.acc.find(r => r.id === id).status === 'Current', 'approved');
   await h.go('#/bdc/access?tab=agr&id=' + id); await h.has('Not Installed'); await h.btn('Install Data Product'); await h.ok('Install'); await p.waitForFunction(() => /Installation Status:\s*Installed/.test(document.querySelector('.apane').innerText), null, { timeout: 15000 });
-  await h.btn('Open Data Product'); await h.has('costcenter_v1', 'dlg'); await h.ok('Close'); await p.locator('.apane .otabs a', { hasText: 'Activity' }).click(); await h.wait(300); await h.has('approved the access request');
+  await h.btn('Open Data Product'); await h.has('costcenter_share', 'dlg'); await h.ok('Close'); await p.locator('.apane .otabs a', { hasText: 'Activity' }).click(); await h.wait(300); await h.has('approved the access request');
   await h.icon('End Agreement'); await h.has('only agreement', 'dlg'); await h.ok('End'); s = await h.state(); await h.expect(s.acc.find(r => r.id === id).inst === 'Not Installed', 'uninstalled');
 });
 test('governance: reject, auto-approval, terms, domain', async (h, p) => {
@@ -250,6 +250,8 @@ test('phone width', async (h, p) => {
   await p.setViewportSize({ width: 390, height: 800 });
   for (const r of ['#/', '#/bdc', '#/bdc/content', '#/bdc/content/i-wci', '#/bdc/landscape', '#/bdc/monitoring', '#/bdc/monitoring/dp/Supplier%40s4', '#/bdc/catalog', '#/bdc/catalog/dp/Customer%40s4', '#/bdc/catalog?c=asset', '#/bdc/catalog/asset/dsp%3ASAP_WCI%3ASAP_FI_AM_WorkingCapital', '#/bdc/catalog/term/t1', '#/bdc/catalog/tags?h=h1', '#/bdc/catalog/template', '#/bdc/extract', '#/bdc/extract/dsp', '#/bdc/extract/sac?tab=log', '#/bdc/access', '#/bdc/gov/access', '#/bdc/gov/domains', '#/bdc/gov/products', '#/bdc/gov/products?tab=tc', '#/bdc/users', '#/bdc/roles', '#/bdc/roles/BD%20Viewer', '#/bdc/activities', '#/bdc/admin', '#/bdc/admin/security', '#/bdc/admin/notif', '#/forme', '#/forme/portfolio', '#/forme/systems', '#/forme/contacts', '#/forme/status', '#/forme/bdc', '#/forme/bdc/apps', '#/forme/bdc/solutions', '#/forme/bdc/resources', '#/forme/bdc/landscape', '#/forme/bdc/landscape/formations', '#/forme/bdc/landscape/consent', '#/forme/bdc/quota', '#/forme/estimator']) { await h.go(r); await h.expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth + 1), 'no sideways scrolling on ' + r); }
 });
+
+require('./dbx.js')(test);
 
 process.on('unhandledRejection', () => {}); // a download that never came is reported by the failed step before it
 (async () => {

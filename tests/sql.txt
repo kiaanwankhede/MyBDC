@@ -1,0 +1,1306 @@
+=== queries
+> SELECT 1+1 AS a, 'x' || 'y', 7/2, 7 div 2, 5 % 3, 1.5*2, date'2026-01-31' + interval 1 month
+   a:int | concat(x, y):string | (7 / 2):double | (7 div 2):bigint | (5 % 3):int | (1.5 * 2):decimal(13,1) | (DATE '2026-01-31' + INTERVAL 1 MONTH):date
+   2 | xy | 3.5 | 3 | 2 | 3.0 | 2026-02-28
+> SELECT * FROM companycode_share.companycode.companycode LIMIT 3
+   CompanyCode:string | CompanyCodeName:string | CityName:string | Country:string | Currency:string
+   1000 | BestRun AG | Frankfurt | DE | EUR
+   1010 | BestRun Germany GmbH | Berlin | DE | EUR
+   1110 | BestRun UK Ltd | London | GB | GBP
+> SELECT CompanyCode, sum(AmountInCompanyCodeCurrency) total, count(*) n FROM cashflow_share.cashflow.cashflow WHERE PostingDate IS NOT NULL GROUP BY CompanyCode ORDER BY total DESC LIMIT 5
+   CompanyCode:string | total:decimal(33,2) | n:bigint
+   3110 | 20867046286.39 | 274
+   4210 | 4486064005.42 | 273
+   1510 | 4085322070.54 | 270
+   4110 | 3681059213.06 | 275
+   1810 | 2930631235.01 | 275
+> SELECT date_trunc('MONTH', PostingDate) AS m, round(sum(AmountInCompanyCodeCurrency),0) s FROM cashflow_share.cashflow.cashflow WHERE PostingDate BETWEEN '2026-01-01' AND '2026-06-30' GROUP BY ALL ORDER BY 1
+   m:timestamp | s:decimal(32,0)
+   2026-01-01 00:00:00 | 1166794795
+   2026-02-01 00:00:00 | 1078225360
+   2026-03-01 00:00:00 | 2111019141
+   2026-04-01 00:00:00 | 810055421
+   2026-05-01 00:00:00 | 1686801957
+   2026-06-01 00:00:00 | 1883279616
+> SELECT c.CompanyCode, c.CompanyCodeName, count(*) FROM cashflow_share.cashflow.cashflow f JOIN companycode_share.companycode.companycode c ON f.CompanyCode = c.CompanyCode GROUP BY c.CompanyCode, c.CompanyCodeName HAVING count(*) > 100 ORDER BY 3 DESC, 1 LIMIT 4
+   CompanyCode:string | CompanyCodeName:string | count(1):bigint
+   2110 | BestRun Espana SL | 291
+   3510 | BestRun Saudi Arabia Ltd | 288
+   1610 | BestRun Brasil Ltda | 285
+   1110 | BestRun UK Ltd | 284
+> SELECT * FROM VALUES (1,'a'),(2,'b'),(3,NULL) AS t(id, name) WHERE name IS NOT NULL
+   id:int | name:string
+   1 | a
+   2 | b
+> SELECT id, name, row_number() OVER (ORDER BY id DESC) rn, sum(id) OVER (ORDER BY id) run, lag(id) OVER (ORDER BY id) l FROM VALUES (1,'a'),(2,'b'),(3,'a') AS t(id, name) ORDER BY id
+   id:int | name:string | rn:int | run:bigint | l:int
+   1 | a | 3 | 1 |
+   2 | b | 2 | 3 | 1
+   3 | a | 1 | 6 | 2
+> SELECT name, sum(id) FROM VALUES (1,'a'),(2,'b'),(3,'a') AS t(id, name)
+   ERROR [MISSING_AGGREGATION] The non-aggregating expression "name" is based on columns which are not participating in the GROUP BY clause.
+   Add the columns or the expression to the GROUP BY, aggregate the expression, or use "any_value(name)" if you do not care which of the values within a group is returned. SQLSTATE: 42803; line 1 pos 7
+> SELECT nam FROM VALUES (1,'a') AS t(id, name)
+   ERROR [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `nam` cannot be resolved. Did you mean one of the following? [`t`.`name`, `t`.`id`]. SQLSTATE: 42703; line 1 pos 7
+> SELECT * FROM nosuch
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `nosuch` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 14
+> SELECT explode(array(1,2,3)) AS x
+   x:int
+   1
+   2
+   3
+> SELECT t.id, x.col FROM VALUES (1, array('a','b')),(2, array()) AS t(id, l) LATERAL VIEW OUTER explode(l) x AS col
+   id:int | col:string
+   1 | a
+   1 | b
+   2 |
+> WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM r WHERE n < 5) SELECT * FROM r
+   n:int
+   1
+   2
+   3
+   4
+   5
+> SELECT * FROM (SELECT 'A' k, 1 v UNION ALL SELECT 'B', 2 UNION ALL SELECT 'A', 5) PIVOT (sum(v) FOR k IN ('A','B'))
+   A:bigint | B:bigint
+   6 | 2
+> SELECT (SELECT max(id) FROM VALUES (1),(4) AS a(id)) AS m, EXISTS(SELECT 1 FROM VALUES (1) AS b(z) WHERE z = 2) e
+   m:int | e:boolean
+   4 | false
+> SELECT c.CompanyCode, (SELECT count(*) FROM cashflow_share.cashflow.cashflow f WHERE f.CompanyCode = c.CompanyCode) n FROM companycode_share.companycode.companycode c ORDER BY 1 LIMIT 3
+   CompanyCode:string | n:bigint
+   1000 | 272
+   1010 | 273
+   1110 | 284
+> SELECT filter(array(1,2,3,4), x -> x % 2 = 0) f, transform(array(1,2), (x, i) -> x * i) t, aggregate(array(1,2,3), 0, (a, x) -> a + x) s
+   f:array<int> | t:array<int> | s:int
+   [2, 4] | [0, 2] | 6
+> SELECT '{"a":{"b":[1,2]}}':a.b[0] AS b
+   b:string
+   1
+> SELECT 1/0
+   ERROR [DIVIDE_BY_ZERO] Division by zero. Use `try_divide` to tolerate divisor being 0 and return NULL instead. If necessary set "ansi_mode" to "false" to bypass this error. SQLSTATE: 22012
+> SELECT CAST('abc' AS INT)
+   ERROR [CAST_INVALID_INPUT] The value 'abc' of the type "STRING" cannot be cast to "INT" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malformed input and return NULL instead. SQLSTATE: 22018
+> SELECT try_cast('abc' AS INT) c, coalesce(NULL, 3) d, nvl2(NULL,1,2) e, if(1>2,'y','n') f
+   c:int | d:int | e:int | f:string
+    | 3 | 2 | n
+> SELECT current_user(), current_catalog(), current_schema()
+   current_user():string | current_catalog():string | current_schema():string
+   alex.archer@bestrun.example | bestrun_ml | default
+> SELECT a.id, b.v FROM VALUES (1),(2) a(id) LEFT JOIN VALUES (1,'x') b(id,v) USING (id)
+   id:int | v:string
+   1 | x
+   2 |
+> SELECT id AS k, k*2 AS d FROM range(3)
+   k:bigint | d:bigint
+   0 | 0
+   1 | 2
+   2 | 4
+> SELECT count(DISTINCT CompanyCode) c, min(PostingDate), max(PostingDate) FROM cashflow_share.cashflow.cashflow
+   c:bigint | min(PostingDate):date | max(PostingDate):date
+   38 | 1900-01-01 | 9999-12-31
+> WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM r WHERE n < 5) SELECT * FROM r
+   n:int
+   1
+   2
+   3
+   4
+   5
+> SELECT Country, Currency, count(*) n, grouping_id() g FROM companycode_share.companycode.companycode WHERE Country IN ('DE','US','IN') GROUP BY ROLLUP(Country, Currency) ORDER BY ALL
+   Country:string | Currency:string | n:bigint | g:bigint
+    |  | 7 | 3
+   DE |  | 3 | 1
+   DE | EUR | 3 | 0
+   IN |  | 2 | 1
+   IN | INR | 2 | 0
+   US |  | 2 | 1
+   US | USD | 2 | 0
+> SELECT Country, count(*) n FROM companycode_share.companycode.companycode GROUP BY CUBE(Country) ORDER BY n DESC, Country LIMIT 3
+   Country:string | n:bigint
+    | 38
+   DE | 3
+   IN | 2
+> SELECT CompanyCode, PostingDate, AmountInCompanyCodeCurrency a FROM cashflow_share.cashflow.cashflow WHERE CompanyCode='1000' AND PostingDate>'2026-11-01' QUALIFY row_number() OVER (PARTITION BY month(PostingDate) ORDER BY AmountInCompanyCodeCurrency DESC) = 1 ORDER BY PostingDate
+   CompanyCode:string | PostingDate:date | a:decimal(23,2)
+   1000 | 2026-11-19 | 3358687.82
+   1000 | 2026-12-14 | 3077229.16
+> SELECT id*2 AS d, d+1 AS e FROM range(2)
+   d:bigint | e:bigint
+   0 | 1
+   2 | 3
+> SELECT * EXCEPT (CityName, Country), upper(CityName) AS CITY FROM companycode_share.companycode.companycode WHERE CompanyCode < '1011'
+   CompanyCode:string | CompanyCodeName:string | Currency:string | CITY:string
+   1000 | BestRun AG | EUR | FRANKFURT
+   1010 | BestRun Germany GmbH | EUR | BERLIN
+> SELECT a.id, b.id FROM range(3) a FULL OUTER JOIN range(2,5) b ON a.id=b.id ORDER BY 1 NULLS LAST, 2
+   id:bigint | id:bigint
+   0 |
+   1 |
+   2 | 2
+    | 3
+    | 4
+> SELECT * FROM range(5) a LEFT ANTI JOIN range(2,4) b ON a.id=b.id
+   id:bigint
+   0
+   1
+   4
+> SELECT * FROM range(3) NATURAL JOIN range(1,4)
+   id:bigint
+   1
+   2
+> SELECT id FROM range(3) INTERSECT SELECT id FROM range(1,9) ORDER BY id DESC
+   id:bigint
+   2
+   1
+> SELECT id FROM range(3) EXCEPT SELECT 1
+   id:bigint
+   0
+   2
+> SELECT * FROM VALUES ('x',1,2),('y',3,NULL) t(k,q1,q2) UNPIVOT (v FOR q IN (q1, q2 AS second))
+   k:string | q:string | v:int
+   x | q1 | 1
+   x | second | 2
+   y | q1 | 3
+> SELECT struct(1 AS a, 'b' AS b) s, s.a, named_struct('x', array(1,2)).x[1] y, map('k', 5)['k'] m
+   s:struct<a:int,b:string> | a:int | y:int | m:int
+   {1, b} | 1 | 2 | 5
+> SELECT collect_list(id) l, max_by(id, -id) m, percentile(id, 0.5) p, listagg(id, ',') WITHIN GROUP (ORDER BY id DESC) z FROM range(5)
+   l:array<bigint> | m:bigint | p:double | z:string
+   [0, 1, 2, 3, 4] | 0 | 2.0 | 4,3,2,1,0
+> SELECT id, sum(id) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) s, avg(id) OVER w a, ntile(2) OVER (ORDER BY id) n FROM range(5) WINDOW w AS (PARTITION BY id % 2)
+   id:bigint | s:bigint | a:double | n:int
+   0 | 1 | 2.0 | 1
+   1 | 3 | 2.0 | 1
+   2 | 6 | 2.0 | 1
+   3 | 9 | 2.0 | 2
+   4 | 7 | 2.0 | 2
+> SELECT * FROM companycode_share.companycode.companycode c WHERE EXISTS (SELECT 1 FROM cashflow_share.cashflow.cashflow f WHERE f.CompanyCode=c.CompanyCode AND f.AmountInCompanyCodeCurrency > 300000000) ORDER BY 1
+   CompanyCode:string | CompanyCodeName:string | CityName:string | Country:string | Currency:string
+   3110 | BestRun Korea Ltd | Seoul | KR | KRW
+   4110 | BestRun Argentina SA | Buenos Aires | AR | ARS
+   4210 | BestRun Chile SpA | Santiago | CL | CLP
+> SELECT CompanyCode FROM companycode_share.companycode.companycode c WHERE CompanyCode NOT IN (SELECT CompanyCode FROM cashflow_share.cashflow.cashflow WHERE PostingDate IS NOT NULL) LIMIT 5
+   CompanyCode:string
+> SELECT c.CompanyCode, x.m FROM companycode_share.companycode.companycode c, LATERAL (SELECT max(PostingDate) m FROM cashflow_share.cashflow.cashflow f WHERE f.CompanyCode=c.CompanyCode AND year(PostingDate) < 2100) x ORDER BY 1 LIMIT 2
+   CompanyCode:string | m:date
+   1000 | 2026-12-14
+   1010 | 2026-12-14
+> SELECT table_schema, table_name, table_type FROM bestrun_ml.information_schema.tables ORDER BY ALL LIMIT 5
+   table_schema:string | table_name:string | table_type:string
+   cash_flow | prepared_cash_flow_time_series | MANAGED
+   clustering | company_code_clusters | MANAGED
+   information_schema | abac_policy_definitions | VIEW
+   information_schema | catalog_privileges | VIEW
+   information_schema | catalog_tags | VIEW
+> SELECT Country c FROM companycode_share.companycode.companycode GROUP BY c ORDER BY count(*) DESC, c LIMIT 2
+   c:string
+   DE
+   IN
+> SELECT DISTINCT Country FROM companycode_share.companycode.companycode ORDER BY Country LIMIT 3
+   Country:string
+   AE
+   AR
+   AT
+> SELECT to_eur(110, 'USD') e, bestrun_ml.default.to_eur(100,'EUR')
+   e:double | bestrun_ml.default.to_eur(100, EUR):double
+   99.99999999999999 | 100.0
+> SELECT id, CASE WHEN id=0 THEN 'zero' WHEN id=1 THEN 'one' ELSE 'many' END w FROM range(3)
+   id:bigint | w:string
+   0 | zero
+   1 | one
+   2 | many
+> SELECT date_format(current_date(),'yyyy') y, datediff(date'2026-03-01', date'2026-02-01') d, last_day('2026-02-10') l, add_months('2026-01-31',1) a
+   y:string | d:int | l:date | a:date
+   2026 | 28 | 2026-02-28 | 2026-02-28
+> SELECT * FROM VALUES (1,2),(3) t
+   ERROR [INVALID_INLINE_TABLE.NUM_COLUMNS_MISMATCH] Invalid inline table. Inline table expected 2 columns but found 1 columns in row 1. SQLSTATE: 42000
+> SELECT max(sum(id)) FROM range(2)
+   ERROR [NESTED_AGGREGATE_FUNCTION] It is not allowed to use an aggregate function in the argument of another aggregate function. Please use the inner aggregate function in a sub-query. SQLSTATE: 42607; line 1 pos 11
+> SELECT id FROM range(3) WHERE sum(id) > 1
+   ERROR [INVALID_WHERE_CONDITION] The WHERE condition "(sum(id) > 1)" contains invalid expressions: sum(id).
+   Rewrite the query to avoid window functions, aggregate functions, and generator functions in the WHERE clause. SQLSTATE: 42903; line 1 pos 30
+> SELECT id FROM range(3) WHERE row_number() OVER (ORDER BY id) = 1
+   ERROR [INVALID_WHERE_CONDITION] The WHERE condition "(row_number() OVER (ORDER BY id ASC NULLS FIRST ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) = 1)" contains invalid expressions: (row_number() OVER (ORDER BY id ASC NULLS FIRST ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) = 1).
+   Rewrite the query to avoid window functions, aggregate functions, and generator functions in the WHERE clause. SQLSTATE: 42903; line 1 pos 62
+> SELECT id, count(*) FROM range(3)
+   ERROR [MISSING_AGGREGATION] The non-aggregating expression "id" is based on columns which are not participating in the GROUP BY clause.
+   Add the columns or the expression to the GROUP BY, aggregate the expression, or use "any_value(id)" if you do not care which of the values within a group is returned. SQLSTATE: 42803; line 1 pos 7
+> SELECT foo(1)
+   ERROR [UNRESOLVED_ROUTINE] Cannot resolve routine `foo` on search path [`system`.`builtin`, `system`.`session`, `bestrun_ml`.`default`].
+   Verify the spelling of `foo`, check that the routine exists, and confirm you have `USE` privilege on the catalog and schema, and `EXECUTE` on the routine. SQLSTATE: 42883; line 1 pos 7
+> SELECT uper('a')
+   ERROR [UNRESOLVED_ROUTINE] Cannot resolve routine `uper` on search path [`system`.`builtin`, `system`.`session`, `bestrun_ml`.`default`].
+   Verify the spelling of `uper`, check that the routine exists, and confirm you have `USE` privilege on the catalog and schema, and `EXECUTE` on the routine. SQLSTATE: 42883; line 1 pos 7
+> SELECT substr()
+   ERROR [WRONG_NUM_ARGS.WITHOUT_SUGGESTION] The `substr` requires [2, 3] parameters but the actual number is 0. Please, refer to 'https://docs.databricks.com/sql/language-manual/functions/substr.html' for a fix. SQLSTATE: 42605; line 1 pos 7
+> SELECT a.id FROM range(2) a JOIN range(2) b ON a.id=b.id WHERE id=1
+   ERROR [AMBIGUOUS_REFERENCE] Reference `id` is ambiguous, could be: [`a`.`id`, `b`.`id`]. SQLSTATE: 42704; line 1 pos 63
+> SELECT 1 + 'a'
+   ERROR [CAST_INVALID_INPUT] The value 'a' of the type "STRING" cannot be cast to "BIGINT" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malformed input and return NULL instead. SQLSTATE: 22018
+> SELECT array(1,2)[5]
+   ERROR [INVALID_ARRAY_INDEX] The index 5 is out of bounds. The array has 2 elements. Use the SQL function `get()` to tolerate accessing element at invalid index and return NULL instead. If necessary set "ansi_mode" to "false" to bypass this error. SQLSTATE: 22003; line 1 pos 17
+> SELECT * FROM range(3) ORDER BY 2
+   ERROR [ORDER_BY_POS_OUT_OF_RANGE] ORDER BY position 2 is not in select list (valid range is [1, 1]). SQLSTATE: 42805; line 1 pos 32
+> SELECT id FROM range(3) UNION SELECT 1, 2
+   ERROR [NUM_COLUMNS_MISMATCH] UNION can only be performed on inputs with the same number of columns, but the first input has 1 columns and the second input has 2 columns. SQLSTATE: 42826; line 1 pos 24
+> SELECT date'2026-01-01' + 1.5
+   ERROR [DATATYPE_MISMATCH.BINARY_OP_DIFF_TYPES] Cannot resolve "(DATE '2026-01-01' + 1.5)" due to data type mismatch: the left and right operands of the binary operator have incompatible types ("DATE" and "DECIMAL(2,1)"). SQLSTATE: 42K09; line 1 pos 24
+> SELECT length(5), concat('a',1,true), 'a' < 'b', NULL = 1, NOT NULL
+   length(5):int | concat(a, 1, true):string | (a < b):boolean | (NULL = 1):boolean | (NOT NULL):boolean
+   1 | a1true | true |  |
+> SELECT sum(id) FILTER (WHERE id > 1) s, count(*) FILTER (WHERE id<0) c, bool_or(id=2) b FROM range(4)
+   s:bigint | c:bigint | b:boolean
+   5 | 0 | true
+> SELECT inline(array(struct(1 AS a,'x' AS b), struct(2,'y')))
+   a:int | b:string
+   1 | x
+   2 | y
+> SELECT posexplode(map('a',1,'b',2))
+   pos:int | key:string | value:int
+   0 | a | 1
+   1 | b | 2
+> SELECT stack(2, 'a', 1, 'b', 2) AS (k, v)
+   k:string | v:int
+   a | 1
+   b | 2
+> SELECT count(1) FROM cashflow_share.cashflow.cashflow WHERE HouseBank = '' OR PostingDate IS NULL
+   count(1):bigint
+   381
+> SELECT p.* FROM (SELECT struct(1 AS a, 2 AS b) p)
+   a:int | b:int
+   1 | 2
+> FROM range(2) SELECT id
+   id:bigint
+   0
+   1
+> SELECT id::string || '!' s FROM range(2) ORDER BY s DESC
+   s:string
+   1!
+   0!
+> SELECT nullif(1,1) n, greatest(1,2.5) g, least('a','b') l, ifnull(null,'z') i, 5::double/2 h
+   n:int | g:decimal(11,1) | l:string | i:string | h:double
+    | 2.5 | a | z | 2.5
+> SELECT count(*) FROM cashflow_share.cashflow.cashflow f1 JOIN cashflow_share.cashflow.cashflow f2 ON f1.CompanyCode=f2.CompanyCode AND f1.PostingDate=f2.PostingDate
+   count(1):bigint
+   12722
+
+=== tables
+> CREATE TABLE t1 (id BIGINT GENERATED ALWAYS AS IDENTITY, name STRING NOT NULL COMMENT 'Name', amt DECIMAL(10,2) DEFAULT 0, d DATE, y INT GENERATED ALWAYS AS (year(d)), CONSTRAINT pos CHECK (amt >= 0)) COMMENT 'Test table'
+   OK
+> INSERT INTO t1 (name, amt, d) VALUES ('a', 10.5, '2026-01-02'), ('b', DEFAULT, DATE'2025-05-05')
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   2 | 2
+> INSERT INTO t1 (name) VALUES (NULL)
+   ERROR [DELTA_NOT_NULL_CONSTRAINT_VIOLATED] NOT NULL constraint violated for column: name. SQLSTATE: 23502
+> INSERT INTO t1 (name, amt) VALUES ('x', -1)
+   ERROR [DELTA_VIOLATE_CONSTRAINT_WITH_VALUES] CHECK constraint pos (amt >= 0) violated by row with values:
+    - amt : -1.00 SQLSTATE: 23001
+> INSERT INTO t1 (id, name) VALUES (5, 'x')
+   ERROR [DELTA_IDENTITY_COLUMNS_EXPLICIT_INSERT_NOT_SUPPORTED] Providing values for GENERATED ALWAYS AS IDENTITY column id is not supported. SQLSTATE: 42808; line 1 pos 0
+> INSERT INTO t1 (name, amt) VALUES ('x', 'abc')
+   ERROR [CAST_INVALID_INPUT] The value 'abc' of the type "STRING" cannot be cast to "DECIMAL(10,2)" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malformed input and return NULL instead. SQLSTATE: 22018
+> INSERT INTO t1 VALUES (1,2)
+   ERROR [INSERT_COLUMN_ARITY_MISMATCH.NOT_ENOUGH_DATA_COLUMNS] Cannot write to `bestrun_ml`.`default`.`t1`, the reason is not enough data columns:
+   Table columns: `id`, `name`, `amt`, `d`, `y`.
+   Data columns: `col1`, `col2`. SQLSTATE: 21S01; line 1 pos 0
+> SELECT * FROM t1
+   id:bigint | name:string | amt:decimal(10,2) | d:date | y:int
+   1 | a | 10.50 | 2026-01-02 | 2026
+   2 | b | 0.00 | 2025-05-05 | 2025
+> UPDATE t1 SET amt = amt * 2, d = current_date() WHERE name = 'a'
+   num_affected_rows:bigint
+   1
+> SELECT * FROM t1
+   id:bigint | name:string | amt:decimal(10,2) | d:date | y:int
+   1 | a | 21.00 | 2026-12-22 | 2026
+   2 | b | 0.00 | 2025-05-05 | 2025
+> DELETE FROM t1 WHERE name = 'b'
+   num_affected_rows:bigint
+   1
+> SELECT * FROM t1 VERSION AS OF 1
+   id:bigint | name:string | amt:decimal(10,2) | d:date | y:int
+   1 | a | 10.50 | 2026-01-02 | 2026
+   2 | b | 0.00 | 2025-05-05 | 2025
+> SELECT count(*) FROM t1
+   count(1):bigint
+   1
+> DESCRIBE HISTORY t1
+   version:bigint | timestamp:timestamp | userId:string | userName:string | operation:string | operationParameters:map<string,string> | job:struct<jobId:string,jobName:string,jobRunId:string,runId:string,jobOwnerId:string,triggerType:string> | notebook:struct<notebookId:string> | clusterId:string | readVersion:bigint | isolationLevel:string | isBlindAppend:boolean | operationMetrics:map<string,string> | userMetadata:string | engineInfo:string
+   3 | 2026-12-22 09:00:00 | 7310524896217 | alex.archer@bestrun.example | DELETE | {predicate -> ["(name = b)"]} |  |  |  | 2 | WriteSerializable | false | {numRemovedFiles -> 0, numRemovedBytes -> 0, numCopiedRows -> 0, numDeletionVectorsAdded -> 1, numDeletionVectorsRemoved -> 0, numAddedFiles -> 0, numDeletedRows -> 1, executionTimeMs -> <ms>} |  | Databricks-Runtime/18.x-photon-scala2.13
+   2 | 2026-12-22 09:00:00 | 7310524896217 | alex.archer@bestrun.example | UPDATE | {predicate -> ["(name = a)"]} |  |  |  | 1 | WriteSerializable | false | {numRemovedFiles -> 0, numRemovedBytes -> 0, numCopiedRows -> 0, numDeletionVectorsAdded -> 1, numDeletionVectorsRemoved -> 0, numAddedFiles -> 1, executionTimeMs -> <ms>, numDeletionVectorsUpdated -> 0, scanTimeMs -> <ms>, numAddedBytes -> 1466, numUpdatedRows -> 1, rewriteTimeMs -> <ms>} |  | Databricks-Runtime/18.x-photon-scala2.13
+   1 | 2026-12-22 09:00:00 | 7310524896217 | alex.archer@bestrun.example | WRITE | {mode -> Append, statsOnLoad -> true, partitionBy -> []} |  |  |  | 0 | WriteSerializable | true | {numFiles -> 1, numOutputRows -> 2, numOutputBytes -> 1483, executionTimeMs -> <ms>} |  | Databricks-Runtime/18.x-photon-scala2.13
+   0 | 2026-12-22 09:00:00 | 7310524896217 | alex.archer@bestrun.example | CREATE TABLE | {partitionBy -> [], clusterBy -> [], description -> Test table, isManaged -> true, properties -> {"delta.enableDeletionVectors":"true","delta.enableRowTracking":"true"}, statsOnLoad -> false} |  |  |  |  | WriteSerializable | false | {} |  | Databricks-Runtime/18.x-photon-scala2.13
+> RESTORE TABLE t1 TO VERSION AS OF 1
+   table_size_after_restore:bigint | num_of_files_after_restore:bigint | num_removed_files:bigint | num_restored_files:bigint | removed_files_size:bigint | restored_files_size:bigint
+   1483 | 1 | 1 | 1 | 1466 | 1483
+> SELECT * FROM t1
+   id:bigint | name:string | amt:decimal(10,2) | d:date | y:int
+   1 | a | 10.50 | 2026-01-02 | 2026
+   2 | b | 0.00 | 2025-05-05 | 2025
+> CREATE OR REPLACE TABLE cc AS SELECT CompanyCode, CompanyCodeName AS name, Country FROM companycode_share.companycode.companycode
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   38 | 38
+> MERGE INTO cc t USING (SELECT '1000' AS k, 'New name' AS n UNION ALL SELECT '9999', 'Added') s ON t.CompanyCode = s.k WHEN MATCHED THEN UPDATE SET t.name = s.n WHEN NOT MATCHED THEN INSERT (CompanyCode, name) VALUES (s.k, s.n) WHEN NOT MATCHED BY SOURCE AND t.Country = 'DE' THEN DELETE
+   num_affected_rows:bigint | num_updated_rows:bigint | num_deleted_rows:bigint | num_inserted_rows:bigint
+   4 | 1 | 2 | 1
+> SELECT * FROM cc WHERE CompanyCode IN ('1000','9999') OR Country='DE'
+   CompanyCode:string | name:string | Country:string
+   1000 | New name | DE
+   9999 | Added |
+> MERGE INTO cc t USING (SELECT '1000' AS k UNION ALL SELECT '1000') s ON t.CompanyCode = s.k WHEN MATCHED THEN UPDATE SET name='x'
+   ERROR [DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE] Cannot perform Merge as multiple source rows matched and attempted to modify the same
+   target row in the Delta table in possibly conflicting ways. By SQL semantics of Merge,
+   when multiple source rows match on the same target row, the result may be ambiguous
+   as it is unclear which source row should be used to update or delete the matching
+   target row. You can preprocess the source table to eliminate the possibility of
+   multiple matches. SQLSTATE: 21506
+> CREATE TABLE bad AS SELECT count(*) FROM cc
+   ERROR [DELTA_INVALID_CHARACTERS_IN_COLUMN_NAMES] Found invalid character(s) among ' ,;{}()\n\t=' in the column names of your schema.
+   Invalid column names: count(1).
+   Please use other characters and try again.
+   Alternatively, enable Column Mapping to keep using these characters. SQLSTATE: 42K05; line 1 pos 0
+> CREATE TABLE cc (a INT)
+   ERROR [TABLE_OR_VIEW_ALREADY_EXISTS] Cannot create table or view `bestrun_ml`.`default`.`cc` because it already exists.
+   Choose a different name, drop or replace the existing object, or add the IF NOT EXISTS clause to tolerate pre-existing objects. SQLSTATE: 42P07; line 1 pos 13
+> CREATE TABLE IF NOT EXISTS cc (a INT)
+   OK
+> ALTER TABLE cc ADD COLUMN note STRING COMMENT 'Free text' AFTER name
+   OK
+> ALTER TABLE cc DROP COLUMN note
+   ERROR [DELTA_UNSUPPORTED_DROP_COLUMN] DROP COLUMN is not supported for your Delta table.
+   Please enable Column Mapping on your Delta table with mapping mode 'name'.
+   You can use one of the following commands.
+   
+   ALTER TABLE bestrun_ml.default.cc SET TBLPROPERTIES ('delta.columnMapping.mode' = 'name') SQLSTATE: 0AKDC; line 1 pos 0
+> ALTER TABLE cc SET TBLPROPERTIES ('delta.columnMapping.mode'='name', 'delta.enableChangeDataFeed'='true')
+   OK
+> ALTER TABLE cc RENAME COLUMN note TO remark
+   OK
+> ALTER TABLE cc ALTER COLUMN CompanyCode SET NOT NULL
+   OK
+> ALTER TABLE cc ADD CONSTRAINT cc_pk PRIMARY KEY (CompanyCode)
+   OK
+> ALTER TABLE cc ADD CONSTRAINT len CHECK (length(CompanyCode) = 4)
+   OK
+> UPDATE cc SET remark = 'EU' WHERE Country = 'FR'
+   num_affected_rows:bigint
+   1
+> SELECT CompanyCode, remark, _change_type, _commit_version FROM table_changes('cc', 0)
+   CompanyCode:string | remark:string | _change_type:string | _commit_version:bigint
+   1210 |  | update_preimage | 7
+   1210 | EU | update_postimage | 7
+> DESCRIBE TABLE EXTENDED cc
+   col_name:string | data_type:string | comment:string
+   CompanyCode | string |
+   name | string |
+   remark | string | Free text
+   Country | string |
+    |  |
+   # Detailed Table Information |  |
+   Catalog | bestrun_ml |
+   Database | default |
+   ... 22 rows
+> SHOW CREATE TABLE cc
+   createtab_stmt:string
+   CREATE TABLE bestrun_ml.default.cc (
+     CompanyCode STRING NOT NULL,
+     name STRING,
+     remark STRING COMMENT 'Free text',
+     Country STRING,
+     CONSTRAINT `cc_pk` PRIMARY KEY (`CompanyCode`))
+   USING delta
+   TBLPROPERTIES (
+     'delta.columnMapping.mode' = 'name',
+     'delta.enableChangeDataFeed' = 'true',
+     'delta.enableDeletionVectors' = 'true',
+     'delta.enableRowTracking' = 'true',
+     'delta.feature.appendOnly' = 'supported',
+     'delta.feature.deletionVectors' = 'supported',
+     'delta.feature.domainMetadata' = 'supported',
+     'delta.feature.invariants' = 'supported',
+     'delta.feature.rowTracking' = 'supported',
+     'delta.minReaderVersion' = '3',
+     'delta.minWriterVersion' = '7',
+     'delta.parquet.compression.codec' = 'zstd')
+> DESCRIBE DETAIL cc
+   format:string | id:string | name:string | description:string | location:string | createdAt:timestamp | lastModified:timestamp | partitionColumns:array<string> | clusteringColumns:array<string> | numFiles:bigint | sizeInBytes:bigint | properties:map<string,string> | minReaderVersion:int | minWriterVersion:int | tableFeatures:array<string> | statistics:map<string,bigint> | clusterByAuto:boolean
+   delta | <uuid> | bestrun_ml.default.cc |  |  | 2026-12-22 09:00:00 | 2026-12-22 09:00:00 | [] | [] | 1 | 2210 | {delta.enableDeletionVectors -> true, delta.enableRowTracking -> true, delta.parquet.compression.codec -> zstd, delta.columnMapping.mode -> name, delta.enableChangeDataFeed -> true} | 3 | 7 | [appendOnly, deletionVectors, domainMetadata, invariants, rowTracking] | {numRowsDeletedByDeletionVectors -> 0, numDeletionVectors -> 0} | false
+> CREATE VIEW v1 AS SELECT Country, count(*) AS n FROM cc GROUP BY Country
+   OK
+> SELECT * FROM v1 ORDER BY n DESC LIMIT 2
+   Country:string | n:bigint
+   US | 2
+   IN | 2
+> INSERT INTO v1 VALUES (1)
+   ERROR [EXPECT_TABLE_NOT_VIEW.NO_ALTERNATIVE] 'INSERT INTO' expects a table but `bestrun_ml`.`default`.`v1` is a view. SQLSTATE: 42809; line 1 pos 12
+> DROP TABLE v1
+   ERROR [EXPECT_TABLE_NOT_VIEW.NO_ALTERNATIVE] 'DROP TABLE' expects a table but `bestrun_ml`.`default`.`v1` is a view. SQLSTATE: 42809; line 1 pos 11
+> DROP VIEW v1
+   OK
+> CREATE TEMP VIEW tv AS SELECT 1 AS a
+   OK
+> SELECT * FROM tv
+   a:int
+   1
+> SHOW TABLES
+   database:string | tableName:string | isTemporary:boolean
+   default | cc | false
+   default | t1 | false
+    | tv | true
+> CREATE FUNCTION area(w DOUBLE, h DOUBLE DEFAULT 2) RETURNS DOUBLE COMMENT 'Area' RETURN w*h
+   OK
+> SELECT area(3), area(3, 4), area(h => 1, w => 7)
+   area(3):double | area(3, 4):double | area(h => 1, w => 7):double
+   6.0 | 12.0 | 7.0
+> DESCRIBE FUNCTION EXTENDED area
+   function_desc:string
+   Function: bestrun_ml.default.area
+   Type:     SCALAR
+   Input:    w DOUBLE
+             h DOUBLE DEFAULT 2
+   Returns:  DOUBLE
+   Comment:  Area
+   Deterministic: true
+   Data Access: CONTAINS SQL
+   ... 11 rows
+> CREATE FUNCTION top_cc(c STRING) RETURNS TABLE (code STRING, nm STRING) RETURN SELECT CompanyCode, name FROM cc WHERE Country = c
+   OK
+> SELECT * FROM top_cc('IN')
+   code:string | nm:string
+   1810 | BestRun India Pvt Ltd
+   9200 | BestRun Shared Services India Pvt Ltd
+> GRANT SELECT ON TABLE cc TO `dana.cole@bestrun.example`
+   OK
+> GRANT MODIFY ON TABLE cc TO `nobody@x`
+   ERROR [PRINCIPAL_DOES_NOT_EXIST] Could not find principal with name nobody@x. SQLSTATE: 42704; line 1 pos 0
+> GRANT USE CATALOG ON TABLE cc TO `data-scientists`
+   ERROR [INVALID_PRIVILEGE] Privilege USE CATALOG is not valid for TABLE `bestrun_ml`.`default`.`cc`. Valid privileges are: SELECT, MODIFY, APPLY TAG, READ METADATA, MANAGE, ALL PRIVILEGES. SQLSTATE: 42852; line 1 pos 0
+> SHOW GRANTS ON TABLE cc
+   principal:string | actionType:string | objectType:string | objectKey:string
+   dana.cole@bestrun.example | SELECT | TABLE | bestrun_ml.default.cc
+   data-scientists | SELECT | CATALOG | bestrun_ml
+> REVOKE SELECT ON TABLE cc FROM `dana.cole@bestrun.example`
+   OK
+> INSERT INTO companycode_share.companycode.companycode VALUES (1)
+   ERROR [INSUFFICIENT_PERMISSIONS] Insufficient privileges:
+   User does not have MODIFY on Table 'companycode_share.companycode.companycode'. SQLSTATE: 42501; line 1 pos 12
+> CREATE SHARE s1 COMMENT 'x'
+   OK
+> ALTER SHARE s1 ADD TABLE cc
+   OK
+> ALTER SHARE s1 ADD TABLE companycode_share.companycode.companycode
+   ERROR [DELTA_SHARING_NOT_SUPPORTED] Table 'companycode_share.companycode.companycode' comes from a shared catalog and can't be shared again. Create an own table with the data that you want to share. SQLSTATE: 0A000; line 1 pos 0
+> GRANT SELECT ON SHARE s1 TO RECIPIENT `sap-business-data-cloud`
+   OK
+> SHOW ALL IN SHARE s1
+   name:string | type:string | shared_object:string | added_at:timestamp | added_by:string | comment:string | partitions:string
+   default.cc | TABLE | bestrun_ml.default.cc | 2026-12-22 09:00:00 | alex.archer@bestrun.example |  |
+> SHOW RECIPIENTS
+   name:string | created_at:timestamp | created_by:string | comment:string
+   sap-business-data-cloud | 2026-08-03 07:48:00 | System user | SAP Business Data Cloud: shares for this recipient can be published as data products
+> DESCRIBE RECIPIENT `sap-business-data-cloud`
+   info_name:string | info_value:string
+   recipient_name | sap-business-data-cloud
+   recipient_id | <uuid>
+   authentication_type | OIDC_FEDERATION
+   owner | System user
+   created_by | System user
+   created_at | 2026-08-03 07:48:00
+   updated_by | System user
+   updated_at | 2026-08-03 07:48:00
+   ... 10 rows
+
+=== constraints, schema changes, functions
+> SELECT year(CAST(NULL AS DATE)), year(d) FROM VALUES (CAST(NULL AS DATE)) t(d)
+   year(CAST(NULL AS DATE)):int | year(d):int
+    |
+> CREATE TABLE t1 (id BIGINT GENERATED ALWAYS AS IDENTITY, name STRING NOT NULL COMMENT 'Name', amt DECIMAL(10,2) DEFAULT 0, d DATE, y INT GENERATED ALWAYS AS (year(d)), CONSTRAINT pos CHECK (amt >= 0)) COMMENT 'Test table'
+   OK
+> INSERT INTO t1 (name, amt) VALUES ('x', -1)
+   ERROR [DELTA_VIOLATE_CONSTRAINT_WITH_VALUES] CHECK constraint pos (amt >= 0) violated by row with values:
+    - amt : -1.00 SQLSTATE: 23001
+> INSERT INTO t1 (name) VALUES ('x')
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   1 | 1
+> SELECT * FROM t1
+   id:bigint | name:string | amt:decimal(10,2) | d:date | y:int
+   2 | x | 0.00 |  |
+> DESCRIBE HISTORY t1
+   version:bigint | timestamp:timestamp | userId:string | userName:string | operation:string | operationParameters:map<string,string> | job:struct<jobId:string,jobName:string,jobRunId:string,runId:string,jobOwnerId:string,triggerType:string> | notebook:struct<notebookId:string> | clusterId:string | readVersion:bigint | isolationLevel:string | isBlindAppend:boolean | operationMetrics:map<string,string> | userMetadata:string | engineInfo:string
+   1 | 2026-12-22 09:00:00 | 7310524896217 | alex.archer@bestrun.example | WRITE | {mode -> Append, statsOnLoad -> true, partitionBy -> []} |  |  |  | 0 | WriteSerializable | true | {numFiles -> 1, numOutputRows -> 1, numOutputBytes -> 1466, executionTimeMs -> <ms>} |  | Databricks-Runtime/18.x-photon-scala2.13
+   0 | 2026-12-22 09:00:00 | 7310524896217 | alex.archer@bestrun.example | CREATE TABLE | {partitionBy -> [], clusterBy -> [], description -> Test table, isManaged -> true, properties -> {"delta.enableDeletionVectors":"true","delta.enableRowTracking":"true"}, statsOnLoad -> false} |  |  |  |  | WriteSerializable | false | {} |  | Databricks-Runtime/18.x-photon-scala2.13
+> CREATE TABLE t2 (k INT NOT NULL PRIMARY KEY, v STRING, ref BIGINT)
+   OK
+> ALTER TABLE t2 ADD CONSTRAINT f FOREIGN KEY (ref) REFERENCES t1 (id)
+   ERROR [NO_PRIMARY_KEY_CONSTRAINT_EXCEPTION] TABLE bestrun_ml.default.t1 does not have a primary key constraint. SQLSTATE: 42704; line 1 pos 0
+> ALTER TABLE t1 ALTER COLUMN id SET NOT NULL
+   OK
+> ALTER TABLE t1 ADD PRIMARY KEY (id)
+   OK
+> ALTER TABLE t2 ADD CONSTRAINT f FOREIGN KEY (ref) REFERENCES t1 (id)
+   OK
+> INSERT INTO t2 SELECT id, 'v' || id, id FROM range(5)
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   5 | 5
+> INSERT OVERWRITE t2 SELECT id, 'w' || id, id FROM range(2)
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   2 | 2
+> SELECT * FROM t2
+   k:int | v:string | ref:bigint
+   0 | w0 | 0
+   1 | w1 | 1
+> SELECT * FROM t2@v1
+   k:int | v:string | ref:bigint
+   0 | v0 | 0
+   1 | v1 | 1
+   2 | v2 | 2
+   3 | v3 | 3
+   4 | v4 | 4
+> CREATE TABLE t3 SHALLOW CLONE t2 VERSION AS OF 1
+   source_table_size:bigint | source_num_of_files:bigint | num_of_synced_transactions:bigint | num_removed_files:bigint | num_copied_files:bigint | removed_files_size:bigint | copied_files_size:bigint
+   1285 | 1 | 0 | 0 | 0 | 0 | 0
+> SELECT count(*), max(v) FROM t3
+   count(1):bigint | max(v):string
+   5 | v4
+> DROP TABLE t3
+   OK
+> SHOW TABLES DROPPED
+   catalogName:string | schemaName:string | tableName:string | tableId:string | tableType:string | deletedAt:timestamp | createdAt:timestamp | updatedAt:timestamp | createdBy:string | owner:string | comment:string
+   bestrun_ml | default | t3 | <uuid> | MANAGED | 2026-12-22 09:00:00 | 2026-12-22 09:00:00 | 2026-12-22 09:00:00 | alex.archer@bestrun.example | alex.archer@bestrun.example |
+> UNDROP TABLE t3
+   OK
+> SELECT count(*) FROM t3
+   count(1):bigint
+   5
+> DECLARE VARIABLE x INT DEFAULT 5
+   OK
+> SET VAR x = (SELECT max(id) FROM range(9))
+   OK
+> SELECT x, x + 1 AS y
+   x:int | y:int
+   8 | 9
+> SET VARIABLE nope = 1
+   ERROR [VARIABLE_NOT_FOUND] The variable `nope` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema and catalog, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VARIABLE IF EXISTS. SQLSTATE: 42883; line 1 pos 13
+> BEGIN DECLARE i INT DEFAULT 0; DECLARE s STRING DEFAULT ''; WHILE i < 3 DO SET s = s || i; SET i = i + 1; END WHILE; IF s = '012' THEN SELECT 'ok' AS res, s; ELSE SELECT 'no'; END IF; END
+   res:string | s:string
+   ok | 012
+> BEGIN FOR r AS SELECT id FROM range(3) DO INSERT INTO t2 VALUES (r.id + 10, 'loop', 0); END FOR; SELECT count(*) AS n FROM t2; END
+   n:bigint
+   5
+> EXECUTE IMMEDIATE 'SELECT ? + :b AS s' USING 1, 2 AS b
+   s:int
+   3
+> EXECUTE IMMEDIATE 'SELECT ? + ? AS s' USING 1, 2
+   s:int
+   3
+> BEGIN IF 1 = 1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Stop here'; END IF; END
+   ERROR [USER_RAISED_EXCEPTION] Stop here SQLSTATE: 45000; line 1 pos 20
+> CREATE FUNCTION mask1(v STRING) RETURN CASE WHEN is_account_group_member('hr') THEN v ELSE '***' END
+   OK
+> ALTER TABLE t2 ALTER COLUMN v SET MASK mask1
+   OK
+> SELECT * FROM t2
+   k:int | v:string | ref:bigint
+   0 | *** | 0
+   1 | *** | 1
+   10 | *** | 0
+   11 | *** | 0
+   12 | *** | 0
+> CREATE FUNCTION only0(k INT) RETURN k < 5
+   OK
+> ALTER TABLE t2 SET ROW FILTER only0 ON (k)
+   OK
+> SELECT * FROM t2
+   k:int | v:string | ref:bigint
+   0 | *** | 0
+   1 | *** | 1
+> ALTER TABLE t2 DROP ROW FILTER
+   OK
+> ALTER TABLE t2 ALTER COLUMN v DROP MASK
+   OK
+> USE CATALOG samples
+   OK
+> SHOW SCHEMAS
+   databaseName:string
+   bakehouse
+   nyctaxi
+   tpch
+> USE tpch
+   OK
+> SELECT c_mktsegment, count(*) FROM customer GROUP BY 1 ORDER BY 1
+   c_mktsegment:string | count(1):bigint
+   AUTOMOBILE | 69
+   BUILDING | 52
+   FURNITURE | 67
+   HOUSEHOLD | 53
+   MACHINERY | 59
+> SELECT n_name, round(sum(l_extendedprice * (1 - l_discount))) AS revenue FROM customer, orders, lineitem, supplier, nation, region WHERE c_custkey = o_custkey AND l_orderkey = o_orderkey AND l_suppkey = s_suppkey AND c_nationkey = s_nationkey AND s_nationkey = n_nationkey AND n_regionkey = r_regionkey AND r_name = 'ASIA' GROUP BY n_name ORDER BY revenue DESC
+   n_name:string | revenue:decimal(35,0)
+   JAPAN | 468539
+   VIETNAM | 259084
+   CHINA | 246274
+   INDIA | 61677
+> USE bestrun_ml.default
+   OK
+> CREATE SCHEMA demo COMMENT 'Demo'
+   OK
+> DROP SCHEMA demo
+   OK
+> DROP SCHEMA cash_flow
+   ERROR [SCHEMA_NOT_EMPTY] Cannot drop a schema `bestrun_ml`.`cash_flow` because it contains objects.
+   Use DROP SCHEMA ... CASCADE to drop the schema and all its objects. SQLSTATE: 2BP01; line 1 pos 12
+> DROP CATALOG cashflow_share CASCADE
+   ERROR [NO_SUCH_CATALOG_EXCEPTION] Catalog 'cashflow_share' was not found. Please verify the catalog name and then retry the query or command again. SQLSTATE: 42704; line 1 pos 13
+> CREATE TABLE cash.x (a int)
+   ERROR [SCHEMA_NOT_FOUND] The schema `bestrun_ml`.`cash` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a catalog, verify the current_schema() output, or qualify the name with the correct catalog.
+   To tolerate the error on drop use DROP SCHEMA IF EXISTS. SQLSTATE: 42704; line 1 pos 13
+> SELECT * FROM bestrun_finance.planning.cost_plan
+   ERROR [UC_CATALOG_NOT_ACCESSIBLE] Catalog 'bestrun_finance' is not accessible in the current workspace. It is bound to other workspaces. SQLSTATE: 42501; line 1 pos 14
+> COMMENT ON TABLE t2 IS 'My comment'
+   OK
+> ALTER TABLE t2 SET TAGS ('domain' = 'finance')
+   OK
+> ALTER TABLE t2 ALTER COLUMN v SET TAGS ('pii')
+   OK
+> SELECT * FROM bestrun_ml.information_schema.table_tags
+   catalog_name:string | schema_name:string | table_name:string | tag_name:string | tag_value:string
+   bestrun_ml | default | t2 | domain | finance
+> SELECT * FROM bestrun_ml.information_schema.column_tags
+   catalog_name:string | schema_name:string | table_name:string | column_name:string | tag_name:string | tag_value:string
+   bestrun_ml | default | t2 | v | pii |
+> ALTER TABLE t2 ALTER COLUMN k TYPE BIGINT
+   ERROR [DELTA_UNSUPPORTED_ALTER_TABLE_CHANGE_COL_OP] ALTER TABLE CHANGE COLUMN is not supported for changing column k from INT to BIGINT.
+   To change to a wider type, set the table property 'delta.enableTypeWidening' = 'true' first. SQLSTATE: 0AKDC; line 1 pos 0
+> ALTER TABLE t2 SET TBLPROPERTIES ('delta.enableTypeWidening'='true')
+   OK
+> ALTER TABLE t2 ALTER COLUMN k TYPE BIGINT
+   OK
+> DESCRIBE t2
+   col_name:string | data_type:string | comment:string
+   k | bigint |
+   v | string |
+   ref | bigint |
+> OPTIMIZE t2 ZORDER BY (k)
+   path:string | metrics:struct<numFilesAdded:bigint,numFilesRemoved:bigint,filesAdded:struct<min:bigint,max:bigint,avg:double,totalFiles:bigint,totalSize:bigint>,filesRemoved:struct<min:bigint,max:bigint,avg:double,totalFiles:bigint,totalSize:bigint>,partitionsOptimized:bigint,numBatches:bigint,totalConsideredFiles:bigint,totalFilesSkipped:bigint,preserveInsertionOrder:boolean>
+   s3://managed-storage-bestrun-ml/tables/<uuid> | {1, 6, {1293, 1293, 1293.0, 1, 1293}, {216, 216, 215.5, 6, 1293}, 0, 1, 6, 0, false}
+> VACUUM t2 RETAIN 0 HOURS
+   ERROR [DELTA_VACUUM_RETENTION_PERIOD_TOO_SHORT] The specified VACUUM retention period is too low and may corrupt this Delta table if any writes are in progress.
+   If no operations (insert, upsert, delete, optimize) are running, use a retention period of at least 168 hours. SQLSTATE: 22003; line 1 pos 0
+> VACUUM t2
+   path:string
+   s3://managed-storage-bestrun-ml/tables/<uuid>
+> ANALYZE TABLE t2 COMPUTE STATISTICS FOR ALL COLUMNS
+   OK
+> DESCRIBE EXTENDED t2 k
+   info_name:string | info_value:string
+   col_name | k
+   data_type | bigint
+   comment | NULL
+   min | 0
+   max | 12
+   num_nulls | 0
+   distinct_count | 5
+   avg_col_len | NULL
+   ... 10 rows
+> SET TIME ZONE 'Asia/Kolkata'
+   key:string | value:string
+   timezone | Asia/Kolkata
+> SELECT current_timestamp(), current_timezone()
+   current_timestamp():timestamp | current_timezone():string
+   2026-12-22 14:30:00 | Asia/Kolkata
+> SET
+   key:string | value:string
+   ansi_mode | true
+   timezone | Asia/Kolkata
+   use_cached_result | true
+   statement_timeout | 172800
+> EXPLAIN SELECT Country, count(*) FROM companycode_share.companycode.companycode GROUP BY 1
+   plan:string
+   == Physical Plan ==
+   AdaptiveSparkPlan isFinalPlan=false
+   +- == Initial Plan ==
+      ColumnarToRow
+      +- PhotonResultStage
+         +- PhotonColumnarToRow
+            PhotonProject [Country, count(1)]
+            +- PhotonGroupingAgg
+               +- PhotonScan [companycode_share.companycode.companycode]
+   
+   == Photon Explanation ==
+   The query is fully supported by Photon.
+   
+> CREATE MATERIALIZED VIEW mv AS SELECT v, count(*) c FROM t2 GROUP BY v
+   OK The operation was successfully executed.
+> SELECT * FROM mv
+   v:string | c:bigint
+   w0 | 1
+   w1 | 1
+   loop | 3
+> REFRESH MATERIALIZED VIEW mv
+   OK
+> SELECT * FROM t1 TIMESTAMP AS OF '2020-01-01'
+   ERROR [DELTA_TIMESTAMP_EARLIER_THAN_COMMIT_RETENTION] The provided timestamp (2020-01-01 00:00:00) is before the earliest version available to this table (2026-12-22 14:30:00). Please use a timestamp after 2026-12-22 14:30:00. SQLSTATE: 42816; line 1 pos 14
+> SELECT * FROM t1 VERSION AS OF 99
+   ERROR [DELTA_VERSION_NOT_FOUND] Cannot time travel Delta table to version 99. Available versions: [0, 2]. SQLSTATE: 22003; line 1 pos 14
+> DESCRIBE QUERY SELECT 1 AS a, 'x' b
+   col_name:string | data_type:string | comment:string
+   a | int |
+   b | string |
+> SHOW FUNCTIONS IN default
+   function:string
+   bestrun_ml.default.to_eur
+   bestrun_ml.default.mask1
+   bestrun_ml.default.only0
+> SHOW COLUMNS IN t2
+   col_name:string
+   k
+   v
+   ref
+> SHOW TBLPROPERTIES t2 ('delta.enableTypeWidening')
+   key:string | value:string
+   delta.enableTypeWidening | true
+> SHOW CATALOGS
+   catalog:string
+   bestrun_ml
+   cashflow_share
+   companycode_share
+   samples
+   system
+> DESCRIBE CATALOG EXTENDED bestrun_ml
+   info_name:string | info_value:string
+   Catalog Name | bestrun_ml
+   Comment | Workspace catalog of bestrun-ml
+   Owner | _workspace_admins_bestrun_ml_1001
+   Catalog Type | Regular
+   Created By | _workspace_admins_bestrun_ml_1001
+   Created At | 2026-08-03 13:18:00
+   Updated By | _workspace_admins_bestrun_ml_1001
+   Updated At | 2026-08-03 13:18:00
+> DESCRIBE SCHEMA cash_flow
+   database_description_item:string | database_description_value:string
+   Catalog Name | bestrun_ml
+   Namespace Name | cash_flow
+   Comment | Prepared cash flow data for forecasts
+   Location |
+   Owner | alex.archer@bestrun.example
+> CREATE OR REPLACE FUNCTION py_up(s STRING) RETURNS STRING LANGUAGE PYTHON AS $$⏎return s.upper()⏎$$
+   OK
+> SELECT py_up('a')
+   ERROR python
+
+=== files
+> LIST '/Volumes/bestrun_ml/default/files'
+   path:string | name:string | size:bigint | modification_time:timestamp
+   /Volumes/bestrun_ml/default/files/environments/ | environments/ | 0 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/invoices/ | invoices/ | 0 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/policies/ | policies/ | 0 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/fx_rates.csv | fx_rates.csv | 2590 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/open_invoices_export.csv | open_invoices_export.csv | 4402 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/supplier_feedback.json | supplier_feedback.json | 4845 | 2026-09-02 11:05:00
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/fx_rates.csv') LIMIT 3
+   RateDate:date | FromCurrency:string | ToCurrency:string | ExchangeRate:double | _rescued_data:string
+   2026-01-01 | EUR | USD | 1.1117 |
+   2026-01-01 | EUR | GBP | 0.8563 |
+   2026-01-01 | EUR | CHF | 0.9686 |
+> SELECT * FROM csv.`/Volumes/bestrun_ml/default/files/fx_rates.csv` LIMIT 2
+   _c0:string | _c1:string | _c2:string | _c3:string
+   RateDate | FromCurrency | ToCurrency | ExchangeRate
+   2026-01-01 | EUR | USD | 1.1117
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/open_invoices_export.csv', sep => ';') LIMIT 5
+   Invoice:int | Customer:string | Invoice Date:string | Due Date:date | Amount:string | Currency:string | Status:string | _rescued_data:string
+   901200 | Clearview Motors Pvt Ltd | 2026-07-10 | 2026-08-09 |  | EUR | open |
+   901201 | Summit Machinery KK |  | 2026-11-17 | 22569.56 | EUR | paid |
+   901202 | Lakeside Paper Sp. z o.o. |  | 2026-09-14 | 40324,69 | EUR | paid |
+   901203 | Falcon Logistics BV | 2026-08-22 | 2026-09-21 | 47507,79 | EUR | Open |
+   901204 | Clearview Logistics AG | 2026-10-23 | 2026-11-22 | 12803,78 | EUR | OPEN  |
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/supplier_feedback.json') LIMIT 2
+   feedback_id:bigint | feedback_date:string | supplier:string | language:string | comment:string | plant:string | _rescued_data:string
+   501 | 2026-10-02 | Alpine Bearings GmbH | de | Die Lieferung kam zwei Tage früher als zugesagt, alle Teile waren sauber verpackt. Sehr zufrieden. | 1010 |
+   502 | 2026-10-03 | Northwind Packaging Ltd | en | Half of the cartons arrived wet and we had to stop the packing line for a day. | 1710 |
+> SELECT * EXCEPT (content), _metadata.file_name FROM read_files('/Volumes/bestrun_ml/default/files/invoices', format => 'binaryFile')
+   path:string | modificationTime:timestamp | length:bigint | file_name:string
+   dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1001.pdf | 2026-09-02 11:05:00 | 2680 | INV-2026-1001.pdf
+   dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1002.pdf | 2026-09-02 11:05:00 | 2527 | INV-2026-1002.pdf
+   dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1003.pdf | 2026-09-02 11:05:00 | 2715 | INV-2026-1003.pdf
+   dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1004.pdf | 2026-09-02 11:05:00 | 2696 | INV-2026-1004.pdf
+> SELECT value FROM read_files('/Volumes/bestrun_ml/default/files/policies/*.txt', format => 'text') LIMIT 3
+   value:string
+   Dunning procedure for customer invoices
+   
+   Goal
+> SELECT _metadata.file_name, length(value) n FROM read_files('/Volumes/bestrun_ml/default/files/policies', format => 'text', wholeText => true)
+   file_name:string | n:int
+   dunning_procedure.txt | 1399
+   supplier_onboarding_guide.txt | 1224
+   travel_expense_policy.txt | 1111
+   treasury_cash_policy.txt | 1527
+> CREATE TABLE fx (RateDate DATE, FromCurrency STRING, ToCurrency STRING, ExchangeRate DOUBLE)
+   OK
+> COPY INTO fx FROM '/Volumes/bestrun_ml/default/files/' FILEFORMAT = CSV PATTERN = 'fx_*.csv' FORMAT_OPTIONS ('header' = 'true', 'inferSchema' = 'true')
+   num_affected_rows:bigint | num_inserted_rows:bigint | num_skipped_corrupt_files:bigint
+   96 | 96 | 0
+> COPY INTO fx FROM '/Volumes/bestrun_ml/default/files/' FILEFORMAT = CSV PATTERN = 'fx_*.csv' FORMAT_OPTIONS ('header' = 'true', 'inferSchema' = 'true')
+   num_affected_rows:bigint | num_inserted_rows:bigint | num_skipped_corrupt_files:bigint
+   0 | 0 | 0
+> SELECT ToCurrency, avg(ExchangeRate) FROM fx GROUP BY 1 ORDER BY 1 LIMIT 3
+   ToCurrency:string | avg(ExchangeRate):double
+   BRL | 5.995491666666667
+   CHF | 0.9504583333333333
+   CNY | 7.804608333333334
+> CREATE TABLE raw_x
+   OK
+> COPY INTO raw_x FROM '/Volumes/bestrun_ml/default/files/supplier_feedback.json' FILEFORMAT = JSON COPY_OPTIONS ('mergeSchema' = 'true')
+   num_affected_rows:bigint | num_inserted_rows:bigint | num_skipped_corrupt_files:bigint
+   24 | 24 | 0
+> SELECT count(*) FROM raw_x
+   count(1):bigint
+   24
+> DESCRIBE raw_x
+   col_name:string | data_type:string | comment:string
+   comment | string |
+   feedback_date | string |
+   feedback_id | bigint |
+   language | string |
+   plant | string |
+   supplier | string |
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/nofile.csv')
+   ERROR [UC_VOLUME_NOT_FOUND] Volume `bestrun_ml`.`default`.`nofile.csv` does not exist. Please use 'SHOW VOLUMES' to list available volumes. SQLSTATE: 42704; line 1 pos 14
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/nofile.csv')
+   ERROR [PATH_NOT_FOUND] Path does not exist: /Volumes/bestrun_ml/default/files/nofile.csv. SQLSTATE: 42K03; line 1 pos 14
+> SELECT * FROM read_files('s3://x/y')
+   ERROR [NO_PARENT_EXTERNAL_LOCATION_FOR_PATH] No parent external location was found for path 's3://x/y'. Please create an external location on one of the parent paths and then retry the query or command again. SQLSTATE: 22KD1; line 1 pos 14
+> SELECT * FROM read_files('dbfs:/tmp/y')
+   ERROR [DBFS_DISABLED] Public DBFS root is disabled. Access is denied on path: /tmp/y SQLSTATE: 56038; line 1 pos 14
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/t', format=>'xml', rowTag=>'row')
+   ERROR [PATH_NOT_FOUND] Path does not exist: /Volumes/bestrun_ml/default/files/t. SQLSTATE: 42K03; line 1 pos 14
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/t2', schema=>'id INT, x INT', header=>true)
+   ERROR [PATH_NOT_FOUND] Path does not exist: /Volumes/bestrun_ml/default/files/t2. SQLSTATE: 42K03; line 1 pos 14
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/t2')
+   ERROR [PATH_NOT_FOUND] Path does not exist: /Volumes/bestrun_ml/default/files/t2. SQLSTATE: 42K03; line 1 pos 14
+> SELECT * FROM parquet.`/Volumes/bestrun_ml/default/files/out`
+   ERROR [PATH_NOT_FOUND] Path does not exist: /Volumes/bestrun_ml/default/files/out. SQLSTATE: 42K03
+> LIST '/Volumes/bestrun_ml/default/files/out'
+   ERROR [PATH_NOT_FOUND] Path does not exist: /Volumes/bestrun_ml/default/files/out. SQLSTATE: 42K03; line 1 pos 0
+> REMOVE '/Volumes/bestrun_ml/default/files/fx_rates.csv'
+   OK
+> LIST '/Volumes/bestrun_ml/default/files'
+   path:string | name:string | size:bigint | modification_time:timestamp
+   /Volumes/bestrun_ml/default/files/environments/ | environments/ | 0 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/invoices/ | invoices/ | 0 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/policies/ | policies/ | 0 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/open_invoices_export.csv | open_invoices_export.csv | 4402 | 2026-09-02 11:05:00
+   /Volumes/bestrun_ml/default/files/supplier_feedback.json | supplier_feedback.json | 4845 | 2026-09-02 11:05:00
+
+=== load files
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/open_invoices_export.csv', sep => ';') LIMIT 5
+   Invoice:int | Customer:string | Invoice Date:string | Due Date:date | Amount:string | Currency:string | Status:string | _rescued_data:string
+   901200 | Clearview Motors Pvt Ltd | 2026-07-10 | 2026-08-09 |  | EUR | open |
+   901201 | Summit Machinery KK |  | 2026-11-17 | 22569.56 | EUR | paid |
+   901202 | Lakeside Paper Sp. z o.o. |  | 2026-09-14 | 40324,69 | EUR | paid |
+   901203 | Falcon Logistics BV | 2026-08-22 | 2026-09-21 | 47507,79 | EUR | Open |
+   901204 | Clearview Logistics AG | 2026-10-23 | 2026-11-22 | 12803,78 | EUR | OPEN  |
+> CREATE TABLE fx (RateDate DATE, FromCurrency STRING, ToCurrency STRING, ExchangeRate DOUBLE)
+   OK
+> COPY INTO fx FROM '/Volumes/bestrun_ml/default/files/' FILEFORMAT = CSV PATTERN = 'fx_*.csv' FORMAT_OPTIONS ('header' = 'true', 'inferSchema' = 'true')
+   num_affected_rows:bigint | num_inserted_rows:bigint | num_skipped_corrupt_files:bigint
+   96 | 96 | 0
+> COPY INTO fx FROM '/Volumes/bestrun_ml/default/files/' FILEFORMAT = CSV PATTERN = 'fx_*.csv' FORMAT_OPTIONS ('header' = 'true', 'inferSchema' = 'true')
+   num_affected_rows:bigint | num_inserted_rows:bigint | num_skipped_corrupt_files:bigint
+   0 | 0 | 0
+> SELECT ToCurrency, round(avg(ExchangeRate),3) r FROM fx GROUP BY 1 ORDER BY 1 LIMIT 3
+   ToCurrency:string | r:double
+   BRL | 5.995
+   CHF | 0.95
+   CNY | 7.805
+> CREATE TABLE fx2 (d DATE, cur STRING, r DOUBLE, src STRING)
+   OK
+> COPY INTO fx2 FROM (SELECT RateDate::date d, ToCurrency cur, ExchangeRate::double r, _metadata.file_name src FROM '/Volumes/bestrun_ml/default/files/fx_rates.csv') FILEFORMAT = CSV FORMAT_OPTIONS ('header' = 'true')
+   num_affected_rows:bigint | num_inserted_rows:bigint | num_skipped_corrupt_files:bigint
+   96 | 96 | 0
+> SELECT * FROM fx2 LIMIT 2
+   d:date | cur:string | r:double | src:string
+   2026-01-01 | USD | 1.1117 | fx_rates.csv
+   2026-01-01 | GBP | 0.8563 | fx_rates.csv
+> CREATE OR REPLACE TEMP VIEW tv USING csv OPTIONS (path '/Volumes/bestrun_ml/default/files/fx_rates.csv', header 'true', inferSchema 'true')
+   OK
+> SELECT * FROM tv LIMIT 2
+   RateDate:date | FromCurrency:string | ToCurrency:string | ExchangeRate:double
+   2026-01-01 | EUR | USD | 1.1117
+   2026-01-01 | EUR | GBP | 0.8563
+> CREATE TABLE inv AS SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/open_invoices_export.csv', sep => ';', schemaEvolutionMode => 'none')
+   ERROR [DELTA_INVALID_CHARACTERS_IN_COLUMN_NAMES] Found invalid character(s) among ' ,;{}()\n\t=' in the column names of your schema.
+   Invalid column names: Invoice Date, Due Date.
+   Please use other characters and try again.
+   Alternatively, enable Column Mapping to keep using these characters. SQLSTATE: 42K05; line 1 pos 0
+> DESCRIBE inv
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `inv` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 9
+> CREATE OR REPLACE TABLE inv2 AS SELECT Invoice, trim(Customer) customer, coalesce(try_to_date(`Invoice Date`,'yyyy-MM-dd'), try_to_date(`Invoice Date`,'dd.MM.yyyy')) inv_date, try_cast(replace(Amount, ',', '.') AS DECIMAL(15,2)) amount, upper(trim(Status)) status FROM inv WHERE Invoice IS NOT NULL
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `inv` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 269
+> SELECT status, count(*) n, sum(amount) total FROM inv2 GROUP BY status ORDER BY 1
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `inv2` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 50
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/supplier_feedback.json', schemaHints => 'feedback_date DATE') LIMIT 2
+   feedback_id:bigint | feedback_date:date | supplier:string | language:string | comment:string | plant:string | _rescued_data:string
+   501 | 2026-10-02 | Alpine Bearings GmbH | de | Die Lieferung kam zwei Tage früher als zugesagt, alle Teile waren sauber verpackt. Sehr zufrieden. | 1010 |
+   502 | 2026-10-03 | Northwind Packaging Ltd | en | Half of the cartons arrived wet and we had to stop the packing line for a day. | 1710 |
+> INSERT INTO fx BY NAME SELECT 'EUR' FromCurrency, 'XXX' ToCurrency, 1.5 ExchangeRate, current_date() RateDate
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   1 | 1
+> SELECT * FROM fx WHERE ToCurrency='XXX'
+   RateDate:date | FromCurrency:string | ToCurrency:string | ExchangeRate:double
+   2026-12-22 | EUR | XXX | 1.5
+> INSERT INTO fx REPLACE WHERE ToCurrency = 'XXX' SELECT current_date(), 'EUR', 'XXX', 2.5
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   1 | 1
+> SELECT * FROM fx WHERE ToCurrency='XXX'
+   RateDate:date | FromCurrency:string | ToCurrency:string | ExchangeRate:double
+   2026-12-22 | EUR | XXX | 2.5
+> INSERT INTO fx REPLACE WHERE ToCurrency = 'XXX' SELECT current_date(), 'EUR', 'YYY', 2.5
+   ERROR [DELTA_REPLACE_WHERE_MISMATCH] Written data does not conform to partial table overwrite condition or constraint '(ToCurrency = XXX)'. SQLSTATE: 44000; line 1 pos 0
+> LIST '/Volumes/'
+   path:string | name:string | size:bigint | modification_time:timestamp
+   /Volumes/bestrun_ml/ | bestrun_ml/ | 0 | 2026-08-03 07:48:00
+   /Volumes/cashflow_share/ | cashflow_share/ | 0 | 2026-09-01 00:00:00
+   /Volumes/companycode_share/ | companycode_share/ | 0 | 2026-09-01 00:00:00
+   /Volumes/samples/ | samples/ | 0 | 2026-08-03 07:48:00
+   /Volumes/system/ | system/ | 0 | 2026-08-03 07:48:00
+> LIST '/Volumes/bestrun_ml'
+   path:string | name:string | size:bigint | modification_time:timestamp
+   /Volumes/bestrun_ml/cash_flow/ | cash_flow/ | 0 | 2026-10-06 09:02:00
+   /Volumes/bestrun_ml/clustering/ | clustering/ | 0 | 2026-09-09 07:20:00
+   /Volumes/bestrun_ml/default/ | default/ | 0 | 2026-08-03 07:48:00
+   /Volumes/bestrun_ml/information_schema/ | information_schema/ | 0 | 2026-08-03 07:48:00
+   /Volumes/bestrun_ml/procurement/ | procurement/ | 0 | 2026-11-03 16:05:00
+> LIST '/Volumes/bestrun_ml/default'
+   path:string | name:string | size:bigint | modification_time:timestamp
+   /Volumes/bestrun_ml/default/files/ | files/ | 0 | 2026-09-02 10:05:00
+> SELECT _metadata.* FROM read_files('/Volumes/bestrun_ml/default/files/fx_rates.csv') LIMIT 1
+   file_path:string | file_name:string | file_size:bigint | file_block_start:bigint | file_block_length:bigint | file_modification_time:timestamp
+   dbfs:/Volumes/bestrun_ml/default/files/fx_rates.csv | fx_rates.csv | 2590 | 0 | 2590 | 2026-09-02 11:05:00
+> SELECT length(content), path FROM read_files('/Volumes/bestrun_ml/default/files/invoices/', format => 'binaryFile', pathGlobFilter => '*1003*')
+   length(content):int | path:string
+   2715 | dbfs:/Volumes/bestrun_ml/default/files/invoices/INV-2026-1003.pdf
+> SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/{fx_rates,nope}.csv', format=>'csv') LIMIT 1
+   RateDate:date | FromCurrency:string | ToCurrency:string | ExchangeRate:double | _rescued_data:string
+   2026-01-01 | EUR | USD | 1.1117 |
+> SELECT try_cast('x' AS INT), CAST('x' AS INT)
+   ERROR [CAST_INVALID_INPUT] The value 'x' of the type "STRING" cannot be cast to "INT" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malformed input and return NULL instead. SQLSTATE: 22018
+
+=== clean files
+> CREATE TABLE fx2 (d DATE, cur STRING, r DOUBLE, src STRING)
+   OK
+> COPY INTO fx2 FROM (SELECT RateDate::date d, ToCurrency cur, ExchangeRate::double r, _metadata.file_name src FROM '/Volumes/bestrun_ml/default/files/fx_rates.csv') FILEFORMAT = CSV FORMAT_OPTIONS ('header' = 'true')
+   num_affected_rows:bigint | num_inserted_rows:bigint | num_skipped_corrupt_files:bigint
+   96 | 96 | 0
+> SELECT * FROM fx2 LIMIT 2
+   d:date | cur:string | r:double | src:string
+   2026-01-01 | USD | 1.1117 | fx_rates.csv
+   2026-01-01 | GBP | 0.8563 | fx_rates.csv
+> CREATE TABLE inv AS SELECT Invoice inv, Customer cust, `Invoice Date` idate, `Due Date` ddate, Amount amt, Currency cur, Status st FROM read_files('/Volumes/bestrun_ml/default/files/open_invoices_export.csv', sep => ';', schemaEvolutionMode => 'none')
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   64 | 64
+> DESCRIBE inv
+   col_name:string | data_type:string | comment:string
+   inv | int |
+   cust | string |
+   idate | string |
+   ddate | date |
+   amt | string |
+   cur | string |
+   st | string |
+> CREATE OR REPLACE TABLE inv2 AS SELECT DISTINCT inv, trim(cust) customer, coalesce(try_to_date(idate,'yyyy-MM-dd'), try_to_date(idate,'dd.MM.yyyy')) inv_date, try_cast(replace(amt, ',', '.') AS DECIMAL(15,2)) amount, upper(trim(st)) status FROM inv WHERE inv IS NOT NULL
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   60 | 60
+> SELECT status, count(*) n, sum(amount) total, count_if(inv_date IS NULL) no_date FROM inv2 GROUP BY status ORDER BY 1
+   status:string | n:bigint | total:decimal(25,2) | no_date:bigint
+   DISPUTED | 8 | 95601.82 | 4
+   OPEN | 42 | 1042179.49 | 6
+   PAID | 10 | 191771.25 | 4
+> LIST '/Volumes/'
+   path:string | name:string | size:bigint | modification_time:timestamp
+   /Volumes/bestrun_ml/ | bestrun_ml/ | 0 | 2026-08-03 07:48:00
+   /Volumes/cashflow_share/ | cashflow_share/ | 0 | 2026-09-01 00:00:00
+   /Volumes/companycode_share/ | companycode_share/ | 0 | 2026-09-01 00:00:00
+   /Volumes/samples/ | samples/ | 0 | 2026-08-03 07:48:00
+   /Volumes/system/ | system/ | 0 | 2026-08-03 07:48:00
+> LIST '/Volumes/bestrun_ml'
+   path:string | name:string | size:bigint | modification_time:timestamp
+   /Volumes/bestrun_ml/cash_flow/ | cash_flow/ | 0 | 2026-10-06 09:02:00
+   /Volumes/bestrun_ml/clustering/ | clustering/ | 0 | 2026-09-09 07:20:00
+   /Volumes/bestrun_ml/default/ | default/ | 0 | 2026-08-03 07:48:00
+   /Volumes/bestrun_ml/information_schema/ | information_schema/ | 0 | 2026-08-03 07:48:00
+   /Volumes/bestrun_ml/procurement/ | procurement/ | 0 | 2026-11-03 16:05:00
+> LIST '/Volumes/bestrun_ml/default'
+   path:string | name:string | size:bigint | modification_time:timestamp
+   /Volumes/bestrun_ml/default/files/ | files/ | 0 | 2026-09-02 10:05:00
+> SELECT * FROM '/Volumes/x'
+   ERROR [PARSE_SYNTAX_ERROR] Syntax error at or near ''/Volumes/x''. SQLSTATE: 42601 (line 1, pos 14)
+   
+   == SQL ==
+   SELECT * FROM '/Volumes/x'
+   --------------^^^
+
+=== policies
+! tags
+> CREATE TABLE ppl AS SELECT * FROM VALUES (1,'Ann','Rome','IT'),(2,'Bob','Pune','IN') AS t(id,name,city,country)
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   2 | 2
+> CREATE FUNCTION mask1(x STRING) RETURN '***'
+   OK
+> CREATE FUNCTION only_c(c STRING, k STRING) RETURN c = k
+   OK
+> ALTER TABLE ppl ALTER COLUMN name SET TAGS ('pii' = 'name')
+   OK
+> ALTER TABLE ppl ALTER COLUMN city SET TAGS ('pii' = 'other')
+   ERROR [UC_TAG_POLICY_VALUE_NOT_ALLOWED] Tag value other is not an allowed value for tag policy key pii. Allowed values: [name, city]. SQLSTATE: 22023; line 1 pos 0
+> ALTER TABLE ppl ALTER COLUMN country SET TAGS ('area' = 'c')
+   ERROR [UC_TAG_POLICY_VALUE_NOT_ALLOWED] Tag value c is not an allowed value for tag policy key area. Allowed values: []. SQLSTATE: 22023; line 1 pos 0
+> CREATE POLICY hide_names ON SCHEMA default COLUMN MASK mask1 TO `account users` FOR TABLES MATCH COLUMNS has_tag_value('pii','name') AS n ON COLUMN n
+   OK
+> SELECT * FROM ppl
+   id:int | name:string | city:string | country:string
+   1 | *** | Rome | IT
+   2 | *** | Pune | IN
+> CREATE POLICY only_italy ON CATALOG bestrun_ml ROW FILTER only_c TO `account users` FOR TABLES MATCH COLUMNS has_tag('area') AS a USING COLUMNS (a, 'IT')
+   OK
+> SELECT * FROM ppl
+   id:int | name:string | city:string | country:string
+   1 | *** | Rome | IT
+   2 | *** | Pune | IN
+> SHOW POLICIES ON SCHEMA default
+   Policy Name:string | Policy Type:string | Catalog:string | Schema:string | Table:string | Comment:string | on_securable_type:string | on_securable_fullname:string
+   hide_names | COLUMN_MASK | bestrun_ml | default |  |  | SCHEMA | bestrun_ml.default
+> CREATE POLICY second ON TABLE ppl COLUMN MASK bestrun_ml.default.to_eur TO `account users` FOR TABLES MATCH COLUMNS has_tag('pii') AS n ON COLUMN n USING COLUMNS (1)
+   OK
+> SELECT * FROM ppl
+   ERROR [INVALID_PARAMETER_VALUE.UC_ABAC_EVALUATION_USER_ERROR] Error evaluating ABAC policies on 'bestrun_ml.default.ppl'. Policy 'hide_names' failed with message: Column 'name' already has a column mask from policy 'second'. At most one column mask is allowed. SQLSTATE: 42KDJ
+> DROP POLICY second ON TABLE ppl
+   OK
+> DROP POLICY only_italy ON CATALOG bestrun_ml
+   OK
+> SELECT count(*), max(name) FROM ppl
+   count(1):bigint | max(name):string
+   2 | ***
+! read-only
+> INSERT INTO ppl VALUES (3,'c','d','e')
+   ERROR [INSUFFICIENT_PERMISSIONS] Insufficient privileges:
+   The workspace 'bestrun-ml' can only read the catalog 'bestrun_ml'. SQLSTATE: 42501; line 1 pos 12
+> CREATE TABLE zz (a int)
+   ERROR [INSUFFICIENT_PERMISSIONS] Insufficient privileges:
+   The workspace 'bestrun-ml' can only read the catalog 'bestrun_ml'. SQLSTATE: 42501; line 1 pos 13
+> SELECT count(*) FROM ppl
+   count(1):bigint
+   2
+
+=== governed tags
+> CREATE GOVERNED TAG pii DESCRIPTION 'Kind of personal data' VALUES ('address', 'tax_id')
+   OK
+> CREATE GOVERNED TAG pii
+   ERROR [ALREADY_EXISTS] Tag policy 'pii' already exists. SQLSTATE: 42710; line 1 pos 0
+> CREATE GOVERNED TAG geo_region
+   OK
+> CREATE GOVERNED TAG `bad.key`
+   ERROR [INVALID_PARAMETER_VALUE] A tag key cannot contain * . / < > % & ? \ = or control characters. SQLSTATE: 22023; line 1 pos 0
+> CREATE GOVERNED TAG v VALUES ('a', 'a')
+   ERROR [INVALID_PARAMETER_VALUE] The allowed values contain a value twice. SQLSTATE: 22023; line 1 pos 0
+> ALTER GOVERNED TAG pii SET VALUES ('address', 'tax_id', 'name')
+   OK
+> SHOW GOVERNED TAGS LIKE 'pii|geo*'
+   Tag Key:string | Id:string | Description:string | Values:string | Create Time:string | Update Time:string
+   geo_region | <uuid> |  |  | 2026-12-22T09:00:00.000+00:00 | 2026-12-22T09:00:00.000+00:00
+   pii | <uuid> | Kind of personal data | address, tax_id, name | 2026-12-22T09:00:00.000+00:00 | 2026-12-22T09:00:00.000+00:00
+> DESCRIBE GOVERNED TAG pii
+   info_name:string | info_value:string
+   Tag Key | pii
+   Id | <uuid>
+   Description | Kind of personal data
+   Values | address, tax_id, name
+   Create Time | 2026-12-22 09:00:00
+   Update Time | 2026-12-22 09:00:00
+> DESCRIBE GOVERNED TAG pii AS JSON
+   json_metadata:string
+   {"tag_key":"pii","id":"<uuid>","description":"Kind of personal data","values":[{"name":"address"},{"name":"tax_id"},{"name":"name"}],"create_time":"2026-12-22T09:00:00.000Z","update_time":"2026-12-22T09:00:00.000Z"}
+> ALTER GOVERNED TAG class.name SET DESCRIPTION 'x'
+   ERROR [INVALID_PARAMETER_VALUE] 'class.name' is a system tag. System tags cannot be updated or deleted. SQLSTATE: 22023; line 1 pos 0
+> CREATE TABLE people (id INT, name STRING, tax STRING, addr STRING, region STRING, dept STRING)
+   OK
+> INSERT INTO people VALUES (1,'Mia Berg','11/22/33','12 Hafenstr., Hamburg EU','eu','HR'),(2,'Omar Reed','44/55/66','9 Lake Rd, Ohio','us','IT'),(3,'Ann Vale','77/88/99','1 Rue Verte, Lyon EU','eu','IT')
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   3 | 3
+> ALTER TABLE people ALTER COLUMN tax SET TAGS ('pii' = 'tax_id')
+   OK
+> ALTER TABLE people ALTER COLUMN tax SET TAGS ('pii' = 'nope')
+   ERROR [UC_TAG_POLICY_VALUE_NOT_ALLOWED] Tag value nope is not an allowed value for tag policy key pii. Allowed values: [address, tax_id, name]. SQLSTATE: 22023; line 1 pos 0
+> SET TAG ON COLUMN people.region geo_region
+   OK
+> SET TAG ON COLUMN people.addr pii = address
+   OK
+> SET TAG ON TABLE people geo_region = x
+   ERROR [UC_TAG_POLICY_VALUE_NOT_ALLOWED] Tag value x is not an allowed value for tag policy key geo_region. Allowed values: []. SQLSTATE: 22023; line 1 pos 0
+> SELECT column_name, tag_name, tag_value FROM information_schema.column_tags WHERE table_name = 'people'
+   column_name:string | tag_name:string | tag_value:string
+   tax | pii | tax_id
+   addr | pii | address
+   region | geo_region |
+> CREATE FUNCTION last_n(v STRING, n INT) RETURNS STRING RETURN concat('***', right(v, n))
+   OK
+> CREATE FUNCTION not_eu(r STRING) RETURNS BOOLEAN RETURN r <> 'eu'
+   OK
+> CREATE FUNCTION txt(r STRING) RETURNS STRING RETURN r
+   OK
+> CREATE POLICY mask_tax ON SCHEMA bestrun_ml.default COMMENT 'Tax numbers' COLUMN MASK bestrun_ml.default.last_n TO `account users` EXCEPT `data-scientists` FOR TABLES MATCH COLUMNS has_tag_value('pii', 'tax_id') AS t ON COLUMN t USING COLUMNS (2)
+   OK
+> SELECT * FROM people
+   id:int | name:string | tax:string | addr:string | region:string | dept:string
+   1 | Mia Berg | 11/22/33 | 12 Hafenstr., Hamburg EU | eu | HR
+   2 | Omar Reed | 44/55/66 | 9 Lake Rd, Ohio | us | IT
+   3 | Ann Vale | 77/88/99 | 1 Rue Verte, Lyon EU | eu | IT
+> CREATE POLICY hide_eu ON CATALOG bestrun_ml ROW FILTER default.not_eu TO `account users` FOR TABLES MATCH COLUMNS hasTag('geo_region') AS r USING COLUMNS (r)
+   OK
+> SELECT * FROM people
+   id:int | name:string | tax:string | addr:string | region:string | dept:string
+   2 | Omar Reed | 44/55/66 | 9 Lake Rd, Ohio | us | IT
+> SELECT count(*) FROM people
+   count(1):bigint
+   1
+> SHOW POLICIES ON SCHEMA bestrun_ml.default
+   Policy Name:string | Policy Type:string | Catalog:string | Schema:string | Table:string | Comment:string | on_securable_type:string | on_securable_fullname:string
+   mask_tax | COLUMN_MASK | bestrun_ml | default |  | Tax numbers | SCHEMA | bestrun_ml.default
+> SHOW EFFECTIVE POLICIES ON TABLE people
+   Policy Name:string | Policy Type:string | Catalog:string | Schema:string | Table:string | Comment:string | on_securable_type:string | on_securable_fullname:string
+   mask_tax | COLUMN_MASK | bestrun_ml | default |  | Tax numbers | SCHEMA | bestrun_ml.default
+   hide_eu | ROW_FILTER | bestrun_ml |  |  |  | CATALOG | bestrun_ml
+> DESCRIBE POLICY mask_tax ON SCHEMA bestrun_ml.default
+   info_name:string | info_value:string
+   Name | mask_tax
+   On Securable Type | SCHEMA
+   On Securable | bestrun_ml.default
+   Comment | Tax numbers
+   To Principals | account users
+   Except Principals | data-scientists
+   For Securable Type | TABLE
+   Match Columns | has_tag_value('pii', 'tax_id') AS t
+   ... 17 rows
+> DESCRIBE POLICY nope ON SCHEMA bestrun_ml.default
+   ERROR [POLICY_NOT_FOUND] Cannot execute DESCRIBE POLICY command because the policy `nope` on `bestrun_ml`.`default` cannot be found.
+   Please verify the spelling and correctness. SQLSTATE: 22023; line 1 pos 0
+> CREATE POLICY mask_tax ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO `account users` FOR TABLES MATCH COLUMNS has_tag('pii') AS t ON COLUMN t USING COLUMNS (2)
+   ERROR [POLICY_ALREADY_EXISTS] Cannot create policy `mask_tax` because it already exists.
+   Choose a different name or drop the existing policy. SQLSTATE: 42000; line 1 pos 0
+> CREATE POLICY p2 ON SCHEMA bestrun_ml.default ROW FILTER txt TO `account users` FOR TABLES MATCH COLUMNS has_tag('pii') AS t USING COLUMNS (t)
+   ERROR [INVALID_PARAMETER_VALUE] The row filter function `bestrun_ml`.`default`.`txt` must return BOOLEAN, but it returns STRING. SQLSTATE: 22023; line 1 pos 0
+> CREATE POLICY p2 ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO `account users` FOR TABLES MATCH COLUMNS has_tag('unknown_tag') AS t ON COLUMN t USING COLUMNS (2)
+   ERROR [INVALID_PARAMETER_VALUE.UC_ABAC_UNKNOWN_TAG_POLICY] Error evaluating ABAC policies on 'bestrun_ml.default'. Policy 'p2' references unknown tag: unknown_tag. Ensure the governed tag exists. SQLSTATE: 42KDJ; line 1 pos 0
+> CREATE POLICY p2 ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO `account users` FOR TABLES MATCH COLUMNS has_tag_value('pii','x') AS t ON COLUMN t USING COLUMNS (2)
+   ERROR [INVALID_PARAMETER_VALUE.UC_ABAC_INVALID_TAG_POLICY_VALUE] Error evaluating ABAC policies on 'bestrun_ml.default'. Policy 'p2' references invalid tag value x for key pii. Ensure the governed tag value is valid. SQLSTATE: 42KDJ; line 1 pos 0
+> CREATE POLICY p2 ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO `account users` FOR TABLES MATCH COLUMNS has_tag('pii') AS t ON COLUMN u USING COLUMNS (2)
+   ERROR [INVALID_PARAMETER_VALUE.UC_ABAC_UNMATCHED_ON_COLUMN_ALIAS] Error evaluating ABAC policies on 'bestrun_ml.default'. Policy 'p2' failed with message: Alias 'u' used in ON COLUMN did not match any column. SQLSTATE: 42KDJ; line 1 pos 0
+> CREATE POLICY p2 ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO `account users` FOR TABLES MATCH COLUMNS has_tag('pii') AS t ON COLUMN t
+   ERROR [INVALID_PARAMETER_VALUE] The function `bestrun_ml`.`default`.`last_n` needs 1 additional argument, but USING COLUMNS has 0. SQLSTATE: 22023; line 1 pos 0
+> CREATE POLICY p2 ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO nobody FOR TABLES MATCH COLUMNS has_tag('pii') AS t ON COLUMN t USING COLUMNS (2)
+   ERROR [PRINCIPAL_DOES_NOT_EXIST] Could not find principal with name nobody. SQLSTATE: 42704; line 1 pos 0
+> CREATE POLICY p2 ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO `account users` FOR TABLES MATCH COLUMNS upper('pii') AS t ON COLUMN t USING COLUMNS (2)
+   ERROR [UC_INVALID_POLICY_CONDITION] Invalid condition in policy 'p2'. Compilation error with message 'upper('pii') is not supported. Use has_tag() and has_tag_value() with AND, OR and NOT.'. SQLSTATE: 42611; line 1 pos 0
+> CREATE OR REPLACE POLICY mask_tax ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO `account users` FOR TABLES WHEN NOT has_tag('geo_region') AND (has_tag('pii') OR NOT has_tag('pii')) MATCH COLUMNS has_tag_value('pii', 'tax_id') OR has_tag_value('pii', 'address') AS t ON COLUMN t USING COLUMNS (4)
+   OK
+> DESCRIBE POLICY mask_tax ON SCHEMA bestrun_ml.default
+   info_name:string | info_value:string
+   Name | mask_tax
+   On Securable Type | SCHEMA
+   On Securable | bestrun_ml.default
+   To Principals | account users
+   For Securable Type | TABLE
+   When Condition | NOT has_tag('geo_region') AND (has_tag('pii') OR NOT has_tag('pii'))
+   Match Columns | has_tag_value('pii', 'tax_id') OR has_tag_value('pii', 'address') AS t
+   Policy Type | COLUMN_MASK
+   ... 16 rows
+> SELECT * FROM people
+   id:int | name:string | tax:string | addr:string | region:string | dept:string
+   2 | Omar Reed | ***5/66 | ***Ohio | us | IT
+> ALTER TABLE people SET TAGS ('geo_region')
+   OK
+> SELECT * FROM people
+   id:int | name:string | tax:string | addr:string | region:string | dept:string
+   2 | Omar Reed | 44/55/66 | 9 Lake Rd, Ohio | us | IT
+> ALTER TABLE people UNSET TAGS ('geo_region')
+   OK
+> CREATE FUNCTION tag_info(v STRING, a STRING, b STRING) RETURNS STRING RETURN concat(coalesce(a,'-'), '/', coalesce(b,'-'))
+   OK
+> CREATE OR REPLACE POLICY mask_tax ON SCHEMA bestrun_ml.default COLUMN MASK tag_info TO `account users` FOR TABLES MATCH COLUMNS has_tag('pii') AS t ON COLUMN t USING COLUMNS (get_column_tag_value(t, 'pii'), get_tag_value('geo_region'))
+   OK
+> SELECT * FROM people
+   id:int | name:string | tax:string | addr:string | region:string | dept:string
+   2 | Omar Reed | tax_id/- | address/- | us | IT
+> CREATE POLICY again ON TABLE people COLUMN MASK last_n TO `account users` FOR TABLES MATCH COLUMNS has_tag_value('pii', 'address') AS t ON COLUMN t USING COLUMNS (4)
+   OK
+> SELECT * FROM people
+   ERROR [INVALID_PARAMETER_VALUE.UC_ABAC_EVALUATION_USER_ERROR] Error evaluating ABAC policies on 'bestrun_ml.default.people'. Policy 'mask_tax' failed with message: Column 'addr' already has a column mask from policy 'again'. At most one column mask is allowed. SQLSTATE: 42KDJ
+> DROP POLICY again ON TABLE people
+   OK
+> ALTER TABLE people SET TBLPROPERTIES ('delta.columnMapping.mode' = 'name')
+   OK
+> ALTER TABLE people DROP COLUMN tax
+   ERROR [CANNOT_DROP_ABAC_MASKED_COLUMN] Cannot drop column(s) tax because an ABAC column mask policy applies to them.
+   Run SHOW EFFECTIVE POLICIES to find the policy, then remove it, change its MATCH COLUMNS condition, or remove the matching column tags before dropping the column. SQLSTATE: 42893; line 1 pos 0
+> ALTER TABLE people DROP COLUMN region
+   ERROR [CANNOT_DROP_ABAC_ROW_FILTER_COLUMN] Cannot drop column(s) region because an ABAC row filter policy depends on them.
+   Run SHOW EFFECTIVE POLICIES to find the policy, then remove it, change its MATCH COLUMNS condition, or remove the matching column tags before dropping the column. SQLSTATE: 42893; line 1 pos 0
+> SELECT * FROM people WHERE region = 'eu'
+   id:int | name:string | tax:string | addr:string | region:string | dept:string
+> DROP GOVERNED TAG geo_region
+   OK
+> SELECT * FROM people
+   ERROR [INVALID_PARAMETER_VALUE.UC_ABAC_UNKNOWN_TAG_POLICY] Error evaluating ABAC policies on 'bestrun_ml.default.people'. Policy 'mask_tax' references unknown tag: geo_region. Ensure the governed tag exists. SQLSTATE: 42KDJ
+> DROP POLICY hide_eu ON CATALOG bestrun_ml
+   OK
+> SELECT * FROM people
+   ERROR [INVALID_PARAMETER_VALUE.UC_ABAC_UNKNOWN_TAG_POLICY] Error evaluating ABAC policies on 'bestrun_ml.default.people'. Policy 'mask_tax' references unknown tag: geo_region. Ensure the governed tag exists. SQLSTATE: 42KDJ
+> SELECT has_tag('x')
+   ERROR [ABAC_FUNCTION_ONLY_ALLOWED_IN_POLICY] The function `has_tag` can only be used in the context of CREATE POLICY statements. SQLSTATE: 42887; line 1 pos 7
+> CREATE VIEW v_people AS SELECT id, tax FROM people
+   ERROR [INVALID_PARAMETER_VALUE.UC_ABAC_UNKNOWN_TAG_POLICY] Error evaluating ABAC policies on 'bestrun_ml.default.people'. Policy 'mask_tax' references unknown tag: geo_region. Ensure the governed tag exists. SQLSTATE: 42KDJ
+> ALTER VIEW v_people ALTER COLUMN tax SET TAGS ('pii' = 'tax_id')
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `v_people` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 11
+> SET TAG ON COLUMN v_people.tax pii = tax_id
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `v_people` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 18
+> CREATE OR REPLACE POLICY mask_tax ON SCHEMA bestrun_ml.default COLUMN MASK last_n TO `account users` FOR TABLES MATCH COLUMNS has_tag('pii') AS t ON COLUMN t USING COLUMNS (3)
+   OK
+> SELECT * FROM v_people
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `v_people` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 14
+> SET TAG ON COLUMN companycode_share.companycode.companycode.CityName pii = address
+   OK
+> SELECT column_name, tag_name, tag_value FROM companycode_share.information_schema.column_tags WHERE table_name = 'companycode' LIMIT 8
+   column_name:string | tag_name:string | tag_value:string
+   CityName | pii | address
+> CREATE POLICY city ON CATALOG companycode_share COLUMN MASK bestrun_ml.default.last_n TO `account users` FOR TABLES MATCH COLUMNS has_tag('pii') AS t ON COLUMN t USING COLUMNS (3)
+   OK
+> SELECT CompanyCode, CityName FROM companycode_share.companycode.companycode LIMIT 3
+   CompanyCode:string | CityName:string
+   1000 | ***urt
+   1010 | ***lin
+   1110 | ***don
+> UNSET TAG ON COLUMN people.name pii
+   ERROR [NOT_FOUND] Tag assignment with tag key pii does not exist. SQLSTATE: 42704; line 1 pos 0
+> DROP TABLE people
+   OK
+> SHOW POLICIES ON TABLE people
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `people` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01; line 1 pos 23

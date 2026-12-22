@@ -157,7 +157,7 @@
     { id: 'patScope', t: 'Personal access tokens auto-scoping', ph: 'Generally Available', on: true, doc: 'dev-tools/auth/pat', d: 'SAP Databricks watches for 30 days which APIs a new token uses and then removes all other permissions from it.' },
     { id: 'hookOauth', t: 'Destination Type Generic Webhook Oauth', ph: 'Generally Available', on: true, doc: 'admin/workspace-settings/notification-destinations', d: 'Notification destinations of the type Webhook can use OAuth with a client ID and a client secret.' },
     { id: 'eventbridge', t: 'Destination Type Aws Eventbridge', ph: 'Beta', on: false, doc: 'admin/workspace-settings/notification-destinations', d: 'Adds AWS EventBridge to the types of notification destinations.' },
-    { id: 'askData', t: 'Explore table data with questions', ph: 'Public Preview', on: true, doc: 'catalog-explorer/explore-table-data', d: 'A question in plain English on the tab Sample Data becomes a SQL query and an answer.' }];
+    { id: 'askData', t: 'Explore table data with questions', ph: 'Public Preview', on: true, doc: 'genie-code/sample-data-explorer', d: 'A question in plain English on the tab Sample Data becomes a SQL query and an answer.' }];
   DX.preview = (w, id) => { const x = DX.pv.find(p => p.id === id); const v = (w.pv || {})[id]; return v === undefined ? !!(x && x.on) : v; };
   let pf = { q: '', ph: '' };
   P.previews = { t: 'Previews', admin: true, alone: true, draw(c) { const w = c.ws; const l = DX.pv.filter(x => (!pf.ph || x.ph === pf.ph) && (!pf.q || (x.t + ' ' + x.d).toLowerCase().includes(pf.q.toLowerCase())));

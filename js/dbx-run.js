@@ -39,6 +39,9 @@
     SHC.set(a.id + !!all, { sig, v }); return v;
   };
 
+  // the catalog that an installed data product has in a workspace: {n: name, h: address of its page here, u: address in the real product}
+  DX.catOf = r => { const a = DX.acc(r.target); const w = a && a.ws.find(x => x.name === r.loc); const s = w && Object.values(DX.shares(a, true)).find(x => `${x.dp}@${x.src}` === r.dp); return s && s.names[0] ? { n: s.names[0], h: DX.cat.href('CATALOG', [s.names[0]], '', w), u: `https://${w.host}/explore/data/${s.names[0]}` } : null; };
+
   /* ---------- Unity Catalog ---------- */
   const UCS = new Map();
   const state = a => { if (!a.uc) { a.uc = DXUC.seed(a, a.ws[0].sample); save(); } return a.uc; };

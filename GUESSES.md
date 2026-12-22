@@ -37,3 +37,19 @@ These parts have no public source, or differ from it:
 - Users, Roles and the permission table follow real pictures. The dialogs behind the buttons (Create User, Define Mapping, Map SAML Attributes, Role Configuration, Request Roles) follow the help text only, so their layout is a guess.
 - Activities: the help names the filters, the correlation ID and the download and delete dialogs. The column order and the time periods to delete are guesses.
 - Administration: the tabs and settings come from the help text; the layout, and the fields of a custom email server, are guesses.
+
+## SAP Databricks
+Sources are SAP's guide for SAP Databricks, the Databricks documentation and the pictures in SAP's courses. Where the two differ, the pictures from SAP win.
+
+- **Log in and frame:** the log-in page of the practice user, the entries of the app switcher, and what the menu *New* offers while other screens are missing.
+- **Catalog Explorer:** the filter button of the tree, what *For you* shows, the dialog *Manage catalogs*, the metastore page, the layout of the tab *Quality* once a monitor exists. Fairness scores are the protected group minus the other group. Files can have up to 20 MB here.
+- **Questions about sample data** are answered by rules, not by a language model. The wording of the answers and of generated descriptions is ours.
+- **Governed tags and policies:** the layout of the lists and pages, some error texts, and the error for two masks on one column. Scans and automatic tagging run in seconds here and take up to a day in the real product.
+- **Data classification:** how a class is recognised. *Custom classifiers (Beta)* are left out, because the documentation does not describe the screens.
+- **Sharing:** the dialog for a new recipient and why it refuses some, the provider pages, details of *Mount to catalog*, OIDC federation as the sign-in type of SAP providers.
+- **External data:** the names of the validation checks, some error texts, the tab *Browse*, the page *Add data > Amazon S3*. The AWS pages, buckets and account numbers are invented.
+- **Search:** the choices of *Last modified*, the keywords `location:` and `lastModified:`, the chips in the quick search, and which words count as related.
+- **Settings:** the order and wording of some rows, the colour palette page, the languages and translated menu words, the fields of the ServiceNow, Asana and PagerDuty destinations, the list of API scopes, the texts of the previews.
+- **Users, groups and roles:** the tables of the identity pages and the page *Select a role*.
+- **Base environments:** the columns and the build time. Packages are looked up in the public Python package index, so a wrong name or version fails like with pip.
+- **SQL formatter:** the documentation describes the 13 options, but not every line break.
