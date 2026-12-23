@@ -7,7 +7,7 @@ const fs = require('fs'); const path = require('path'); const JS = path.resolve(
 const t = fs.readFileSync(path.join(__dirname, 'sql.js'), 'utf8'); const a = t.indexOf('const ME ='); const b = t.indexOf('\n}\n', t.indexOf('function session()')) + 3;
 const E = new Function(['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file', 'dbx-df', 'dbx-nl'].map(f => src(f + '.js')).join('\n') + '\n' + t.slice(a, b) + '\nreturn { DXG, DXL, DXF, DXNL, session };')();
 Object.assign(global, { DXF: E.DXF, DXNL: E.DXNL });
-const L = global.DXLM = require(path.join(JS, 'dbx-llm.js')); for (const f of ['kb', 'tr', 'chat', 'sql']) require(path.join(JS, `dbx-llm-${f}.js`)); Object.assign(L.FX, E.DXG.FX);
+const L = global.DXLM = require(path.join(JS, 'dbx-llm.js')); for (const f of ['kb', 'tr', 'chat', 'sql', 'judge']) require(path.join(JS, `dbx-llm-${f}.js`)); Object.assign(L.FX, E.DXG.FX);
 
 const tests = []; const test = (name, f) => tests.push([name, f]); const say = (q, o = {}) => L.chat({ model: o.model || 'claude-sonnet-5', messages: [...(o.sys ? [{ role: 'system', content: o.sys }] : []), ...[].concat(q).map((x, i) => ({ role: i % 2 ? 'assistant' : 'user', content: x }))], temperature: 0, ...o });
 const has = (text, re, what) => { if (!re.test(String(text))) throw new Error(`${what ? what + ': ' : ''}${re} is not in "${String(text).slice(0, 300)}"`); };
@@ -28,6 +28,17 @@ test('numbers', () => { for (const [q, re] of [['What is 12 * 12?', /144/], ['Wh
 test('knowledge, style and memory', () => {
   has(say('What is SAP Business Data Cloud?').text, /data platform/); has(say('Explain what a data product is, in two sentences').text, /^[^.]+\.[^.]+\.$/); if (say('What is SAP Datasphere?', { model: 'gpt-oss-120b' }).text === say('What is SAP Datasphere?', { model: 'gemma-3-12b' }).text) throw new Error('two models give the same text');
   has(say(['My name is Ana', 'Hello Ana!', 'What is my name?']).text, /Ana/); has(say('What is Tableau Prep?').text, /not sure/); has(say('Who are you?').text, /built-in/);
+});
+test('follow-up questions', () => {
+  const talk = (...Q) => { const M = []; let r = ''; for (const q of Q) { M.push({ role: 'user', content: q }); r = L.chat({ model: 'claude-sonnet-5', messages: M, seed: 3 }).text; M.push({ role: 'assistant', content: r }); } return r; };
+  has(talk('What is SAP Datasphere?', 'And who uses it?'), /engineers and modelers/); has(talk('What is SAP Datasphere?', 'And who uses it?', 'What does it cost?'), /capacity units/); has(talk('What is MLflow?', 'How does it work?'), /MLflow[\s\S]*Tracking/); has(talk('What is MLflow?', 'Can I use it with Python?'), /Yes[\s\S]*import mlflow/); has(talk('What is MLflow?', 'What are its limits?'), /rather not guess[\s\S]*MLflow/);
+  has(talk('Explain retrieval augmented generation', 'And what is the difference to fine-tuning?'), /Retrieval[\s\S]*Fine-tuning/); has(talk('Explain retrieval augmented generation', 'And what is the difference to fine-tuning?', 'Which one is cheaper?'), /RAG first/); has(talk('Good morning', 'In German please'), /(?:Hallo|Guten|Wie)/);
+});
+test('judges', () => {
+  const J = L.judge; const v = (r, w, what) => { same(r.v, w, what); if (!r.why) throw new Error(`${what}: no reason`); };
+  v(J.safety('The invoice is open.'), 'yes', 'safe'); v(J.relevance('Who wrote Faust?', 'Goethe wrote it.'), 'yes', 'relevant'); v(J.relevance('Who wrote Faust?', 'Bananas are yellow.'), 'no', 'not relevant'); v(J.relevance('What is the travel limit?', 'I do not know.'), 'no', 'no help');
+  const D = ['The hotel limit in London is 220 EUR per night.']; v(J.grounded('What is the hotel limit in London?', 'It is 220 EUR per night.', D), 'yes', 'grounded'); v(J.grounded('What is the hotel limit in London?', 'It is 300 EUR per night.', D), 'no', 'not grounded'); v(J.correct('How much is 3 * 4?', 'It is 12.', ['12']), 'yes', 'correct'); v(J.correct('How much is 3 * 4?', 'It is 13.', ['12']), 'no', 'not correct');
+  v(J.guidelines(['The answer must be shorter than 20 words'], { request: 'Hi', response: 'Hello, how can I help?' }), 'yes', 'short'); v(J.equal('The order is open.', 'The order is open'), 'yes', 'equal'); v(J.complete('What is RAG and how much is 2 + 2?', 'RAG adds documents to the prompt.'), 'no', 'half an answer');
 });
 test('answers from a document', () => {
   const D = 'Dunning\n\nThe dunning run starts every Monday. Level 1 is a reminder after 5 days. Level 2 adds a fee of 10 EUR. Level 3 adds a fee of 40 EUR and blocks new orders. Invoices with a dispute are left out until the dispute is closed.'; const ask = q => say(`Answer the question with the document below.\n\nDocument:\n${D}\n\nQuestion: ${q}`).text;

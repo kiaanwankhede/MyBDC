@@ -192,6 +192,19 @@ def _databricks(m):
         setattr(m, n, v)
 
 
+@after("mlflow.tracing.fluent")
+def _quiet_spans(m):
+    # while an agent is logged its test run has no traces: MLflow warns about each span of it, although nothing is wrong
+    m._logger.addFilter(lambda r: "'NonRecordingSpan' object has no attribute" not in r.getMessage())
+
+
+@after("mlflow.litellm")
+def _litellm(m):
+    import litellm
+    if getattr(litellm, "stand_in", False):  # it has nothing to trace: its requests go to the endpoints of the workspace
+        m.autolog = lambda *args, **kwargs: None
+
+
 # these libraries need an autolog() call of their own
 GENAI = ["ag2", "agno", "anthropic", "autogen", "bedrock", "crewai", "dspy", "gemini", "groq", "haystack", "langchain", "litellm", "llama_index", "mistral", "openai", "pydantic_ai", "smolagents", "strands"]
 
@@ -241,6 +254,37 @@ def pickled(path):
     return out
 
 
+# packages that share their first name with others
+PARTS = {"databricks.sdk": "databricks-sdk", "databricks.agents": "databricks-agents", "databricks.feature_engineering": "databricks-feature-engineering", "databricks.ai_search": "databricks-ai-search",
+         "databricks.vector_search": "databricks-vectorsearch", "unitycatalog.ai.core": "unitycatalog-ai", "unitycatalog.ai.openai": "unitycatalog-openai", "databricks_openai": "databricks-openai", "databricks_mcp": "databricks-mcp"}
+
+
+def imported(path):
+    """The packages that a file with the code of a model imports."""
+    import ast
+    try:
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+    except (SyntaxError, ValueError, OSError):
+        return set()
+    names = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            names |= {a.name for a in n.names}
+        elif isinstance(n, ast.ImportFrom) and n.module and not n.level:
+            names |= {n.module, *(f"{n.module}.{a.name}" for a in n.names)}
+    out = set()
+    known = importlib.metadata.packages_distributions()
+    for x in names:
+        top = x.split(".")[0]
+        part = next((p for k, p in PARTS.items() if x == k or x.startswith(k + ".")), "")
+        if part:
+            out.add(part)
+        elif top not in ("databricks", "unitycatalog", "mlflow") and top not in sys.stdlib_module_names:
+            out |= {p for p in (PACKAGES.get(top) or (known.get(top) or [""])[0],) if p}
+    return out
+
+
 @after("mlflow.utils.requirements_utils")
 def _requirements(m):
     version0 = m._get_installed_version
@@ -253,16 +297,25 @@ def _requirements(m):
 
     def infer(model_uri, flavor, raise_on_error=False, extra_env_vars=None):
         base = str(model_uri).removeprefix("file://")
+        code = set()
         found = {"sklearn": {"sklearn", "scipy", "numpy"}, "xgboost": {"xgboost", "numpy", "scipy"}, "lightgbm": {"lightgbm", "numpy", "scipy"}, "statsmodels": {"statsmodels", "numpy", "scipy"}}.get(flavor, set())
         for root, _, names in os.walk(base):
             for n in names:
                 if n.endswith((".pkl", ".joblib", ".cloudpickle", ".statsmodels")):
                     found = found | pickled(os.path.join(root, n))
+                elif n.endswith(".py"):
+                    code |= imported(os.path.join(root, n))
         found = {x for x in found if x in PACKAGES and x in sys.modules}
         if "pandas" in sys.modules and flavor in ("sklearn", "xgboost", "lightgbm", "statsmodels", "python_function"):
             found.add("pandas")
         names = {PACKAGES[x] for x in found if PACKAGES[x]} | {"cloudpickle"} | ({"psutil"} if flavor == "sklearn" else set())
-        return sorted(f"{n}=={'5.9.0' if n == 'psutil' else get_version(n)}" for n in names)
+        out = {f"{n}=={'5.9.0' if n == 'psutil' else get_version(n)}" for n in names}
+        for n in code:
+            try:
+                out.add(f"{n}=={version(n)}")
+            except importlib.metadata.PackageNotFoundError:
+                pass  # a file of the project, not a package
+        return sorted(out)
     m._get_installed_version = get_version
     m._infer_requirements = infer
 

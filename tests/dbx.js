@@ -556,4 +556,27 @@ module.exports = test => {
     await d.click('#tlxM-sessions'); await h.wait(300); await d.has('case-2'); await d.click('.main a:has-text("case-3")'); await d.hash(`ml/experiments/${e}/sessions/case-3`); await d.has('Turn 2'); await d.has('Error', '.main'); await d.click('#tlxT0'); await h.wait(500); await d.has('Trace breakdown', '.ddlg'); await d.esc(); await d.click('#tlxM-runs'); await h.wait(300); await d.has('No runs'); await d.click('#tlxMin'); await d.not('Observability', '.main');
     await d.click('#mxKind'); await d.item('Machine learning'); await h.wait(300); await d.has('Runs', '.mxhd'); await d.click('.mxsw >> text=Traces'); await h.wait(300); await d.has('8 of 8');
   });
+
+  dbx('playground: export a model with its tools as an agent notebook', async (d, h, p) => {
+    await d.start('ml/playground'); await quick(p); await d.click('#pgTools0'); await d.click('#pgAdd'); await d.click('#pgFn'); await d.click('.dso:has-text("to_eur")'); await d.click('.ddlg>header'); await d.click('#pgSave'); await d.click('#pgExp0'); await p.waitForSelector('.nbs'); await h.wait(400); await d.has('Agent exported', '.dnotes, .dnote, body');
+    const X = await p.evaluate(() => { const w = DX.ctx().ws; const n = Object.values(DX.ob.all(w)).find(o => o.t === 'notebook' && o.n === 'driver'); return { path: DX.ob.path(w, n), text: n.cells.map(c => c.t).join('\n#----\n') }; });
+    await d.same(/\/playground-agent-\d{4}-\d\d-\d\d\/driver$/.test(X.path), true, 'a folder of its own'); for (const t of ['%%writefile agent.py', 'databricks-claude-sonnet-5', 'bestrun_ml.default.to_eur', 'ResponsesAgent', 'DatabricksFunction(', 'mlflow.genai.evaluate', 'agents.deploy(']) await d.same(X.text.includes(t), true, `the notebook has ${t}`);
+  });
+
+  // two evaluation runs of an assistant: the second version answers every question
+  const evaluated = p => p.evaluate(async () => {
+    const w = DX.ctx().ws; const TR = DX.trace; const e = DX.ml.make(w, '/Users/alex.archer@bestrun.example/Help desk', { tags: { 'mlflow.experimentKind': 'genai_development' } }).id; const Q = ['How much is 3 * 4?', 'Who approves dunning level 3?']; const A = { 'version-1': ['It is 12.', 'Bananas are yellow.'], 'version-2': ['It is 12.', 'The head of accounting approves it.'] }; const api = async (v, path, body) => (await DX.api.call(w, v, '/api/2.0/mlflow/' + path, { body })).json; const J = (await DX.fm.lm()).judge;
+    for (const [i, n] of Object.keys(A).entries()) {
+      const at = Date.now() - (5 - i) * 6e4; const r = (await api('POST', 'runs/create', { experiment_id: e, run_name: n, start_time: at, tags: [{ key: 'mlflow.run.isEval', value: 'true' }] })).run.info.run_id;
+      for (const [k, q] of Q.entries()) { const T = TR.start('assistant', 'CHAIN', { question: q }, { a: at + k }); TR.end(T, T.sp[0], A[n][k], { b: at + k + 500 }); const x = J.relevance(q, A[n][k]); T.as = [{ id: 'a-' + DX.hex(32), k: 'fb', n: 'relevance_to_query', v: x.v, why: x.why, src: 'LLM_JUDGE', by: 'databricks', at, valid: true }]; await DX.traces.add(w, e, T, { meta: { 'mlflow.sourceRun': r } }); }
+      await api('POST', 'runs/update', { run_id: r, status: 'FINISHED', end_time: at + 2000 });
+    }
+    return e;
+  });
+  dbx('evaluation runs: ratings, comparison of two runs, judges for selected traces', async (d, h, p) => {
+    await d.start('ml/experiments'); await quick(p); const e = await evaluated(p); await d.go(`ml/experiments/${e}/evaluation-runs`); await h.wait(500); await d.has('2 evaluation runs', '.evl'); await d.same(await p.locator('.evl a').evaluateAll(L => L.map(a => a.querySelector('.evf').innerText.replace(/\s+/g, ' ')).join('|')), 'relevance_to_query 100%|relevance_to_query 50%', 'the ratings of both runs'); await d.has('version-2', '.evr h2'); await d.has('2 of 2 passed', '.evg');
+    await d.click('#evCmp'); await d.item('version-1'); await h.wait(300); await d.has('Bananas are yellow.', '.evc'); await d.has('The head of accounting approves it.', '.evc'); await d.same(await p.locator('.evc .evm').allInnerTexts().then(L => L.map(x => x.trim()).join(' ')), 'Yes Yes Yes No', 'both ratings of each question'); await d.click('.evl a >> nth=1'); await h.wait(300); await d.hash('selectedRunUuid='); await d.has('version-1', '.evr h2'); await d.click('.evr header a'); await d.has('version-1', '.main h1, .main h2, .dhead');
+    await d.go(`ml/experiments/${e}/traces`); await h.wait(500); await d.click('.mxt tbody tr:not(.sum):has-text("dunning level 3") >> nth=0 >> label.dchk'); await d.click('.mxt tbody tr:not(.sum):has-text("dunning level 3") >> nth=1 >> label.dchk'); await d.click('#tlxAct'); await d.item('Evaluate'); await d.has('Run scorer on 2 traces', '.ddlg'); await d.click('.evk label:has-text("Completeness")'); await d.click('.evk label:has-text("Correctness")'); await d.click('.evk label:has-text("Guidelines") >> nth=-1'); await d.fill('#evG', 'The answer must be shorter than 20 words'); await d.click('#evOk'); await h.wait(900);
+    for (const t of ['Safety: 2 of 2 passed', 'Completeness: 1 of 2 passed', 'Correctness: 2 skipped', 'Guidelines: 2 of 2 passed']) await d.has(t, '.dnote'); await d.has('completeness', '.mxt thead');
+  });
 };

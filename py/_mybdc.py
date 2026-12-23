@@ -977,6 +977,31 @@ def lint(src):
         return json.dumps(None)
 
 
+def own_files(name):
+    """The text of an own module of the person (a file, or all files of a folder), when an import of this name would find one."""
+    if not re.fullmatch(r"[A-Za-z_]\w*(?:/[\w.\- ]+)*(?:\.py)?", name):
+        return "[]"
+    out = []
+    for p in dict.fromkeys(["", *sys.path]):
+        if p.startswith(("/lib/", "/mybdc")) and not p.startswith(("/mybdc/ag", "/mybdc/ao")):
+            continue
+        base = os.path.join(p or os.getcwd(), name)
+        try:
+            if name.endswith(".py") or os.path.isfile(base + ".py"):
+                files = [base if name.endswith(".py") else base + ".py"]
+            elif os.path.isfile(os.path.join(base, "__init__.py")):
+                files = [os.path.join(d, f) for d, _, F in os.walk(base) for f in F if f.endswith(".py")][:60]
+            else:
+                continue
+            for f in files:
+                with open(f, encoding="utf-8", errors="replace") as h:
+                    out.append(h.read())
+            break
+        except OSError:
+            continue
+    return json.dumps(out)
+
+
 def _blank(src):
     return re.sub(r"^\s*%%\w+.*", "", "\n".join("" if PIP.match(x.strip()) and x.strip()[:1] in "%!p" else x for x in src.split("\n")))
 

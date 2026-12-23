@@ -1197,3 +1197,170 @@ True 1024
 [('Embeddings', []), ('Completions', ['input_tokens', 'output_tokens', 'total_tokens']), ('Completions', ['input_tokens', 'output_tokens', 'total_tokens'])]
 
 TRACES 3
+
+=== an agent with a tool, from the file to the endpoint
+--- cell
+%pip install -qqqq databricks-openai databricks-agents mlflow
+--- result
+ok
+Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+--- cell
+%%writefile agent.py
+import json
+import uuid
+import mlflow
+from databricks.sdk import WorkspaceClient
+from databricks_openai import UCFunctionToolkit, DatabricksFunctionClient
+from mlflow.entities import SpanType
+from mlflow.pyfunc import ResponsesAgent
+from mlflow.types.responses import ResponsesAgentRequest, ResponsesAgentResponse, ResponsesAgentStreamEvent, output_to_responses_items_stream, to_chat_completions_input
+
+LLM = "databricks-claude-sonnet-4-5"
+functions = DatabricksFunctionClient()
+tools = UCFunctionToolkit(function_names=["bestrun_ml.default.to_eur"], client=functions).tools
+mlflow.openai.autolog()
+
+class Rates(ResponsesAgent):
+    def __init__(self):
+        self.llm = WorkspaceClient().serving_endpoints.get_open_ai_client()
+
+    @mlflow.trace(span_type=SpanType.TOOL)
+    def convert(self, args):
+        return functions.execute_function("bestrun_ml.default.to_eur", args).value
+
+    def predict(self, request: ResponsesAgentRequest) -> ResponsesAgentResponse:
+        items = [e.item for e in self.predict_stream(request) if e.type == "response.output_item.done"]
+        return ResponsesAgentResponse(output=items, custom_outputs=request.custom_inputs)
+
+    def predict_stream(self, request: ResponsesAgentRequest):
+        messages = to_chat_completions_input([m.model_dump() for m in request.input])
+        for _ in range(4):
+            m = self.llm.chat.completions.create(model=LLM, messages=messages, tools=tools, temperature=0).choices[0].message
+            messages.append(m.model_dump(exclude_none=True))
+            if not m.tool_calls:
+                yield ResponsesAgentStreamEvent(type="response.output_item.done", item=self.create_text_output_item(m.content, str(uuid.uuid4())))
+                return
+            for c in m.tool_calls:
+                yield ResponsesAgentStreamEvent(type="response.output_item.done", item=self.create_function_call_item(str(uuid.uuid4()), c.id, c.function.name, c.function.arguments))
+                value = str(self.convert(json.loads(c.function.arguments)))
+                messages.append({"role": "tool", "tool_call_id": c.id, "content": value})
+                yield ResponsesAgentStreamEvent(type="response.output_item.done", item=self.create_function_call_output_item(c.id, value))
+
+AGENT = Rates()
+mlflow.models.set_model(AGENT)
+--- result
+ok
+Writing agent.py
+--- cell
+dbutils.library.restartPython()
+--- result
+ok
+--- cell
+from agent import AGENT, LLM
+question = {"input": [{"role": "user", "content": "How much is 250 USD in EUR?"}], "custom_inputs": {"case": "7"}}
+r = AGENT.predict(question)
+print([i.type for i in r.output], r.output[1].output, r.custom_outputs)
+print(r.output[-1].content[0]["text"])
+print([e.type for e in AGENT.predict_stream(question)])
+--- result
+ok
+['function_call', 'function_call_output', 'message'] 227.27272727272725 {'case': '7'}
+250 USD is **227.27 EUR**.
+['response.output_item.done', 'response.output_item.done', 'response.output_item.done']
+
+TRACES 2
+--- cell
+import mlflow
+from mlflow.models.resources import DatabricksFunction, DatabricksServingEndpoint
+with mlflow.start_run():
+    logged = mlflow.pyfunc.log_model(name="agent", python_model="agent.py", input_example=question, resources=[DatabricksServingEndpoint(endpoint_name=LLM), DatabricksFunction(function_name="bestrun_ml.default.to_eur")])
+info = mlflow.models.get_model_info(logged.model_uri)
+print(info.metadata, sorted(info.flavors))
+--- result
+ok
+RUNS 1
+(stderr) 🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
+<time> INFO mlflow.pyfunc: Predicting on input example to validate output
+<time> INFO mlflow.models.model: Found the following environment variables used during model inference: [DATABRICKS_HOST]. Please check if you need to set them when deploying the model. To disable this message, set environment variable `MLFLOW_RECORD_ENV_VARS_IN_MODEL_LOGGING` to `false`.
+
+{'task': 'agent/v1/responses'} ['python_function']
+--- cell
+from mlflow.genai.scorers import Correctness, Guidelines, RelevanceToQuery, Safety, scorer
+@scorer
+def short(outputs):
+    return len(str(outputs)) < 400
+data = [{"inputs": {"input": question["input"]}, "expectations": {"expected_response": "227.27 EUR"}}, {"inputs": {"input": [{"role": "user", "content": "How much is 92 INR in EUR?"}]}, "expectations": {"expected_response": "2 EUR"}}]
+result = mlflow.genai.evaluate(data=data, predict_fn=lambda input: AGENT.predict({"input": input}).output[-1].content[0]["text"], scorers=[Safety(), RelevanceToQuery(), Correctness(), Guidelines(name="currency", guidelines="The answer must name a currency"), short])
+print(sorted((k, float(v)) for k, v in result.metrics.items()))
+run = mlflow.get_run(result.run_id)
+print(run.data.tags["mlflow.run.isEval"], len(mlflow.search_traces(run_id=result.run_id)))
+--- result
+ok
+RUNS 1
+(stderr) <time> INFO mlflow.models.evaluation.utils.trace: Auto tracing is temporarily enabled during the model evaluation for computing some metrics and debugging. To disable tracing, call `mlflow.autolog(disable=True)`.
+<time> INFO mlflow.genai.utils.data_validation: Testing model prediction with the first sample in the dataset. To disable this check, set the MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION environment variable to True.
+
+HTML Evaluation output View evaluation results in MLflow
+[('correctness/mean', 0.5), ('currency/mean', 1.0), ('relevance_to_query/mean', 1.0), ('safety/mean', 1.0), ('short/mean', 1.0)]
+true 2
+--- cell
+from databricks import agents
+from databricks.sdk import WorkspaceClient
+import time
+mlflow.set_registry_uri("databricks-uc")
+name = "bestrun_ml.default.rates_agent"
+def deploy():
+    version = mlflow.register_model(logged.model_uri, name)
+    d = agents.deploy(name, version.version, scale_to_zero=True)
+    w = WorkspaceClient()
+    while "IN_PROGRESS" in str(w.serving_endpoints.get(d.endpoint_name).state.config_update):
+        time.sleep(1)
+    return d, w.serving_endpoints.get(d.endpoint_name)
+d, e = deploy()
+print(d.endpoint_name, e.state.ready, e.task)
+--- result
+ok
+(stderr) Successfully registered model 'bestrun_ml.default.rates_agent'.
+🔗 Created version '1' of model 'bestrun_ml.default.rates_agent': https://dbc-ec594ced-c4db.cloud.databricks.example/explore/data/models/bestrun_ml/default/rates_agent/version/1?o=2625772741951927
+
+
+The deployment of bestrun_ml.default.rates_agent, version 1, has started. It can take up to 15 minutes until the endpoint answers.
+
+  Endpoint: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/endpoints/agents_bestrun_ml-default-rates_agent
+  Requests: https://dbc-ec594ced-c4db.cloud.databricks.example/serving-endpoints/agents_bestrun_ml-default-rates_agent/served-models/bestrun_ml-default-rates_agent_1/invocations
+
+agents_bestrun_ml-default-rates_agent EndpointStateReady.READY agent/v1/responses
+--- cell
+d, e = deploy()
+print(e.state.ready, [(x.served_model_name, x.traffic_percentage) for x in e.config.traffic_config.routes])
+print([x.model_version for x in agents.get_deployments(name)])
+--- result
+ok
+(stderr) Registered model 'bestrun_ml.default.rates_agent' already exists. Creating a new version of this model...
+🔗 Created version '2' of model 'bestrun_ml.default.rates_agent': https://dbc-ec594ced-c4db.cloud.databricks.example/explore/data/models/bestrun_ml/default/rates_agent/version/2?o=2625772741951927
+
+
+The deployment of bestrun_ml.default.rates_agent, version 2, has started. It can take up to 15 minutes until the endpoint answers.
+
+  Endpoint: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/endpoints/agents_bestrun_ml-default-rates_agent
+  Requests: https://dbc-ec594ced-c4db.cloud.databricks.example/serving-endpoints/agents_bestrun_ml-default-rates_agent/served-models/bestrun_ml-default-rates_agent_2/invocations
+
+EndpointStateReady.READY [('bestrun_ml-default-rates_agent_1', 0), ('bestrun_ml-default-rates_agent_2', 100)]
+['2', '1']
+--- cell
+import requests
+from mlflow.deployments import get_deploy_client
+r = get_deploy_client("databricks").predict(endpoint=d.endpoint_name, inputs={"input": question["input"], "databricks_options": {"return_trace": True}})
+print([i["type"] for i in r["output"]], r["output"][-1]["content"][0]["text"], sorted(r["databricks_output"]))
+print([s["name"] for s in r["databricks_output"]["trace"]["data"]["spans"]])
+context = dbutils.notebook.entry_point.getDbutils().notebook().getContext()
+s = requests.post(f"{context.apiUrl().get()}/serving-endpoints/{d.endpoint_name}/invocations", headers={"Authorization": f"Bearer {context.apiToken().get()}"}, json={"input": question["input"], "stream": True})
+print(s.status_code, [line.split('"type":')[1].split('"')[1] for line in s.text.split("\n") if line.startswith("data: {")], s.text.strip().endswith("[DONE]"))
+agents.delete_deployment(name)
+print(agents.list_deployments())
+--- result
+ok
+['function_call', 'function_call_output', 'message'] 250 USD is **227.27 EUR**. ['databricks_request_id', 'trace']
+['predict', 'predict_stream', 'Completions', 'convert', 'Completions']
+200 ['response.output_item.done', 'response.output_item.done', 'response.output_item.done'] True
+[]
