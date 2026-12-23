@@ -1,0 +1,4 @@
+Metadata-Version: 2.1
+Name: databricks-feature-engineering
+Version: 0.13.0.1
+Summary: Stand-in of MyBDC for the Feature Engineering client

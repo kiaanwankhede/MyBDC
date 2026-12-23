@@ -93,3 +93,5 @@ Sources are SAP's guide for SAP Databricks, the Databricks documentation and the
 - **Model serving, form:** traffic of 100 % goes to the first entity until you change it, up to 15 entities, the DBU numbers next to the sizes, the check of the names.
 - **AI Gateway:** requests, answers and usage are in the tables after a few seconds (up to an hour in the real product).
 - **`ai_query`:** it sends up to 200 rows in one request. Which types `returnType` accepts and the exact error texts are partly guesses.
+- **Features:** the page has no link for feedback. Its button "Permissions" is always off, as in the documentation's pictures. How an online table looks in Catalog Explorer is a guess, and it is ready at once.
+- **Feature Engineering client:** `databricks.feature_engineering` is an own version with the documented functions for tables, training sets, models and online stores. The texts of its errors, the order of the columns of a training set and the file `feature_spec.yaml` are guesses. Feature specs with their own endpoints, feature views and the old workspace feature store are not there.

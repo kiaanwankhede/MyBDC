@@ -7,7 +7,10 @@
 const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', '_mlf.py', '_srv.py', 'psutil.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'databricks/connect/__init__.py', 'dbruntime/__init__.py', 'dbruntime/databricks_repl_context.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
   'pyspark/__init__.py', 'pyspark/_eval.py', 'pyspark/_rt.py', 'pyspark/dbutils.py', 'pyspark/errors.py', 'pyspark/pandas/__init__.py',
   ...['__init__', '_pandas', 'functions', 'observation', 'types', 'udtf', 'window'].map(n => `pyspark/sql/${n}.py`),
-  ...['__init__', 'catalog', 'column', 'dataframe', 'group', 'merge', 'readwriter', 'session', 'streaming', 'udf'].map(n => `pyspark/sql/connect/${n}.py`)];
+  ...['__init__', 'catalog', 'column', 'dataframe', 'group', 'merge', 'readwriter', 'session', 'streaming', 'udf'].map(n => `pyspark/sql/connect/${n}.py`),
+  ...['feature_engineering/__init__', 'feature_engineering/_client', 'feature_engineering/_entities', 'feature_engineering/_rest', 'feature_engineering/_spec', 'feature_store/__init__', 'feature_store/mlflow_model', 'ml_features/__init__', 'ml_features/entities/__init__', 'ml_features/entities/online_store'].map(n => `fe/databricks/${n}.py`), 'fe/databricks_feature_engineering-0.13.0.1.dist-info/METADATA'];
+/* packages that MyBDC has as a stand-in: their files are there from the start, and Python finds them when the base environment has them or after %pip install */
+const OWN = { 'databricks-feature-engineering': ['/mybdc/fe', '0.13.0.1'], 'databricks-feature-lookup': ['/mybdc/fe', '1.9.3'] };
 /* Libraries of the standard base environment, version 5: name of the import, then the package of Pyodide or, with "pip:", the wheel from PyPI. Everything else needs %pip install, as in the real product. */
 const LIBS = { numpy: 'numpy', pandas: 'pandas', scipy: 'scipy', sklearn: 'scikit-learn', matplotlib: 'matplotlib', mpl_toolkits: 'matplotlib', pylab: 'matplotlib', PIL: 'pillow', pyarrow: 'pyarrow', joblib: 'joblib', threadpoolctl: 'threadpoolctl', requests: 'requests', urllib3: 'urllib3', certifi: 'certifi', charset_normalizer: 'charset-normalizer', idna: 'idna',
   yaml: 'pyyaml', jinja2: 'jinja2', markupsafe: 'markupsafe', dateutil: 'python-dateutil', pytz: 'pytz', six: 'six', bs4: 'beautifulsoup4', soupsieve: 'soupsieve', regex: 'regex', tqdm: 'tqdm', packaging: 'packaging', click: 'click', attr: 'attrs', attrs: 'attrs', jsonschema: 'jsonschema', pydantic: 'pydantic', pydantic_core: 'pydantic-core', cloudpickle: 'cloudpickle', cachetools: 'cachetools',
@@ -21,6 +24,7 @@ const NEEDS = { seaborn: ['matplotlib', 'pandas', 'scipy'], plotly: ['packaging'
 const ZIPS = {};
 
 let P = null; let KER = null; let ID = ''; let BASE = ''; let no = 0; let running = false; const have = new Map(); let last = Promise.resolve(); let text = ''; let kind = 'out'; let at = 0; let chk = 0; let extra = []; let seq = 0; let logs = null; const listed = new Map(); const added = new Map();
+const open = n => { const [dir] = OWN[n]; P.runPython(`import sys\nif '${dir}' not in sys.path:\n    sys.path.append('${dir}')`); };
 const post = m => { seq++; self.postMessage({ ...m, seq }); };
 const flush = () => { if (!text) return; const t = text; text = ''; at = performance.now(); post({ t: 'out', k: { k: 'text', s: kind, t } }); };
 const say = (k, t) => { if (logs !== null) { logs += t; return; } if (k !== kind) { flush(); kind = k; } text += t; if (text.length > 16384 || performance.now() - at > 90) flush(); };
@@ -95,7 +99,7 @@ let models = []; const KER_ML = () => ZIPS.mlflow && ZIPS.mlflow.on; // librarie
 // the libraries that a text needs: what it imports, and what methods of DataFrames load by themselves
 const needs = src => {
   let l = []; try { const x = P.pyimport('pyodide.code').find_imports(src); l = x.toJs(); x.destroy(); } catch (e) { l = [...src.matchAll(/^\s*(?:import|from)\s+([A-Za-z_]\w*)/gm)].map(m => m[1]); }
-  if (/toPandas|andas_udf|InPandas|pandas_api|\bps\.|toArrow|InArrow|createDataFrame/.test(src)) l.push('pandas'); if (/toArrow|InArrow|arrow_udf/.test(src)) l.push('pyarrow'); if (/\.(plot|hist|boxplot)\b/.test(src)) l.push('matplotlib');
+  if (/\bfeature_(engineering|store)\b/.test(src)) l.push('mlflow', 'databricks'); if (/toPandas|andas_udf|InPandas|pandas_api|\bps\.|toArrow|InArrow|createDataFrame/.test(src)) l.push('pandas'); if (/toArrow|InArrow|arrow_udf/.test(src)) l.push('pyarrow'); if (/\.(plot|hist|boxplot)\b/.test(src)) l.push('matplotlib');
   // a model that comes back from its file needs the library it was made with
   if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(src)) l.push('sklearn', 'scipy', ...models); else if (/log_model|save_model|input_example|infer_signature/.test(src)) l.push('scipy'); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(src)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } return l.filter(n => LIBS[n]);
 };
@@ -119,6 +123,7 @@ const pip = async line => {
   try {
     const L = []; for (const x of get) { if (!local(x)) { L.push(x); continue; } const p = x.replace(/^file:/, '').replace(/\[[^\]]*\]$/, ''); const abs = p[0] === '/' ? p : `${P.FS.cwd()}/${p}`; let st = null; try { st = P.FS.stat(abs); } catch (e) { /* no such file */ } if (!st) { say('err', `ERROR: Invalid requirement: '${x}': Expected package name at the start of dependency specifier\nHint: It looks like a path. File '${x}' does not exist.\n`); return false; }
       if (!P.FS.isDir(st.mode)) { L.push('emfs:' + abs); continue; } const r = JSON.parse(P.pyimport('_proc').project(abs)); if (r.err) { say('err', `ERROR: ${r.err}\n`); return false; } if (!quiet) out(`  Installing build dependencies ... done\n  Getting requirements to build wheel ... done\n  Preparing metadata (pyproject.toml) ... done\nBuilding wheels for collected packages: ${r.n}\n  Building wheel for ${r.n} (pyproject.toml) ... done\nSuccessfully built ${r.n}\n`); more.push([r.n, r.v]); L.push(...r.deps.filter(d => !known(base(d)))); }
+    const mine = L.filter(x => OWN[base(x)]); mine.forEach(x => { open(base(x)); more.push([base(x), OWN[base(x)][1]]); }); if (mine.length) { LIBS.databricks = 'zip:dbsdk'; L.splice(0, L.length, ...L.filter(x => !mine.includes(x))); }
     const lib = L.filter(fits); if (lib.length) await P.loadPackage(lib.map(base), { messageCallback() {} }); const rest = L.filter(x => !fits(x)); if (rest.length) await mp.install.callKwargs(rest, { keep_going: true });
   } catch (e) {
     const t = String(e.message || e); const n = /Can't find a pure Python 3 wheel for:?\s*'?([^'\n]+)/.exec(t); const m1 = /Can't fetch metadata for '([^']+)'/.exec(t); const lines = t.trim().split('\n'); say('err', n ? `ERROR: Could not install ${n[1].trim()}. This practice copy runs Python in the browser, so it can only install packages that are written in Python alone or that come with Pyodide.\n` : m1 ? `ERROR: Could not find a version that satisfies the requirement ${m1[1]} (from versions: none)\nERROR: No matching distribution found for ${m1[1]}\n` : `ERROR: ${lines[lines.length - 1]}\n`); return false; }
@@ -134,7 +139,7 @@ const init = async m => {
   (await files).forEach((t, i) => { const p = '/mybdc/' + FILES[i]; P.FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); P.FS.writeFile(p, t); });
   ['/Volumes', '/Workspace', '/tmp', '/home/spark', '/root', '/local_disk0'].forEach(fileSystem);
   P.runPython("import sys\nsys.path.insert(0, '/mybdc')\nsys.dont_write_bytecode = True"); extra = [...(m.pkgs || [])];
-  Object.entries(m.zips || {}).forEach(([k, v]) => { ZIPS[k] = { url: v, on: false }; }); if (m.ml) Object.assign(LIBS, ML); (m.libs || '').split(',').filter(Boolean).forEach(x => { const [n, v] = x.split(' '); listed.set(n.toLowerCase().replace(/[-_.]+/g, '-'), [n, v]); });
+  Object.entries(m.zips || {}).forEach(([k, v]) => { ZIPS[k] = { url: v, on: false }; }); if (m.ml) Object.assign(LIBS, ML); (m.libs || '').split(',').filter(Boolean).forEach(x => { const [n, v] = x.split(' '); listed.set(n.toLowerCase().replace(/[-_.]+/g, '-'), [n, v]); }); Object.keys(OWN).filter(n => listed.has(n)).forEach(open);
   // first the dependencies of the environment, then what %pip installed before the restart of Python
   const args = L => L.map(x => (x[0] === '-' ? x : `"${x}"`)).join(' ');
   if ((m.deps || []).length) { logs = ''; let ok = false; try { ok = await pip('pip install ' + args(m.deps)); } catch (e) { logs += `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`; } const log = logs; logs = null; post({ t: 'env', ok, log, got: [...added.values()] }); added.clear(); extra = [...(m.pkgs || [])]; }

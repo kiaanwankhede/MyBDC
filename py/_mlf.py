@@ -10,6 +10,7 @@ import importlib.abc
 import importlib.metadata
 import importlib.util
 import io
+import json
 import os
 import posixpath
 import re
@@ -340,6 +341,16 @@ def _version_files(storage, version):
 @after("mlflow.store._unity_catalog.registry.rest_store")
 def _registry(m):
     m.UcModelRegistryStore._get_artifact_repo = lambda self, model_version, model_name=None: _version_files(model_version.storage_location, model_version.version)
+
+    def features(model_dir):
+        """The feature tables of a model from the Feature Engineering client, for its lineage."""
+        path = os.path.join(model_dir, "data", "feature_store", "feature_spec.yaml")
+        if not os.path.exists(path):
+            return ""
+        from databricks.feature_engineering import _spec
+        spec = _spec.read(path)
+        return json.dumps({"tables": _spec.tables(spec), "functions": _spec.functions(spec)})
+    m.get_feature_dependencies = features
 
 
 @after("mlflow.store.artifact.unity_catalog_models_artifact_repo")

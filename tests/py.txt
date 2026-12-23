@@ -953,3 +953,95 @@ ok
 VARIABLES before: DataFrame [TSNE_X: object, TSNE_Y: object, labels: int64, CompanyCode: object]; after: DataFrame [TSNE_X: object, TSNE_Y: object, labels: int64, CompanyCode: object]
 bestrun_ml.cash_flow.prepared_cash_flow_time_series 36 rows, the same as before, in version 1
 bestrun_ml.clustering.company_code_clusters 38 rows, the same as before, in version 1
+
+=== feature engineering
+--- cell
+%pip install databricks-feature-engineering>=0.13.0
+--- result
+ok
+Collecting databricks-feature-engineering>=0.13.0
+Installing collected packages: databricks-feature-engineering
+Successfully installed databricks-feature-engineering-0.13.0.1
+Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+--- cell
+from databricks.feature_engineering import FeatureEngineeringClient, FeatureLookup, FeatureFunction
+import datetime, mlflow, mlflow.sklearn
+from sklearn.linear_model import LinearRegression
+fe = FeatureEngineeringClient()
+cust = spark.createDataFrame([(i, float(i * 10), float(i % 4)) for i in range(1, 21)], "customer_id INT, revenue DOUBLE, visits DOUBLE")
+t = fe.create_table(name="bestrun_ml.default.customer_features", primary_keys="customer_id", df=cust, description="Customer features", tags={"team": "sales"})
+print(t.name, t.primary_keys, t.features, t.tags, t.description)
+from pyspark.sql import functions as F
+fe.write_table(name="bestrun_ml.default.customer_features", df=cust.where("customer_id <= 2").withColumn("orders", F.lit(5)).drop("visits"))
+display(fe.read_table(name="bestrun_ml.default.customer_features").orderBy("customer_id").limit(3))
+--- result
+ok
+VARIABLES cust: DataFrame [customer_id: integer, revenue: double, visits: double]
+bestrun_ml.default.customer_features ['customer_id'] ['revenue', 'visits'] {'team': 'sales'} Customer features
+
+TABLE customer_id:int | revenue:double | visits:double | orders:int
+1 | 10.0 | 1.0 | 5
+2 | 20.0 | 2.0 | 5
+3 | 30.0 | 3.0 | null
+--- cell
+spark.sql("CREATE TABLE bestrun_ml.default.fx (cur STRING NOT NULL, day DATE NOT NULL, rate DOUBLE, CONSTRAINT fx_pk PRIMARY KEY (cur, day TIMESERIES))")
+spark.sql("INSERT INTO bestrun_ml.default.fx VALUES ('USD', DATE'2026-12-01', 1.1), ('USD', DATE'2026-12-10', 1.2), ('GBP', DATE'2026-12-05', 0.8)")
+orders = spark.sql("SELECT id AS order_id, CAST(id % 22 + 1 AS INT) AS customer_id, CASE WHEN id % 3 = 0 THEN 'GBP' ELSE 'USD' END AS cur, DATE'2026-12-02' + CAST(id * 3 AS INT) AS day FROM range(6)")
+fx = dict(table_name="bestrun_ml.default.fx", lookup_key="cur")
+for more in (dict(timestamp_lookup_key="day"), dict(timestamp_lookup_key="day", lookback_window=datetime.timedelta(days=5)), {}):
+    s = fe.create_training_set(df=orders, feature_lookups=[FeatureLookup(**fx, **more)], label=None, exclude_columns=["customer_id"])
+    print([(str(r.day), r.cur, r.rate) for r in s.load_df().orderBy("order_id").collect()])
+for bad in (dict(lookup_key="nope"), dict(lookup_key="order_id"), dict(lookup_key="cur", feature_names="nope")):
+    try:
+        fe.create_training_set(df=orders, feature_lookups=[FeatureLookup(**{**fx, **bad})], label=None)
+    except ValueError as e:
+        print(e)
+--- result
+ok
+VARIABLES orders: DataFrame [order_id: long, customer_id: integer, cur: string, day: date]
+[('2026-12-02', 'GBP', None), ('2026-12-05', 'USD', 1.1), ('2026-12-08', 'USD', 1.1), ('2026-12-11', 'GBP', 0.8), ('2026-12-14', 'USD', 1.2), ('2026-12-17', 'USD', 1.2)]
+[('2026-12-02', 'GBP', None), ('2026-12-05', 'USD', 1.1), ('2026-12-08', 'USD', None), ('2026-12-11', 'GBP', None), ('2026-12-14', 'USD', 1.2), ('2026-12-17', 'USD', None)]
+[('2026-12-02', 'GBP', 0.8), ('2026-12-05', 'USD', 1.2), ('2026-12-08', 'USD', 1.2), ('2026-12-11', 'GBP', 0.8), ('2026-12-14', 'USD', 1.2), ('2026-12-17', 'USD', 1.2)]
+The lookup key 'nope' does not exist in the DataFrame. Columns: order_id, customer_id, cur, day.
+The lookup key 'order_id' has the type bigint, but the primary key 'cur' of 'bestrun_ml.default.fx' has the type string.
+The feature 'nope' does not exist in the feature table 'bestrun_ml.default.fx'.
+--- cell
+spark.sql("CREATE FUNCTION bestrun_ml.default.per_visit(revenue DOUBLE, visits DOUBLE) RETURNS DOUBLE RETURN revenue / (visits + 1)")
+data = spark.sql("SELECT CAST(id % 20 + 1 AS INT) AS customer_id, CAST(id % 7 AS DOUBLE) AS items, CAST(id % 7 * 3 + (id % 20 + 1) * 5 AS DOUBLE) AS amount FROM range(60)")
+s = fe.create_training_set(df=data, feature_lookups=[FeatureLookup(table_name="bestrun_ml.default.customer_features", lookup_key="customer_id", feature_names=["revenue", "visits"]), FeatureFunction(udf_name="bestrun_ml.default.per_visit", input_bindings={"revenue": "revenue", "visits": "visits"}, output_name="per_visit")], label="amount", exclude_columns=["customer_id"])
+pdf = s.load_df().toPandas(); print(list(pdf.columns), len(pdf))
+with mlflow.start_run():
+    X = pdf.drop(columns=["amount"])
+    info = fe.log_model(model=LinearRegression().fit(X, pdf["amount"]), artifact_path="model", flavor=mlflow.sklearn, training_set=s, registered_model_name="bestrun_ml.default.order_amount", infer_input_example=True)
+print(info.signature.inputs)
+new = spark.createDataFrame([(3, 2.0), (4, 1.0)], "customer_id INT, items DOUBLE")
+print([(r.customer_id, r.per_visit, round(r.prediction, 6)) for r in fe.score_batch(model_uri="models:/bestrun_ml.default.order_amount/1", df=new).collect()])
+--- result
+ok
+VARIABLES data: DataFrame [customer_id: integer, items: double, amount: double]; pdf: DataFrame [items: float64, revenue: float64, visits: float64, per_visit: float64, amount: float64]; X: DataFrame [items: float64, revenue: float64, visits: float64, per_visit: float64]; new: DataFrame [customer_id: integer, items: double]
+['items', 'revenue', 'visits', 'per_visit', 'amount'] 60
+
+(stderr) 🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
+<time> INFO mlflow.pyfunc: Validating input example against model signature
+Successfully registered model 'bestrun_ml.default.order_amount'.
+🔗 Created version '1' of model 'bestrun_ml.default.order_amount': https://dbc-ec594ced-c4db.cloud.databricks.example/explore/data/models/bestrun_ml/default/order_amount/version/1?o=2625772741951927
+
+['customer_id': integer (required), 'items': double (required), 'revenue': double (optional), 'visits': double (optional), 'per_visit': double (optional)]
+[(3, 7.5, 21.0), (4, 40.0, 23.0)]
+--- cell
+import time
+store = fe.create_online_store(name="shop-store", capacity="CU_1")
+while store.state != "AVAILABLE":
+    time.sleep(1); store = fe.get_online_store(name="shop-store")
+spark.sql("ALTER TABLE bestrun_ml.default.customer_features SET TBLPROPERTIES ('delta.enableChangeDataFeed' = 'true')")
+fe.publish_table(online_store=store, source_table_name="bestrun_ml.default.customer_features", online_table_name="bestrun_ml.default.customer_features_online")
+print(fe.get_table(name="bestrun_ml.default.customer_features").online_stores, fe.get_online_store(name="other"))
+from databricks.sdk import WorkspaceClient
+from databricks.sdk.service.serving import EndpointCoreConfigInput, ServedEntityInput
+w = WorkspaceClient()
+w.serving_endpoints.create_and_wait(name="orders", config=EndpointCoreConfigInput(served_entities=[ServedEntityInput(entity_name="bestrun_ml.default.order_amount", entity_version="1", workload_size="Small", scale_to_zero_enabled=True)]))
+print([round(x, 6) for x in w.serving_endpoints.query("orders", dataframe_records=[{"customer_id": 3, "items": 2.0}]).predictions], [round(x, 3) for x in w.serving_endpoints.query("orders", dataframe_records=[{"customer_id": 3, "items": 2.0, "revenue": 1000.0}]).predictions])
+--- result
+ok
+['bestrun_ml.default.customer_features_online'] None
+[21.0] [506.0]

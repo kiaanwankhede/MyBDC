@@ -6,8 +6,11 @@ The scoring code of MLflow reads a request and writes its answer, so formats, ch
 import contextlib
 import json
 import os
+import re
 import time
 import traceback
+
+import _mybdc
 
 MODELS = {}  # key of a served entity -> its model
 
@@ -27,6 +30,11 @@ def _env(more):
                 os.environ[k] = v
 
 
+def _paths(text):
+    """The paths of a real container in error texts."""
+    return re.sub(rf"(?<![\w.])({_mybdc.OWN}fe/|{_mybdc.OWN}|{re.escape(_mybdc.SITE)})", _mybdc.HOME, text)
+
+
 def load(key, uri, env):
     t = time.perf_counter()
     with _env(json.loads(env)):
@@ -35,7 +43,7 @@ def load(key, uri, env):
             import mlflow.pyfunc.scoring_server
             MODELS[key] = mlflow.pyfunc.load_model(uri)
         except Exception as e:
-            return json.dumps({"err": str(e), "kind": type(e).__name__, "tb": traceback.format_exc()})
+            return json.dumps({"err": str(e), "kind": type(e).__name__, "tb": _paths(traceback.format_exc())})
     return json.dumps({"ms": round((time.perf_counter() - t) * 1000)})
 
 
@@ -63,4 +71,4 @@ def call(key, data, kind, env):
             status, body, mime = e.get_http_status_code(), e.serialize_as_json(), "application/json"
         except Exception as e:
             status, body, mime = _bad(500, "INTERNAL_ERROR", str(e), traceback.format_exc())
-    return json.dumps({"s": status, "b": body, "m": mime, "ms": round((time.perf_counter() - t) * 1000, 3)})
+    return json.dumps({"s": status, "b": body if status < 400 else _paths(body), "m": mime, "ms": round((time.perf_counter() - t) * 1000, 3)})
