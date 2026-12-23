@@ -7,7 +7,7 @@
 (() => {
   const { svg, note, hl } = DX; const lc = s => String(s).toLowerCase();
   let CM = null; let wait = null; const EDS = new Map(); // key -> { view, o, el }
-  const ready = () => CM ? Promise.resolve(CM) : (wait = wait || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/cm.js'; s.onload = () => { CM = window.CM; prep(); res(CM); }; s.onerror = () => { wait = null; rej(new Error('The editor could not be loaded.')); }; document.head.appendChild(s); }));
+  const ready = () => CM ? Promise.resolve(CM) : (wait = wait || new Promise((res, rej) => { const s = document.createElement('script'); s.src = hashed('vendor/cm.js'); s.onload = () => { CM = window.CM; prep(); res(CM); }; s.onerror = () => { wait = null; rej(new Error('The editor could not be loaded.')); }; document.head.appendChild(s); }));
   DX.codeReady = ready;
 
   /* ---------- look and languages ---------- */

@@ -4,7 +4,7 @@
 'use strict';
 (() => {
   const H = DXSH; const { opt, path, pad, text, need, fail } = H; const CMD = {};
-  let wait = null; const lib = () => window.XT ? Promise.resolve(window.XT) : (wait = wait || DX.codeReady().then(() => new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/term.js'; s.onload = () => { const c = document.createElement('style'); c.textContent = window.XT.css; document.head.appendChild(c); res(window.XT); }; s.onerror = () => { wait = null; rej(new Error('The terminal could not be loaded.')); }; document.head.appendChild(s); })));
+  let wait = null; const lib = () => window.XT ? Promise.resolve(window.XT) : (wait = wait || DX.codeReady().then(() => new Promise((res, rej) => { const s = document.createElement('script'); s.src = hashed('vendor/term.js'); s.onload = () => { const c = document.createElement('style'); c.textContent = window.XT.css; document.head.appendChild(c); res(window.XT); }; s.onerror = () => { wait = null; rej(new Error('The terminal could not be loaded.')); }; document.head.appendChild(s); })));
 
   /* ---------- colours ---------- */
   const LIGHT = { black: '#24292f', red: '#c0262d', green: '#1a7431', yellow: '#8a5a00', blue: '#0b5cad', magenta: '#8431c4', cyan: '#0f7480', white: '#6b7480', brightBlack: '#5c6570', brightRed: '#a01820', brightGreen: '#1c8a3b', brightYellow: '#9a6700', brightBlue: '#1f7ad6', brightMagenta: '#a24ee0', brightCyan: '#1c93a2', brightWhite: '#8a939e' };

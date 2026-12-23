@@ -3,7 +3,7 @@
 'use strict';
 (() => {
   const V = DX.viz; const { svg, on, btn } = DX; const { ci, num, txt, numOf, tip, mix, guess } = V;
-  let wait = null; const load = () => window.DXMAPS ? Promise.resolve() : (wait = wait || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'js/dbx-maps.js'; s.onload = res; s.onerror = () => { wait = null; rej(new Error('The map outlines could not be loaded.')); }; document.head.append(s); }));
+  let wait = null; const load = () => window.DXMAPS ? Promise.resolve() : (wait = wait || new Promise((res, rej) => { const s = document.createElement('script'); s.src = hashed('js/dbx-maps.js'); s.onload = res; s.onerror = () => { wait = null; rej(new Error('The map outlines could not be loaded.')); }; document.head.append(s); }));
   // web mercator, the world is 1000 units wide
   const X = lon => (lon + 180) / 360 * 1000; const Y = lat => (1 - Math.asinh(Math.tan(Math.max(-85, Math.min(85, lat)) * Math.PI / 180)) / Math.PI) * 500; const lonOf = q => q / 1000 * 360 - 180; const latOf = q => Math.atan(Math.sinh(Math.PI * (1 - q / 500))) * 180 / Math.PI;
   const DONE = {}; const places = m => { if (DONE[m]) return DONE[m]; const d = DXMAPS[m]; const A = d.a.map(a => { const o = []; let x = 0; let y = 0; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; o.push([X(x * d.s[0] + d.t[0]), Y(y * d.s[1] + d.t[1])]); } return o; });

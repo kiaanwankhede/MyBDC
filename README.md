@@ -76,6 +76,7 @@ The machine learning and AI screens are being built now. These areas are ready:
 - `vendor/ui5.js` is a bundle of SAP's open-source UI5 Web Components (Apache-2.0). Rebuild it with `npm ci && npm run build` in `tools/ui5`.
 - `vendor/term.js` holds the terminal [xterm.js](https://xtermjs.org) and the key maps of vim and emacs for CodeMirror (all MIT licence). `js/dbx-tty.js` is the screen of the web terminal, `js/dbx-sh.js` the shell, `js/dbx-cli.js` the `databricks` command and `js/dbx-api*.js` the REST API behind it.
 - The sample runs of jobs show outputs that were recorded from real runs in MyBDC: `js/dbx-job-out.js` (loaded when somebody opens such a run) and `js/dbx-job-stm.js` (their statements). `js/yaml-lite.js` reads and writes YAML.
+- Run `node tools/stamp.js` before every commit. It writes a fingerprint of each file into the addresses in `index.html`, so that browsers do not mix old and new files after an update.
 - `js/dbx-icons.js` has icons of Lucide (ISC licence).
 - Tests: `node tests/flows.js [name filter]` clicks through the screens (needs Playwright), `node tests/sql.js` checks the SQL engine and `node tests/git.js` the git command (both need only Node), `node tests/cli.js` the `databricks` command and the shell (needs Playwright), `node tests/py.js` runs notebooks with Python (needs Playwright and the internet).
 - `vendor/LICENSES.txt` has the licences of all bundled open-source software.

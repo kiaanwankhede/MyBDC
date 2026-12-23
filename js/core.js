@@ -14,6 +14,8 @@ const now = () => new Date().toISOString();
 const fmtDate = iso => { try { return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return iso; } };
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// the address of a file that is loaded later, with the fingerprint of its content (tools/stamp.js writes STAMP into index.html)
+const hashed = p => STAMP[p] ? `${p}?v=${STAMP[p]}` : p;
 
 /* ---------------- callbacks registered from HTML strings ----------------
    UI5 events bubble, so one listener per event type on document is enough. */

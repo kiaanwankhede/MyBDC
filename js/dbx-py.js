@@ -5,7 +5,7 @@
 'use strict';
 (() => {
   const { note } = DX; const NB = DX.nb; const OB = DX.ob; const PM = DX.prm; const WF = DX.wf; const lc = s => String(s).toLowerCase(); const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const HOME = window.MYBDC_PY || 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/'; const BASE = new URL('.', location.href).href; const V = Date.parse(document.lastModified) || 1;
+  const HOME = window.MYBDC_PY || 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/'; const BASE = new URL('.', location.href).href;
   const KS = new Map(); const MINE = new Map(); // sessions by their number and by their notebook
   const STOP = { stop: true }; const fail = (c, m, s) => DXL.fail(c, m, null, s);
 
@@ -33,7 +33,7 @@
   /* ---------- sessions ---------- */
   const boot = K => {
     K.st = 'start'; K.got = 0; K.up = new Promise((ok, no) => { K.ok = ok; K.no = no; }); K.up.catch(() => {}); const f = K.o && OB.up(K.w, K.o);
-    Promise.all([helper(), K.o && DX.nbEnv ? DX.nbEnv.start(K.w, K.o) : {}]).then(([, E]) => { if (K.st === 'dead') return; const wk = K.wk = new Worker(`js/dbx-pyw.js?v=${V}`); wk.onmessage = e => { if (K.wk === wk) got(K, e.data); }; wk.onerror = e => { e.preventDefault(); if (K.wk === wk) dead(K, e.message || 'Python could not start.'); }; wk.postMessage({ t: 'init', id: K.id, base: BASE, py: HOME, v: V, cwd: K.o && K.o.cwd ? K.o.cwd : f ? OB.path(K.w, f) : '/home/spark', root: K.o && K.o.root0 ? K.o.root0 : f && WF.git(K.w, f) ? OB.path(K.w, WF.git(K.w, f)) : '', env: { ...NB.env(K.w, K.o), ...(K.o && K.o.envv) }, argv: K.o && K.o.argv, pkgs: K.pkgs, ...E }); }).catch(e => dead(K, e.message));
+    Promise.all([helper(), K.o && DX.nbEnv ? DX.nbEnv.start(K.w, K.o) : {}]).then(([, E]) => { if (K.st === 'dead') return; const wk = K.wk = new Worker(hashed('js/dbx-pyw.js')); wk.onmessage = e => { if (K.wk === wk) got(K, e.data); }; wk.onerror = e => { e.preventDefault(); if (K.wk === wk) dead(K, e.message || 'Python could not start.'); }; wk.postMessage({ t: 'init', id: K.id, base: BASE, py: HOME, v: STAMP.py, cwd: K.o && K.o.cwd ? K.o.cwd : f ? OB.path(K.w, f) : '/home/spark', root: K.o && K.o.root0 ? K.o.root0 : f && WF.git(K.w, f) ? OB.path(K.w, WF.git(K.w, f)) : '', env: { ...NB.env(K.w, K.o), ...(K.o && K.o.envv) }, argv: K.o && K.o.argv, pkgs: K.pkgs, ...E }); }).catch(e => dead(K, e.message));
   };
   const make = (key, w, o) => { const K = { id: DX.hex(16), key, w, o, n: 0, wait: [], res: new Map(), pend: new Map(), X: null, cut: false, pkgs: [], hide: new Set(), nm: 0, at: Date.now() }; KS.set(K.id, K); MINE.set(key, K); if (o) { K.ses = NB.ses(w, o); K.srv = serve(K); (o.hide || []).forEach(v => K.hide.add(v)); } boot(K); return K; };
   // what a cell leaves open when it ends: a running statement, a question without an answer
