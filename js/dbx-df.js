@@ -124,7 +124,7 @@ const DXDF_SRC = function (L, X, U, G) {
   const hook = (C, ev) => {
     const fns = new Map(); const memo = new Map(); let todo = new Map(); let miss = 0; let site = 0; let cnt = new Map();
     const ask = (id, f, k, v, dc) => { let b = todo.get(id); if (!b) { b = { f, ks: [], vs: [], dc }; todo.set(id, b); } b.ks.push(k); b.vs.push(v); miss++; return null; };
-    const call = (d, a, sg, f) => { const id = d.id; const F = a.map(x => enc(x.t)); const me = ++site; const dc = dec(d.ret); return r => { const m0 = miss; const v = a.map((x, i) => F[i](x.f(r))); if (miss !== m0) return null; let k; if (d.det && a.length) k = id + '|' + JSON.stringify(v); else { const n = (cnt.get(me) || 0) + 1; cnt.set(me, n); k = `${id}@${me}|${n}`; } if (memo.has(k)) return memo.get(k); return ask(d.det ? id : `${id}@${me}`, f, k, v, dc); }; };
+    const call = (d, a, sg, f) => { const id = d.id; const F = a.map(x => enc(x.t)); const me = ++site; const dc = f.run ? x => x : dec(d.ret); return r => { const m0 = miss; const v = a.map((x, i) => F[i](x.f(r))); if (miss !== m0) return null; let k; if (d.det && a.length) k = id + '|' + JSON.stringify(v); else { const n = (cnt.get(me) || 0) + 1; cnt.set(me, n); k = `${id}@${me}|${n}`; } if (memo.has(k)) return memo.get(k); return ask(d.det ? id : `${id}@${me}`, f, k, v, dc); }; };
     // helpers that Column needs and SQL has no text for: a field of a struct added, changed or removed, and isin() without a value
     const own = (e, sc, comp) => {
       const k = e.path[0].slice(3); const a = comp(e.args[0], sc); if (k === 'in') return { t: 'boolean', o: a.o, f: r => a.f(r) === null ? null : false };
@@ -143,6 +143,8 @@ const DXDF_SRC = function (L, X, U, G) {
       table: (i, x) => { const k0 = (cnt.get('t' + i) || 0) + 1; cnt.set('t' + i, k0); const k = `t${i}|${k0}`; if (memo.has(k)) return memo.get(k); ask('t' + i, { ...x, table: true }, k, null, null); return H.flush(); },
       // functions of Unity Catalog: the text of the function goes along
       uc: (d, p, a) => call({ id: 'uc:' + p.join('.'), ret: d.ret, det: d.det !== false }, a, null, { uc: { n: p.join('.'), ps: d.params.map(x => x.n), body: d.body, h: d.handler || '' }, ts: a.map(x => typ(x.t)), nm: [], ret: typ(d.ret), kind: 'py' }),
+      // a function that the page answers for all rows together: run(list of arguments) gives a promise of the values (js/dbx-aifn.js)
+      js: (id, a, run) => call({ id, ret: 'string', det: true }, a, null, { run }),
       flush: () => { if (!todo.size) { miss = 0; return; } const l = [...todo.values()]; const e = new Error('python'); e.need = 'py'; e.py = async () => { const res = await ev(l.map(b => ({ ...b.f, vs: b.vs }))); l.forEach((b, i) => { const r = res[i]; if (r.err) { if (r.err.sql) throw r.err; const m = r.err; try { fail(m.cls || 'UDF_USER_CODE_ERROR.GENERIC', m.msg, null, m.state || '39000'); } catch (x) { x.kind = m.py; x.whole = m.full; throw x; } } b.ks.forEach((k, j) => memo.set(k, b.dc ? b.dc(r.v[j] === undefined ? null : r.v[j]) : r.v)); }); }; throw e; },
     };
     return H;

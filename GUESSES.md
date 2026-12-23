@@ -89,3 +89,7 @@ Sources are SAP's guide for SAP Databricks, the Databricks documentation and the
 - **Models:** the layout of the version page follows the documentation, the texts of the activity log are our own. The version page has a tab with the files of the model. Copies keep the run and the tags of the original.
 - **Deployment jobs and model triggers:** the dialogs, and that the trigger looks for changes every four seconds.
 - **System tables of MLflow:** rows are there at once (up to an hour in the real product).
+- **Model serving:** how long the steps of a deployment take, their messages and the wording of the logs. No container is built: the packages of the model are installed in a Python session of your browser, and all endpoints of a workspace share it. A model whose packages are all in the machine learning environment is always an "express deployment". Processor, memory and concurrency in the charts are made up; latency, requests and errors are measured. GPU types can be chosen, the model runs on the processor of your computer.
+- **Model serving, form:** traffic of 100 % goes to the first entity until you change it, up to 15 entities, the DBU numbers next to the sizes, the check of the names.
+- **AI Gateway:** requests, answers and usage are in the tables after a few seconds (up to an hour in the real product).
+- **`ai_query`:** it sends up to 200 rows in one request. Which types `returnType` accepts and the exact error texts are partly guesses.

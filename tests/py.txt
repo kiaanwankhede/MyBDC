@@ -724,6 +724,117 @@ alex.archer@bestrun.example ['bestrun_ml.default.price'] champion
       a
 0  42.0
 
+=== model serving
+--- cell
+import mlflow, pandas as pd, warnings
+warnings.filterwarnings("ignore")
+from sklearn.linear_model import LinearRegression
+X = pd.DataFrame({"price": [1.0, 2.0, 3.0, 4.0], "week": [1, 2, 3, 4]})
+y = 3 * X["price"] + 2 * X["week"] + 1
+mlflow.set_experiment("/Users/alex.archer@bestrun.example/Price")
+for bias in (True, False):
+    with mlflow.start_run():
+        info = mlflow.sklearn.log_model(LinearRegression(fit_intercept=bias).fit(X, y), name="price", input_example=X.head(2), registered_model_name="bestrun_ml.default.price")
+        print(info.registered_model_version)
+--- result
+ok
+VARIABLES X: DataFrame [price: float64, week: int64]
+(stderr) <time> INFO mlflow.tracking.fluent: Experiment with name '/Users/alex.archer@bestrun.example/Price' does not exist. Creating a new experiment.
+🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
+Successfully registered model 'bestrun_ml.default.price'.
+🔗 Created version '1' of model 'bestrun_ml.default.price': https://dbc-ec594ced-c4db.cloud.databricks.example/explore/data/models/bestrun_ml/default/price/version/1?o=2625772741951927
+
+1
+
+(stderr) 🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
+Registered model 'bestrun_ml.default.price' already exists. Creating a new version of this model...
+🔗 Created version '2' of model 'bestrun_ml.default.price': https://dbc-ec594ced-c4db.cloud.databricks.example/explore/data/models/bestrun_ml/default/price/version/2?o=2625772741951927
+
+2
+--- cell
+from databricks.sdk import WorkspaceClient
+from databricks.sdk.service.serving import EndpointCoreConfigInput, ServedEntityInput, TrafficConfig, Route, EndpointTag
+w = WorkspaceClient()
+ep = w.serving_endpoints.create_and_wait(name="price", config=EndpointCoreConfigInput(served_entities=[ServedEntityInput(entity_name="bestrun_ml.default.price", entity_version="1", workload_size="Small", scale_to_zero_enabled=True)]), tags=[EndpointTag(key="team", value="finance")])
+ep = w.serving_endpoints.get("price")
+print(ep.state.ready.value, ep.state.config_update.value, [s.name for s in ep.config.served_entities], [t.key for t in ep.tags])
+r = w.serving_endpoints.query("price", dataframe_records=[{"price": 5.0, "week": 5}, {"price": 0.0, "week": 1}])
+print([round(p, 6) for p in r.predictions], r.served_model_name)
+--- result
+ok
+READY NOT_UPDATING ['price-1'] ['team']
+[26.0, 3.5] price-1
+--- cell
+import requests
+url = w.config.host + "/serving-endpoints/price/invocations"
+head = {"Authorization": "Bearer " + dbutils.notebook.entry_point.getDbutils().notebook().getContext().apiToken().get()}
+r = requests.post(url, headers=head, json={"dataframe_split": {"columns": ["price", "week"], "data": [[1.5, 3]]}})
+print(r.status_code, round(r.json()["predictions"][0], 6), r.headers["served-model-name"])
+r = requests.post(url, headers={**head, "Content-Type": "text/csv"}, data="price,week\n2.0,1\n")
+print(r.status_code, round(r.json()["predictions"][0], 6))
+r = requests.post(url, headers=head, json={"dataframe_records": [{"price": 1.5}]})
+print(r.status_code, r.json()["error_code"], "Model is missing inputs" in r.json()["message"])
+from mlflow.deployments import get_deploy_client
+print(get_deploy_client("databricks").predict(endpoint="price", inputs={"dataframe_records": [{"price": 1.0, "week": 1}]}).keys())
+--- result
+ok
+200 12.25 price-1
+200 8.5
+400 INVALID_PARAMETER_VALUE True
+dict_keys(['predictions'])
+--- cell
+%sql SELECT price, week, round(ai_query('price', named_struct('price', price, 'week', week), returnType => 'DOUBLE'), 3) AS prediction FROM VALUES (1.0D, 2L), (4.0D, 3L), (0.0D, 0L) AS t(price, week)
+--- result
+ok
+TABLE price:double | week:bigint | prediction:double
+1.0 | 2 | 8.5
+4.0 | 3 | 18.5
+0.0 | 0 | 1.0
+--- cell
+print([round(x.p, 3) for x in spark.sql("SELECT ai_query('price', named_struct('price', CAST(id AS DOUBLE), 'week', id)) AS p FROM range(5)").collect()])
+from pyspark.sql import functions as F
+df = spark.createDataFrame([(1.0, 1), (2.0, None)], "price double, week long")
+for x in df.selectExpr("ai_query('price', struct(*), failOnError => false) AS a").collect():
+    print(round(x.a.response, 3) if x.a.response else None, bool(x.a.errorMessage))
+try:
+    spark.sql("SELECT ai_query('price', named_struct('price', 1.0D, 'week', 1L), returnType => 'BIGINT')").collect()
+except Exception as e:
+    print(type(e).__name__, str(e)[:90])
+--- result
+ok
+VARIABLES df: DataFrame [price: double, week: long]
+[1.0, 6.0, 11.0, 16.0, 21.0]
+6.0 False
+None True
+AnalysisException [AI_FUNCTION_UNSUPPORTED_RETURN_TYPE] AI function: "ai_query" does not support the followi
+--- cell
+%sh
+databricks serving-endpoints update-config price --json '{"served_entities": [{"entity_name": "bestrun_ml.default.price", "entity_version": "2", "workload_size": "Small", "scale_to_zero_enabled": true}]}' | grep -c '"price-2"'
+databricks serving-endpoints query price --json '{"dataframe_records": [{"price": 3.0, "week": 3}]}' | grep served
+databricks serving-endpoints build-logs price price-2 | cut -c1-60
+databricks serving-endpoints patch price --json '{"add_tags": [{"key": "stage", "value": "test"}], "delete_tags": ["team"]}' | grep key
+databricks serving-endpoints put price --json '{"rate_limits": [{"calls": 1, "key": "endpoint", "renewal_period": "minute"}]}' | grep calls
+databricks serving-endpoints query price --json '{"dataframe_records": [{"price": 3.0, "week": 3}]}'
+databricks serving-endpoints query price --json '{"dataframe_records": [{"price": 3.0, "week": 3}]}'
+databricks serving-endpoints delete price
+databricks serving-endpoints get price
+--- result
+ok
+4
+{
+  "logs": "Express deployment: the environment was there bef
+}
+      "key": "stage",
+      "calls": 1,
+{
+  "predictions": [
+    16
+  ]
+}
+
+(stderr) Error: Exceeded the rate limit of 1 request per minute for this endpoint. Try again in a minute.
+Error: Endpoint with name 'price' does not exist.
+
 === sample notebooks write the sample tables again
 --- cell
 cash = "bestrun_ml.cash_flow.prepared_cash_flow_time_series"

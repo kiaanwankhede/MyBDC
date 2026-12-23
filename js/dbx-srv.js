@@ -1,0 +1,177 @@
+/* Model serving of SAP Databricks: endpoints that answer requests with registered models. No screens and no REST paths here (dbx-srv-ui.js, dbx-api-srv.js).
+   State: w.srv = { <name>: endpoint }. An endpoint has the configuration that answers (cfg) and the one that is being deployed (pend).
+   The model itself runs in a hidden Python session: DX.py.srv on this side, py/_srv.py on the other one.
+   Browser store: sm:<endpoint id> the numbers of each minute, sl:<served entity id> the logs, su:<workspace id> requests for system.serving.endpoint_usage. */
+'use strict';
+(() => {
+  const SV = DX.srv = {}; const ML = DX.ml; const AP = DX.api; const { stop } = AP; const MIN = 60000; const HOUR = 60 * MIN;
+  const lc = s => String(s).toLowerCase(); const canon = s => lc(s).replace(/[-_.]+/g, '-'); const sleep = ms => new Promise(ok => setTimeout(ok, ms * SV.pace)); SV.pace = 1; // tests make the steps shorter
+  // Python runs in a worker, and a page that was opened as a file has none
+  SV.python = () => /^https?:$/.test(location.protocol);
+
+  /* ---------- compute ----------
+     u: DBU in one hour for each request at the same time (CPU) or for each copy of the model (GPU) */
+  SV.TYPES = [
+    { v: 'CPU', l: 'CPU', d: '4 GB of memory for each concurrent request', u: 1 }, { v: 'CPU_MEDIUM', l: 'CPU Medium', d: '8 GB of memory for each concurrent request', u: 2 }, { v: 'CPU_LARGE', l: 'CPU Large', d: '16 GB of memory for each concurrent request', u: 4 },
+    { v: 'GPU_SMALL', l: 'GPU Small', d: '1 x T4, 16 GB of GPU memory', u: 10.48, g: 1 }, { v: 'GPU_MEDIUM', l: 'GPU Medium', d: '1 x A10G, 24 GB of GPU memory', u: 20, g: 1 }, { v: 'MULTIGPU_MEDIUM', l: 'GPU Medium x 4', d: '4 x A10G, 96 GB of GPU memory', u: 112, g: 1 },
+    { v: 'GPU_MEDIUM_8', l: 'GPU Medium x 8', d: '8 x A10G, 192 GB of GPU memory', u: 290.8, g: 1 }, { v: 'GPU_LARGE', l: 'GPU Large', d: '1 x L40S, 48 GB of GPU memory', u: 45.2, g: 1 }];
+  SV.SIZES = { Small: { c: [4, 4], g: [1, 1] }, Medium: { c: [8, 16], g: [1, 4] }, Large: { c: [16, 64], g: [4, 8] } };
+  const typeOf = SV.typeOf = v => SV.TYPES.find(t => t.v === v) || SV.TYPES[0];
+  // [least, most] requests at the same time, or copies on a GPU
+  SV.range = s => { const g = typeOf(s.wt).g; const [a, b] = s.size ? SV.SIZES[s.size][g ? 'g' : 'c'] : [s.min || 0, s.max || 4]; return [s.zero ? 0 : a, b]; };
+  SV.dbu = s => SV.range(s).map(n => Math.round(n * typeOf(s.wt).u * 100) / 100);
+  const span = ([a, b]) => a === b ? String(a) : `${a}-${b}`; SV.span = span;
+
+  /* ---------- endpoints and who may do what ---------- */
+  const all = SV.all = w => Object.values(w.srv || {}); SV.get = (w, n) => (Object.prototype.hasOwnProperty.call(w.srv || {}, n) ? w.srv[n] : null); SV.byId = (w, id) => all(w).find(e => e.id === id) || null;
+  const RANK = { VIEW: 1, QUERY: 2, MANAGE: 3 }; const lvl = SV.lvl = (w, E, p = DX.me(w)) => { if (E.by === p || DX.perm(w, p) === 'admin') return 3; const L = [p, ...DX.groupsOf(DX.accOf(w), p)]; return Math.max(0, ...E.acl.filter(a => L.includes(a.who) || a.who === 'account users' || a.who === 'users').map(a => RANK[a.l] || 0)); };
+  SV.list = (w, p) => all(w).filter(E => lvl(w, E, p) > 0);
+  SV.ready = E => !!E.cfg && !!E.on && !E.stop; const UP = { IN_PROGRESS: 'Updating', UPDATE_FAILED: 'Update failed', UPDATE_CANCELED: 'Update canceled' };
+  SV.state = E => { const ok = SV.ready(E); return { ok, t: ok ? 'Ready' : 'Not ready', s: UP[E.up] || (E.stop ? 'Stopped' : ''), k: E.up === 'IN_PROGRESS' ? (ok ? 'ok' : 'run') : ok ? 'ok' : E.stop && E.up === 'NOT_UPDATING' ? 'stop' : 'bad' }; };
+  SV.entName = (p, v) => `${p.split('.').pop()}-${v}`; SV.url = (w, E) => E.ro ? `https://${E.id}.serving.${w.host.split('.').slice(1).join('.')}/${w.id}/serving-endpoints/${E.n}/invocations` : `https://${w.host}/serving-endpoints/${E.n}/invocations`;
+  SV.href = (w, E) => DX.href('ml/serving/' + encodeURIComponent(E.n), w);
+  const ents = E => [...(E.cfg ? E.cfg.ents : []), ...(E.pend ? E.pend.ents : [])];
+  // the endpoints that serve a model (p is its name in three parts), or one version of it
+  SV.of = (w, p, v) => { const n = Array.isArray(p) ? p.join('.') : p; return SV.list(w).filter(E => (E.cfg || E.pend) && (E.cfg || E.pend).ents.some(s => lc(s.ent) === lc(n) && (!v || String(s.ver) === String(v)))); };
+  const audit = (w, act, E, prm, user) => DX.audit(w, 'serverlessRealTimeInference', act, { name: E.n, ...prm }, user); const conf1 = C => C ? JSON.stringify({ served_models: C.ents.map(s => `${s.ent}/${s.ver}`), traffic_config: C.routes }) : '';
+  const ev = (E, t, m, s) => { E.ev.unshift({ at: Date.now(), t, m, ...(s ? { s: s.n } : {}) }); if (E.ev.length > 120) E.ev.length = 120; }; const say = () => { save(); if (CTX && CTX.product === 'dbx') render(); };
+
+  /* ---------- logs of the served entities ---------- */
+  const LOGS = new Map(); const LK = s => 'sl:' + s.id; const logOf = async s => { if (!LOGS.has(s.id)) LOGS.set(s.id, (await DX.store.load(LK(s))) || { b: '', s: '' }); return LOGS.get(s.id); }; SV.logs = s => { const l = LOGS.get(s.id); if (!l) logOf(s).then(() => { if (CTX && CTX.product === 'dbx') render(); }); return l || null; }; SV.logNow = logOf;
+  DX.stale.push(k => { if (k.startsWith('sl:')) LOGS.delete(k.slice(3)); if (k.startsWith('sm:')) NUM.delete(k.slice(3)); });
+  // k: b = the build of the container image, s = the model server. Only the newest lines of the server stay
+  const logs = async (s, k, text, fresh) => { const l = await logOf(s); l[k] = fresh ? text : l[k] + text; if (l[k].length > 60000) l[k] = '…\n' + l[k].slice(-50000).replace(/^[^\n]*\n/, ''); DX.store.put(LK(s), l); };
+  const line = (s, lev, t) => { const d = new Date().toISOString(); return `[${s.id.slice(0, 5)}] [${d.slice(0, 10)} ${d.slice(11, 19)} +0000] [${lev}] ${t}\n`; };
+
+  /* ---------- the hidden Python session ----------
+     Requests wait in a line: each one gets the session for itself. HAVE: the models that the session has loaded */
+  const HAVE = new Map(); const LINE = new Map(); const turn = (w, f) => { const p = (LINE.get(w.id) || Promise.resolve()).then(f); LINE.set(w.id, p.catch(() => {})); return p; }; const LIMIT = 300000;
+  const loaded = w => { const id = DX.py.srv.id(w); const h = HAVE.get(w.id); if (h && h.id === id) return h.set; const n = { id, set: new Set() }; HAVE.set(w.id, n); return n.set; };
+  const ask = async (w, m, sink) => { await DX.py.srv.up(w); let t = 0; const late = new Promise(ok => { t = setTimeout(() => { DX.py.srv.end(w, 'late'); ok({ late: true }); }, LIMIT); }); try { const r = await Promise.race([DX.py.srv.ask(w, m, sink), late]); return r && r.st === 'dead' ? { late: r.m === 'late', dead: r.m } : r; } finally { clearTimeout(t); } };
+  // environment variables: {{secrets/scope/key}} becomes the value of the secret, which stays in the memory of this tab
+  const PLAIN = new Map(); const STARS = '********'; const hidden = SV.hidden = k => /(pass(word|wd)?|pwd|secret|token|api_?key|credential)/i.test(k); SV.isRef = v => /^\{\{\s*secrets\/[^/{}]+\/[^/{}]+?\s*\}\}$/.test(v);
+  // a variable that looks like a password is not saved: after a reload the endpoint gets a made-up value for it. old: the entity that had the variable before
+  SV.keepEnv = (id, env, old) => Object.fromEntries(Object.entries(env || {}).map(([k, v]) => { if (!hidden(k) || SV.isRef(v) || v === '') return [k, v]; if (v === STARS && old) v = PLAIN.get(old + '|' + k) || ''; if (v) PLAIN.set(id + '|' + k, v); return [k, '']; })); SV.envSeen = (s, k) => (s.env[k] === '' && hidden(k) ? STARS : s.env[k]);
+  const envOf = (w, s, by) => Object.fromEntries(Object.entries(s.env || {}).map(([k, v]) => { const m = /^\{\{\s*secrets\/([^/{}]+)\/([^/{}]+?)\s*\}\}$/.exec(v); if (!m) return [k, PLAIN.get(s.id + '|' + k) ?? (v === '' && hidden(k) ? 'practice-' + DX.hex(20, DX.rng(s.id + k)) : v)]; const A = DX.sec.all(w); if (!A[m[1]] || !(m[2] in A[m[1]].keys)) throw new Error(`The secret ${m[1]}/${m[2]} of the environment variable ${k} does not exist.`); if (!DX.sec.lvl(w, m[1], by)) throw new Error(`${by} needs the permission READ on the secret scope "${m[1]}".`); return [k, DX.sec.value(w, m[1], m[2])]; }));
+
+  /* ---------- the environment of a model ---------- */
+  const modelOf = (w, s) => { const u = DX.uc(w); const p = s.ent.split('.'); const m = u.get('MODEL', p); const v = m && (m.ver || []).find(x => String(x.v) === String(s.ver)); return v ? { m, v, p } : null; }; SV.modelOf = modelOf;
+  const LIBS = () => { const m = new Map(DX.nbEnv.libs({ k: 'ml', v: '5' }).map(([n, v]) => [canon(n), v])); if (!m.has('mlflow')) m.set('mlflow', m.get('mlflow-skinny') || ''); return m; };
+  // what the model needs: [{ n, v (version that it asks for), has (version that is there) }], from its requirements.txt
+  const reqs = async f => { const t = await ML.readVer(f.m, f.v, 'requirements.txt').catch(() => null); if (t === null) return null; const L = LIBS(); return (typeof t === 'string' ? t : new TextDecoder().decode(t)).split('\n').map(l => l.replace(/(^|\s)#.*$/, '').trim()).filter(l => l && l[0] !== '-').map(l => { const m = /^([\w.-]+)(?:\[[^\]]*\])?\s*(.*)$/.exec(l) || [0, l, '']; const q = /==\s*([\w.+]+)/.exec(m[2]); return { l, n: m[1], v: q ? q[1] : '', has: L.get(canon(m[1])) || '' }; }); };
+
+  /* ---------- a deployment ----------
+     Four stages: preparing the model, building the image, getting compute, starting the model. One tab does it; after a reload it starts again */
+  const RUN = new Map(); const DONE = 'DEPLOYMENT_READY'; const cause = m => /No module named/.test(m) ? 'Model failed to load due to a missing Python dependency. See Service Logs for details.' : 'Model server failed to load the model. See Service Logs for details.';
+  const build = async (w, s, f, again) => {
+    if (again) { await logs(s, 'b', 'The build of the model container image was skipped, because the image is there already.\n', true); return ''; } const need = f && await reqs(f);
+    if (!need) { await sleep(1200); return ''; } if (!need.some(r => canon(r.n) === 'mlflow')) { await logs(s, 'b', 'ERROR: unsupported model. The requirements of the model do not contain mlflow, and the model server needs it.\n', true); return 'Container creation failed. Please see build logs for more information.'; }
+    const more = need.filter(r => !r.has); const other = need.filter(r => r.has && r.v && r.v !== r.has); const list = need.map(r => `  ${r.l}`).join('\n'); const head = `Python 3.12.3\nRequirements of the model:\n${list}\n`; const note1 = other.map(r => `Note: this practice copy uses ${r.n} ${r.has} instead of ${r.v}.\n`).join('');
+    if (!more.length) { await logs(s, 'b', `Express deployment: the environment was there before. Models with the same requirements share it, so no container image was built.\n\n${head}${note1}`, true); return ''; }
+    await logs(s, 'b', 'Build in progress - build logs are only available once the model container has been built.\n', true); say(); await sleep(2500); let r = { ok: true, log: more.map(x => `Collecting ${x.l}\n`).join('') };
+    if (SV.python()) { try { r = await turn(w, () => ask(w, { pip: 'pip install ' + more.map(x => `"${x.l}"`).join(' ') })); } catch (e) { r = { ok: false, log: `ERROR: ${e.message}\n` }; } if (!r || r.log === undefined) r = { ok: false, log: 'ERROR: the build was ended.\n' }; }
+    await logs(s, 'b', `#1 [1/4] Preparing the files of ${s.ent} version ${s.ver}\n#2 [2/4] ${head}${note1}#3 [3/4] pip install -r requirements.txt\n${r.log.replace(/^Note: you may need to restart.*\n?/gm, '').replace(/^/gm, '   ').trimEnd()}\n${r.ok ? '#4 [4/4] Saving the image: done\n' : 'The build of the container image failed.\n'}`, true);
+    return r.ok ? '' : 'Container build failed. Cause: user_pip_resolution. See Build Logs for details.';
+  };
+  const start = async (w, E, s, f) => {
+    await logs(s, 's', line(s, 'INFO', 'Starting the model server') + line(s, 'INFO', `Loading ${s.ent}, version ${s.ver}`)); let env; try { env = envOf(w, s, E.by); } catch (e) { await logs(s, 's', line(s, 'ERROR', e.message)); return cause(''); } if (!SV.python()) { await logs(s, 's', line(s, 'WARNING', 'The page was opened as a file, so there is no Python that could load the model.')); return ''; }
+    const r = await put(w, s, f, env); if (!r.err) { await logs(s, 's', line(s, 'INFO', `The model is loaded (${(r.ms / 1000).toFixed(1)} s). Waiting for requests`)); return ''; }
+    await logs(s, 's', (r.tb ? r.tb.trim() + '\n' : '') + line(s, 'ERROR', `An error occurred while loading the model: ${r.err}`)); return cause(r.err);
+  };
+  // loads the model of a served entity in the session
+  const put = async (w, s, f, env) => { const need = (await reqs(f)) || []; const out = []; const go = async () => { const r = await ask(w, { f: 'load', a: [s.id, `models:/${s.ent}/${s.ver}`, JSON.stringify(env)], req: need.map(x => canon(x.n)) }, (k, t) => out.push(t)); if (r.late || r.dead) return { err: r.late ? 'Model loading did not finish within the time limit.' : `The model server ended: ${r.dead}` }; if (!r.err) loaded(w).add(s.id); return r; };
+    const more = need.filter(r => !r.has); try { const r = await turn(w, async () => { await DX.py.srv.up(w); const h = loaded(w); if (more.length && !more.every(x => h.has('pip ' + x.l))) { const q = await ask(w, { pip: 'pip install -q ' + more.map(x => `"${x.l}"`).join(' ') }); if (q && q.ok) more.forEach(x => h.add('pip ' + x.l)); } return go(); }); if (out.length) await logs(s, 's', out.join('')); return r; } catch (e) { return { err: e.message }; } };
+  const deploy = async (w, E) => {
+    const C = E.pend; const key = {}; RUN.set(E.id, key); const off = () => RUN.get(E.id) !== key || E.up !== 'IN_PROGRESS' || E.pend !== C || SV.get(w, E.n) !== E; const step = m => { C.ents.forEach(s => { if (s.st !== 'DEPLOYMENT_FAILED') { s.st = 'DEPLOYMENT_CREATING'; s.msg = m; } }); say(); };
+    const fail = (s, m) => { s.st = 'DEPLOYMENT_FAILED'; s.msg = m; C.ents.forEach(z => { if (z !== s) { z.st = 'DEPLOYMENT_ABORTED'; z.msg = 'Served entity creation aborted because another served entity in this endpoint update failed or was aborted.'; } }); E.up = 'UPDATE_FAILED'; E.upd = Date.now(); ev(E, 'ENDPOINT_UPDATE_EVENT', `Update to configuration ${C.v} failed: ${m}`, s); told(w, E, false); say(); };
+    try {
+      step('Preparing the model files.'); await sleep(1800); if (off()) return; const F = C.ents.map(s => modelOf(w, s)); const gone = F.findIndex(f => !f); if (gone >= 0) { fail(C.ents[gone], `Registered model ${C.ents[gone].ent} version ${C.ents[gone].ver} does not exist.`); return; }
+      step('Building the container image.'); for (const [i, s] of C.ents.entries()) { ev(E, 'SERVED_ENTITY_CONTAINER_EVENT', 'Container image creation started', s); const m = await build(w, s, F[i], C.re); await sleep(C.re ? 300 : 1500); if (off()) return; if (m) { ev(E, 'SERVED_ENTITY_CONTAINER_EVENT', /unsupported/.test((await logOf(s)).b) ? 'Container image creation aborted - unsupported model: the requirements of the model do not specify mlflow as a dependency' : 'Container image creation failed', s); fail(s, m); return; } ev(E, 'SERVED_ENTITY_CONTAINER_EVENT', 'Container image creation finished successfully', s); say(); }
+      step('Provisioning resources for served entities.'); await sleep(C.ents.some(s => typeOf(s.wt).g) ? 7000 : 3000); if (off()) return;
+      step('Loading the model.'); for (const [i, s] of C.ents.entries()) { const m = await start(w, E, s, F[i]); if (off()) return; if (m) { ev(E, 'SERVED_ENTITY_EVENT', 'The model could not be loaded', s); fail(s, m); return; } ev(E, 'SERVED_ENTITY_EVENT', 'The model is loaded and ready for requests', s); }
+      const old = E.cfg; const n = Date.now(); C.ents.forEach(s => { s.st = DONE; s.msg = ''; s.last = n; }); E.cfg = C; E.pend = null; E.on = true; E.stop = false; E.up = 'NOT_UPDATING'; E.upd = n; E.mt = n; delete C.re; ev(E, 'ENDPOINT_UPDATE_EVENT', `Configuration ${C.v} is active`); if (old && old !== C && DX.py.srv.on(w)) old.ents.filter(s => !C.ents.some(z => z.id === s.id)).forEach(s => { loaded(w).delete(s.id); turn(w, () => ask(w, { f: 'drop', a: [s.id] })).catch(() => {}); });
+      told(w, E, true); say();
+    } catch (e) { console.error(e); if (!off()) fail(C.ents[0], cause(String(e.message))); } finally { if (RUN.get(E.id) === key) RUN.delete(E.id); }
+  };
+  // a message to the people who want to know how an update ended
+  const told = (w, E, ok) => { const L = ((E.mail || {})[ok ? 'ok' : 'bad'] || []); if (L.length) note(ok ? 'The endpoint is ready' : 'The endpoint update failed', `Email to ${esc(L.join(', '))}: “${esc(E.n)}” ${ok ? 'answers with its new configuration.' : 'could not be updated.'}`, ok ? 'success' : 'error'); };
+
+  /* ---------- create, change, stop, start, delete ----------
+     c: { ents: [{ n, ent, ver, wt, size | min, max, zero, env }], routes: [[name, percent]] } */
+  const conf = (E, c, by) => { E.v = (E.v || 0) + 1; const at = Date.now(); return { v: E.v, at, ents: c.ents.map(s => { const id = DX.hex(32); const was = ents(E).find(z => z.n === s.n); return { ...s, id, env: SV.keepEnv(id, s.env, was && was.id), by, at, st: 'DEPLOYMENT_CREATING', msg: '' }; }), routes: c.routes }; };
+  const busy = E => { if (E.up === 'IN_PROGRESS') stop(409, 'RESOURCE_CONFLICT', 'Endpoint served entities are currently being updated. Wait until the update is done, or cancel it.'); };
+  SV.make = (w, x) => { const by = x.by || DX.me(w); const n = Date.now(); const E = { id: DX.hex(32), n: x.n, at: n, upd: n, by, desc: x.desc || '', tags: x.tags || [], acl: [], ro: !!x.ro, pol: x.pol || '', gw: x.gw || {}, mail: x.mail || {}, v: 0, cfg: null, pend: null, on: false, stop: false, up: 'NOT_UPDATING', ev: [] }; (w.srv = w.srv || {})[E.n] = E; if (x.c) { E.pend = conf(E, x.c, by); E.up = 'IN_PROGRESS'; ev(E, 'ENDPOINT_UPDATE_EVENT', 'Endpoint creation started'); } audit(w, 'createServingEndpoint', E, { config: conf1(E.pend) }, x.by); DX.visit(w, 'endpoint', E.id, 'You created it'); save(); return E; };
+  SV.change = (w, E, c, by) => { busy(E); E.pend = conf(E, c, by || DX.me(w)); E.up = 'IN_PROGRESS'; E.upd = Date.now(); ev(E, 'ENDPOINT_UPDATE_EVENT', `Update to configuration ${E.v} started`); audit(w, 'updateServingEndpoint', E, { served_models: JSON.stringify(c.ents.map(s => `${s.ent}/${s.ver}`)), traffic_config: JSON.stringify(c.routes) }, by); save(); };
+  SV.cancel = (w, E) => { if (E.up !== 'IN_PROGRESS') return; RUN.delete(E.id); E.up = 'UPDATE_CANCELED'; E.upd = Date.now(); E.pend.ents.forEach(s => { s.st = 'DEPLOYMENT_ABORTED'; s.msg = 'Served entity creation aborted because the update was canceled.'; }); if (E.pend.re) { E.pend.ents.forEach(s => { s.st = 'DEPLOYMENT_STOPPED'; s.msg = ''; }); delete E.pend.re; E.cfg = E.pend; E.pend = null; E.stop = true; E.up = 'NOT_UPDATING'; } ev(E, 'ENDPOINT_UPDATE_EVENT', 'The update was canceled'); audit(w, 'cancelUpdateServingEndpoint', E); save(); };
+  SV.halt = (w, E) => { busy(E); if (E.stop) stop(400, 'BAD_REQUEST', 'The endpoint is stopped already.'); if (!E.cfg) stop(400, 'BAD_REQUEST', 'The endpoint has no active configuration that could be stopped.'); bill(w, E); E.stop = true; E.on = false; E.up = 'NOT_UPDATING'; E.upd = Date.now(); E.cfg.ents.forEach(s => { s.st = 'DEPLOYMENT_STOPPED'; s.msg = ''; loaded(w).delete(s.id); }); ev(E, 'ENDPOINT_UPDATE_EVENT', 'The endpoint was stopped'); audit(w, 'stopServingEndpoint', E); save(); };
+  SV.go = (w, E) => { busy(E); if (!E.stop) stop(400, 'BAD_REQUEST', 'The endpoint is not stopped.'); E.stop = false; E.pend = E.cfg; E.pend.re = true; E.pend.ents.forEach(s => { s.st = 'DEPLOYMENT_CREATING'; }); E.up = 'IN_PROGRESS'; E.upd = Date.now(); ev(E, 'ENDPOINT_UPDATE_EVENT', 'The endpoint starts'); audit(w, 'startServingEndpoint', E); save(); };
+  SV.drop = (w, E) => { bill(w, E); RUN.delete(E.id); const L = [...new Set(ents(E))]; delete w.srv[E.n]; L.forEach(s => { DX.store.del(LK(s)); LOGS.delete(s.id); loaded(w).delete(s.id); }); DX.store.del('sm:' + E.id); (w.srvGone = [...(w.srvGone || []), { id: E.id, n: E.n, by: E.by, at: Date.now(), ents: L.map(({ id, n, ent, ver, wt, size, min, max, zero, at, by }) => ({ id, n, ent, ver, wt, size, min, max, zero, at, by })) }].slice(-20)); audit(w, 'deleteServingEndpoint', E); save(); };
+
+  /* ---------- the numbers of an endpoint, minute by minute ----------
+     { <minute>: { <served entity>: { n, e4, e5, l: latency, p: time of the model, q: time in the line } } }, all times in ms */
+  const NUM = new Map(); const NK = E => 'sm:' + E.id; SV.nums = E => { const x = NUM.get(E.id); if (!x) { NUM.set(E.id, {}); DX.store.load(NK(E)).then(m => { if (m) { NUM.set(E.id, { ...m, ...NUM.get(E.id) }); if (CTX && CTX.product === 'dbx') render(); } }); } return NUM.get(E.id); };
+  SV.numNow = async E => { if (!NUM.has(E.id)) NUM.set(E.id, (await DX.store.load(NK(E))) || {}); return NUM.get(E.id); };
+  const count = async (E, s, r) => { const m = await SV.numNow(E); const k = Math.floor(r.at / MIN); const a = m[k] = m[k] || {}; const x = a[s.n] = a[s.n] || { n: 0, e4: 0, e5: 0, l: [], p: [], q: [] }; x.n++; if (r.s >= 500) x.e5++; else if (r.s >= 400) x.e4++; if (x.l.length < 200) { x.l.push(Math.round(r.ms)); x.p.push(Math.round(r.pms * 10) / 10); x.q.push(Math.round(r.q)); } const K = Object.keys(m); const from = Math.floor(Date.now() / MIN) - 14 * 1440; K.forEach(z => { if (+z < from) delete m[z]; }); DX.store.put(NK(E), m); };
+  // how busy the machines were: a made-up value that follows the requests of the minute. Null: no machine was there
+  SV.load = (E, s, min, x) => { if (E.cfg && E.cfg.at > (min + 1) * MIN) return null; const zero = s.zero && !(x && x.n) && min * MIN > (s.last || 0) + 30 * MIN; if (zero) return null; const r = DX.rng(`${s.id}${min}`); const busyMs = x ? x.p.reduce((a, b) => a + b, 0) : 0; return { cpu: Math.min(98, 1.2 + r() * 1.6 + busyMs / 600 + (x ? x.n * 0.8 : 0)), mem: Math.min(95, 18 + (DX.rng(s.id)() * 14) + r() * 0.8), con: Math.max(4, SV.range(s)[0]) }; };
+
+  /* ---------- a request ----------
+     x: { text, type, to (name of a served entity), as, cid, ctx }. Gives { s: status, b: body, m: type of the body, h: headers } */
+  const HIT = new Map(); const over = (w, E, p) => {
+    const L = ((E.gw || {}).lim || []).filter(l => l.calls >= 0); if (!L.length) return ''; const n = Date.now(); const G = DX.groupsOf(DX.accOf(w), p); const own = L.filter(l => (l.k === 'user' || l.k === 'service_principal') && l.p === p); const grp = L.filter(l => l.k === 'user_group' && G.includes(l.p)); const mine = own.length ? own : grp.length ? grp : L.filter(l => l.k === 'user' && !l.p);
+    const T = [...L.filter(l => l.k === 'endpoint').map(l => [l, 'all']), ...mine.map(l => [l, l.k === 'user_group' ? 'g:' + l.p : 'u:' + p])]; const full = ([l, k]) => { const id = `${E.id}|${k}`; const t = (HIT.get(id) || []).filter(z => n - z < MIN); HIT.set(id, t); return t.length >= l.calls ? l : null; };
+    const g = T.filter(z => z[0].k === 'user_group').map(full); const hit = T.filter(z => z[0].k !== 'user_group').map(full).find(Boolean) || (g.length && g.every(Boolean) ? g[0] : null); if (hit) return `Exceeded the rate limit of ${plural(hit.calls, 'request')} per minute ${hit.k === 'endpoint' ? 'for this endpoint' : hit.k === 'user_group' ? `for the group ${hit.p}` : `for ${p}`}. Try again in a minute.`;
+    ['all', 'u:' + p, ...G.map(z => 'g:' + z)].forEach(k => { const id = `${E.id}|${k}`; const t = HIT.get(id); if (t) t.push(n); else HIT.set(id, [n]); }); return ''; };
+  const pick = C => { let z = Math.random() * 100; for (const [n, p] of C.routes) { z -= p; if (z < 0) return C.ents.find(s => s.n === n); } return C.ents.find(s => s.n === (C.routes.find(r => r[1] > 0) || [C.ents[0].n])[0]); };
+  const no = (s, error_code, message) => ({ s, b: JSON.stringify({ error_code, message }), m: 'application/json' });
+  const run = async (w, E, s, x) => {
+    if (!SV.python()) return no(503, 'TEMPORARILY_UNAVAILABLE', 'The model server needs Python, and Python does not start on a page that was opened as a file. Open MyBDC with its address on the web.'); let env; try { env = envOf(w, s, E.by); } catch (e) { return no(500, 'INTERNAL_ERROR', e.message); }
+    for (let i = 0; i < 2; i++) {
+      // after a pause the model has to come back first: a cold start
+      await DX.py.srv.up(w); if (!loaded(w).has(s.id)) { const f = modelOf(w, s); if (!f) return no(500, 'INTERNAL_ERROR', `Registered model ${s.ent} version ${s.ver} does not exist any more.`); const r = await put(w, s, f, env); await logs(s, 's', r.err ? (r.tb || '') + line(s, 'ERROR', `An error occurred while loading the model: ${r.err}`) : line(s, 'INFO', `The model is loaded (${(r.ms / 1000).toFixed(1)} s). Waiting for requests`)); if (r.err) return no(500, 'INTERNAL_ERROR', `The model could not be loaded: ${r.err}`); }
+      const t0 = performance.now(); const out = []; const r = await turn(w, async () => { const q = performance.now() - t0; const y = await ask(w, { f: 'call', a: [s.id, x.text, x.type || 'application/json', JSON.stringify(env)] }, (k, t) => out.push(t)); return { ...y, q }; }); if (out.length) await logs(s, 's', out.join('')); if (r.gone) { loaded(w).delete(s.id); continue; }
+      if (r.late) return { ...no(504, 'DEADLINE_EXCEEDED', 'The request took longer than the time limit of the endpoint.'), q: r.q }; if (r.dead || r.err) return { ...no(500, 'INTERNAL_ERROR', r.err || `The model server ended: ${r.dead}`), q: r.q };
+      if (r.s >= 400) { let m = r.b; try { m = JSON.parse(r.b).message || m; } catch (e) { /* plain text */ } await logs(s, 's', line(s, r.s >= 500 ? 'ERROR' : 'WARNING', m)); } return r;
+    } return no(500, 'INTERNAL_ERROR', 'The model server is not available.');
+  };
+  SV.ask = async (w, E, x) => {
+    const at = Date.now(); const t0 = performance.now(); const me = x.as || DX.me(w); const rid = DX.gid(); let s = null; let r; const cid = x.cid || ''; const size = x.text.length;
+    if (lvl(w, E, me) < 2) r = no(403, 'PERMISSION_DENIED', `${me} does not have Can Query permission on the serving endpoint ${E.n}.`); else if (E.stop) r = no(400, 'BAD_REQUEST', 'The given endpoint is stopped, please retry after starting the endpoint.'); else if (!SV.ready(E)) r = no(404, 'RESOURCE_DOES_NOT_EXIST', 'The given endpoint is not ready to serve traffic yet, please retry later.'); else if (size > 16777216) r = no(413, 'REQUEST_TOO_LARGE', 'The request is larger than the limit of 16 MB.');
+    else {
+      s = x.to ? E.cfg.ents.find(z => z.n === x.to) : pick(E.cfg); const lim = s ? over(w, E, me) : ''; if (!s) r = no(404, 'RESOURCE_DOES_NOT_EXIST', `The served entity ${x.to} does not exist on the endpoint ${E.n}.`); else if (lim) r = no(429, 'REQUEST_LIMIT_EXCEEDED', lim);
+      else { if (s.msg === 'Scaled to zero') { ev(E, 'SERVED_ENTITY_EVENT', 'Scaling from zero', s); s.msg = ''; say(); await sleep(1500); } const was = s.last || 0; s.last = Date.now(); r = await run(w, E, s, x); s.last = Date.now(); if (s.zero) charge(w, E, s, Math.min(30 * MIN, Math.max(MIN / 2, s.last - Math.max(was, E.mt || 0)))); save(); }
+    }
+    const ms = performance.now() - t0; if (s) await count(E, s, { at, s: r.s, ms, pms: r.ms || 0, q: r.q || 0 });
+    if (s && E.gw.use) { const k = 'su:' + w.id; const L = (await DX.store.load(k)) || []; L.push({ t: at, id: rid, who: me, s: r.s, e: s.id, ic: size, oc: String(r.b || "").length, ...(cid ? { cid } : {}), ...(x.ctx ? { ctx: x.ctx } : {}) }); DX.store.put(k, L.slice(-3000)); }
+    if (s && (E.gw.inf || {}).on) PAY.push({ w, E, at, rid, cid, s: r.s, ms: Math.round(r.ms || 0), q: x.text, a: r.b, e: s.id, who: me }); return { ...r, h: { 'x-databricks-request-id': rid, ...(s ? { 'served-model-name': s.n } : {}) }, ms, name: s ? s.n : '' };
+  };
+
+  /* ---------- inference tables: requests and answers as rows of a table ---------- */
+  const PAY = []; const q1 = n => '`' + n + '`'; SV.payTable = E => { const i = (E.gw || {}).inf; return i && i.on ? [i.cat, i.sch, `${i.pre || E.n.replace(/-/g, '_')}_payload`] : null; };
+  const COLS = 'request_date DATE, databricks_request_id STRING, client_request_id STRING, request_time TIMESTAMP, status_code INT, sampling_fraction DOUBLE, execution_duration_ms BIGINT, request STRING, response STRING, served_entity_id STRING, logging_error_codes ARRAY<STRING>, requester STRING';
+  const ses = (w, by) => DX.ses(w, 'srv:' + by, { user: by, src: { k: 'SERVING', n: 'Model serving', id: 'srv' } }); SV.payMake = async (w, E) => { const T = SV.payTable(E); if (T) await DX.exec(ses(w, E.by), `CREATE TABLE IF NOT EXISTS ${T.map(q1).join('.')} (${COLS})`); };
+  const str = v => `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`; let flushing = false;
+  const flush = async () => {
+    if (flushing || !PAY.length) return; flushing = true;
+    try { const L = PAY.splice(0, 200); const by = new Map(); L.forEach(r => { if (!by.has(r.E)) by.set(r.E, []); by.get(r.E).push(r); }); for (const [E, R] of by) { const T = SV.payTable(E); if (!T) continue; const { w } = R[0]; const big = t => t.length > 1048576; const row = r => { const t = new Date(r.at).toISOString(); return `(DATE'${t.slice(0, 10)}', '${r.rid}', ${r.cid ? str(r.cid) : 'NULL'}, TIMESTAMP'${t.slice(0, 23).replace('T', ' ')}', ${r.s}, 1.0D, ${r.ms}, ${big(r.q) ? 'NULL' : str(r.q)}, ${big(r.a) ? 'NULL' : str(r.a)}, '${r.e}', array(${[big(r.q) && "'MAX_REQUEST_SIZE_EXCEEDED'", big(r.a) && "'MAX_RESPONSE_SIZE_EXCEEDED'"].filter(Boolean).join(', ')}), ${E.ro ? 'NULL' : str(r.who)})`; }; try { await SV.payMake(w, E); await DX.exec(ses(w, E.by), `INSERT INTO ${T.map(q1).join('.')} VALUES ${R.map(row).join(', ')}`); } catch (e) { ev(E, 'INFERENCE_TABLE_EVENT', `The requests could not be written to ${T.join('.')}: ${String(e.msg || e.message).split('\n')[0]}`); } } say(); } finally { flushing = false; }
+  }; SV.flush = flush;
+
+  /* ---------- what it costs ---------- */
+  const charge = (w, E, s, ms) => DX.meter(w, 'MODEL_SERVING', Math.max(SV.range(s)[0], typeOf(s.wt).g ? 1 : 4) * typeOf(s.wt).u * ms / HOUR, { endpoint_name: E.n, endpoint_id: E.id, ...(E.pol ? { usage_policy_id: E.pol } : {}) }, { run_as: E.by });
+  // an endpoint that does not scale to zero costs all the time
+  const bill = (w, E) => { if (!SV.ready(E)) return; const n = Date.now(); const d = Math.min(24 * HOUR, n - (E.mt || n)); E.mt = n; if (d > 0) E.cfg.ents.filter(s => !s.zero).forEach(s => charge(w, E, s, d)); };
+
+  /* ---------- in the background ---------- */
+  let beat = 0;
+  DX.hooks.srv = () => {
+    const n = Date.now(); let hit = false; beat++; if (PAY.length && beat % 6 === 0) flush();
+    DX.allWs().forEach(({ w }) => { if (!w.srv) return; all(w).forEach(E => { if (E.up === 'IN_PROGRESS' && !RUN.has(E.id)) deploy(w, E); if (!SV.ready(E)) return; if (n - (E.mt || n) > 10 * MIN) { bill(w, E); hit = true; } E.cfg.ents.forEach(s => { if (s.zero && s.msg !== 'Scaled to zero' && n - (s.last || E.cfg.at) > 30 * MIN) { s.msg = 'Scaled to zero'; ev(E, 'SERVED_ENTITY_EVENT', 'Scaled to zero after 30 minutes without a request', s); hit = true; } }); });
+      // the hidden session gives its memory back after ten minutes
+      if (DX.py.srv.on(w) && !all(w).some(E => ents(E).some(s => n - (s.last || 0) < 10 * MIN)) && !all(w).some(E => RUN.has(E.id))) DX.py.srv.end(w); });
+    return hit;
+  };
+
+  /* ---------- search, recents, favourites ---------- */
+  DX.type('endpoint', { l: 'Serving endpoint', pl: 'Serving endpoints', icon: 'cloud-model', list: w => SV.list(w).map(E => item(w, E)), get: (w, id) => { const E = SV.byId(w, id); return E && lvl(w, E) > 0 ? item(w, E) : null; } });
+  const item = (w, E) => ({ id: E.id, n: E.n, href: 'ml/serving/' + encodeURIComponent(E.n), loc: 'Serving', owner: E.by, at: new Date(E.upd).toISOString(), made: new Date(E.at).toISOString(), text: E.desc, tags: Object.fromEntries((E.tags || []).map(t => [t.key, t.value])), icon: 'cloud-model' });
+})();

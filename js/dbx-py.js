@@ -44,20 +44,27 @@
   // three sessions at most keep their memory: the one that rested longest goes first
   const kernel = (w, o) => {
     const key = 'nb:' + o.id; let K = MINE.get(key); const ses = NB.ses(w, o); if (K && K.ses !== ses) { dead(K, 'The session has ended.'); K = null; } if (K) { K.at = Date.now(); K.o = o; return K; }
-    const L = [...KS.values()].filter(x => x.o && !x.X && x.st === 'on').sort((a, b) => a.at - b.at); if (L.length >= 3) { const x = L[0]; const r = NB.rt(x.o); dead(x, 'The session has ended.'); r.vars = null; note('A Python session has ended', `“${esc(x.o.n)}” was not used for a while. Its variables are gone: run its cells again when you need them.`, 'info'); }
+    const L = [...KS.values()].filter(x => x.o && !x.quiet && !x.X && x.st === 'on').sort((a, b) => a.at - b.at); if (L.length >= 3) { const x = L[0]; const r = NB.rt(x.o); dead(x, 'The session has ended.'); r.vars = null; note('A Python session has ended', `“${esc(x.o.n)}” was not used for a while. Its variables are gone: run its cells again when you need them.`, 'info'); }
     const r = NB.rt(o); r.newdf = Object.keys(r.named || {}); return make(key, w, o);
   };
+  // the model server: one hidden session answers the requests of all serving endpoints of a workspace (js/dbx-srv.js). It has the libraries of the ML environment
+  const hall = w => { const key = 'srv:' + w.id; let K = MINE.get(key); if (!K) { K = make(key, w, { id: 'srv' + w.id, t: 'notebook', n: 'Model server', p: '0', own: DX.me(w), lang: 'python', cells: [], prm: [], free: 1, com: 'serverless', env: { v: '5', base: 'databricks_ml_v5', deps: [] } }); K.quiet = true; } K.at = Date.now(); return K; };
+  const srv = { on: w => { const K = MINE.get('srv:' + w.id); return !!K && K.st === 'on'; }, id: w => (MINE.get('srv:' + w.id) || {}).id, up: w => hall(w).up, end: (w, why) => { const K = MINE.get('srv:' + w.id); if (K) dead(K, why || 'The model server has ended.'); },
+    // one question at a time: what the model prints goes to sink
+    ask: async (w, m, sink) => { const K = hall(w); await K.up; Object.assign(K, { sink: sink || null, cut: false }); try { return await send(K, { t: 'srv', ...m }); } finally { K.sink = null; K.at = Date.now(); } } };
   // the session for Python functions in SQL when there is no notebook
   const spare = w => MINE.get('sql:' + w.id) || make('sql:' + w.id, w, null);
 
   /* ---------- Python functions inside of a statement ----------
      While Python waits for the statement, the work goes back as the answer of its question. Otherwise the session gets a message. */
   const back = (K, L) => new Promise(res => { K.pyw = res; K.deliver({ py: L }); });
-  DX.pyHook = ses => DXDF.hook(ses.C, async L => {
+  const inPy = async (ses, L) => {
     let K = [...KS.values()].find(k => k.ses === ses); if (K && K.asking) return back(K, L);
     if (!K || K.st !== 'on' || (DX.dbg && DX.dbg.find(K.o))) K = spare(ses.C.ws); try { await K.up; } catch (e) { return L.map(() => ({ err: { cls: 'PYTHON_NOT_AVAILABLE', msg: e.message, state: '58000' } })); }
     const r = await send(K, { t: 'py', b: L }); return Array.isArray(r) ? r : L.map(() => ({ err: r.err || { cls: 'INTERNAL_ERROR', msg: r.m || 'Python stopped.', state: 'XX000' } }));
-  });
+  };
+  // functions with run are answered by the page, the other ones by Python
+  DX.pyHook = ses => DXDF.hook(ses.C, async L => { const out = []; const rest = []; for (let i = 0; i < L.length; i++) { if (L[i].run) out[i] = await L[i].run(L[i].vs).then(v => ({ v }), err => ({ err })); else rest.push(i); } if (rest.length) (await inPy(ses, rest.map(i => L[i]))).forEach((r, j) => { out[rest[j]] = r; }); return out; });
 
   /* ---------- questions of Python ---------- */
   const answer = (K, b) => {
@@ -90,7 +97,7 @@
   const mlf = K => { const { w, o } = K; const J = (o && o.job) || {}; const nb = o ? OB.get(w, String(o.file || o.ghost || o.id)) : null; const g = nb && WF.git(w, nb); return { host: w.host, ws: String(w.id), user: (o && o.ras) || DX.me(w), token: token(K), repl: K.id, cell: K.X ? K.X.c.id : null, nb: nb ? { id: nb.id, path: OB.short(w, nb) } : null, job: J.id ? { id: String(J.id), run: String(J.run) } : null, git: g ? { url: g.git.url || null, provider: g.git.url ? DX.git.provider(g.git.url) : null, commit: (g.git.heads || {})[g.git.head] || null, path: OB.path(w, nb).slice(OB.path(w, g).length + 1), ref: g.git.head || null, kind: 'branch', status: null } : null }; };
   // files of runs and models
   const art = async (K, m) => { try { const r = await DX.ml.file(K.w, m.f, m.u, m.p, m.b === undefined ? undefined : ub64(m.b)); return r.d !== undefined ? { b: b64(DX.ml.bytes(r.d)) } : { v: r.v || [] }; } catch (e) { if (e && e.api) return { code: e.api.code, msg: e.message }; throw e; } };
-  const http = async (K, m) => { const U = new URL(m.u); if (!DX.wsAt(U.hostname)) return { no: 1 }; const r = await DX.http(m.u, { method: m.m, headers: m.h, ...(m.t !== undefined ? { body: m.t } : m.b !== undefined ? { body: ub64(m.b) } : {}), redirect: 'manual' }, { v: {}, tok: token(K), as: K.o && K.o.ras, get cut() { return K.cut; } }); return { s: r.status, h: Object.fromEntries(r.headers), b: b64(new Uint8Array(await r.arrayBuffer())) }; };
+  const http = async (K, m) => { const U = new URL(m.u); if (!DX.wsAt(U.hostname) && !DX.srv.host(U.hostname)) return { no: 1 }; const r = await DX.http(m.u, { method: m.m, headers: m.h, ...(m.t !== undefined ? { body: m.t } : m.b !== undefined ? { body: ub64(m.b) } : {}), redirect: 'manual' }, { v: {}, tok: token(K), as: K.o && K.o.ras, get cut() { return K.cut; } }); return { s: r.status, h: Object.fromEntries(r.headers), b: b64(new Uint8Array(await r.arrayBuffer())) }; };
   // the libraries that the registered models of a workspace need
   const flavors = w => { const L = new Set(); if (w.ml) DX.ml.models(w).forEach(f => (f.o.ver || []).forEach(v => (v.libs || []).forEach(n => L.add(n)))); return [...L]; };
   const hide = (K, t) => { K.hide.forEach(v => { if (v.length > 3 && t.includes(v)) t = t.split(v).join('[REDACTED]'); }); return t; };
@@ -200,5 +207,5 @@
   const tty = async (s, io, f, a, src) => {
     const K = await ready(s); Object.assign(K, { cut: false, late: false, busy: true, tin: io.tin, sh: s, sink: (k, t) => (k === 'err' ? io.err : io.out)(t) }); let since = 0; const t = setInterval(() => { if (!s.cut || K.cut) { if (since && !s.cut) since = 0; if (since && Date.now() - since > 9000) dead(K, 'Python did not react to Ctrl+C, so its session was ended.'); return; } K.cut = true; since = Date.now(); if (K.query) K.query.cancel(); }, 60);
     try { const r = await send(K, { t: 'tty', f, a, src }); if (r && r.st === 'dead') { io.err(r.m + '\n'); return 1; } return r; } finally { clearInterval(t); Object.assign(K, { cut: false, busy: false, tin: null, sink: null, at: Date.now() }); } };
-  DX.py = { cell, after, script, tty, texts, pip, start: (w, o) => kernel(w, o).up, format, complete, lint, end: id => { const K = MINE.get('nb:' + id); if (K) dead(K, 'The session has ended.'); }, on: o => { const K = MINE.get('nb:' + o.id); return !!K && K.st === 'on'; }, vars: async (w, o) => { const K = live(w, o); return K ? call(K, 'variables') : null; }, help: async (w, o, t, p) => { const K = live(w, o); return K ? call(K, 'signature', t, p) : null; }, words };
+  DX.py = { srv, cell, after, script, tty, texts, pip, start: (w, o) => kernel(w, o).up, format, complete, lint, end: id => { const K = MINE.get('nb:' + id); if (K) dead(K, 'The session has ended.'); }, on: o => { const K = MINE.get('nb:' + o.id); return !!K && K.st === 'on'; }, vars: async (w, o) => { const K = live(w, o); return K ? call(K, 'variables') : null; }, help: async (w, o, t, p) => { const K = live(w, o); return K ? call(K, 'signature', t, p) : null; }, words };
 })();

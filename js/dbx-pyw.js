@@ -4,7 +4,7 @@
    Files under /Volumes and /Workspace are those of the page: a small file system passes on every access. */
 'use strict';
 /* global importScripts, loadPyodide */
-const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', '_mlf.py', 'psutil.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'databricks/connect/__init__.py', 'dbruntime/__init__.py', 'dbruntime/databricks_repl_context.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
+const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', '_mlf.py', '_srv.py', 'psutil.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'databricks/connect/__init__.py', 'dbruntime/__init__.py', 'dbruntime/databricks_repl_context.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
   'pyspark/__init__.py', 'pyspark/_eval.py', 'pyspark/_rt.py', 'pyspark/dbutils.py', 'pyspark/errors.py', 'pyspark/pandas/__init__.py',
   ...['__init__', '_pandas', 'functions', 'observation', 'types', 'udtf', 'window'].map(n => `pyspark/sql/${n}.py`),
   ...['__init__', 'catalog', 'column', 'dataframe', 'group', 'merge', 'readwriter', 'session', 'streaming', 'udf'].map(n => `pyspark/sql/connect/${n}.py`)];
@@ -97,7 +97,7 @@ const needs = src => {
   let l = []; try { const x = P.pyimport('pyodide.code').find_imports(src); l = x.toJs(); x.destroy(); } catch (e) { l = [...src.matchAll(/^\s*(?:import|from)\s+([A-Za-z_]\w*)/gm)].map(m => m[1]); }
   if (/toPandas|andas_udf|InPandas|pandas_api|\bps\.|toArrow|InArrow|createDataFrame/.test(src)) l.push('pandas'); if (/toArrow|InArrow|arrow_udf/.test(src)) l.push('pyarrow'); if (/\.(plot|hist|boxplot)\b/.test(src)) l.push('matplotlib');
   // a model that comes back from its file needs the library it was made with
-  if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(src)) l.push('sklearn', 'scipy', ...models); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(src)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } return l.filter(n => LIBS[n]);
+  if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(src)) l.push('sklearn', 'scipy', ...models); else if (/log_model|save_model|input_example|infer_signature/.test(src)) l.push('scipy'); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(src)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } return l.filter(n => LIBS[n]);
 };
 // %pip install: packages for this session. The text is like the one of pip
 const pip = async line => {
@@ -162,6 +162,13 @@ const work = {
   py: async m => { let r; if (m.src) { const N = needs(m.src); if (N.length) await load(N).catch(e => console.warn(e)); } try { r = JSON.parse(P.pyimport('pyspark._eval').run_json(JSON.stringify(m.b))); } catch (e) { r = { err: { cls: 'INTERNAL_ERROR', msg: String(e.message || e), state: 'XX000' } }; } flush(); post({ t: 'pyres', n: m.n, r }); },
   // the debugger at the error of a cell
   after: m => { let r = false; running = true; chk = performance.now(); try { r = KER.after(m.cell, JSON.stringify(m.dbg)); } catch (e) { console.error(e); } finally { running = false; } flush(); post({ t: 'ret', n: m.n, r }); },
+  // the model server of the serving endpoints (py/_srv.py): m.f is its function, m.pip installs packages first, m.req are the packages that a model needs
+  srv: async m => {
+    let r; try {
+      if (m.pip) { logs = ''; let ok = false; try { ok = await pip(m.pip); } catch (e) { logs += `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`; } r = { ok, log: logs }; logs = null; } else {
+        const canon = x => x.toLowerCase().replace(/[-_.]+/g, '-'); const N = m.req ? ['mlflow', 'sklearn', 'scipy', ...Object.keys(LIBS).filter(n => m.req.includes(canon(LIBS[n].replace(/^pip:/, '').split('==')[0])))].filter(n => LIBS[n]) : [];
+        if (N.length) { await load(N); P.pyimport('_tune').before(N.join(' ')); } r = JSON.parse(P.pyimport('_srv')[m.f](...m.a)); }
+    } catch (e) { console.error(e); r = { err: String(e.message || e).trim().split('\n').pop(), kind: 'Error' }; } flush(); post({ t: 'ret', n: m.n, r }); },
   call: async m => { let r = null; try { if (m.f === 'complete' && /^\s*(from|import)\s/m.test(m.a[0])) await load(needs(m.a[0])); r = JSON.parse(KER[m.f](...m.a)); } catch (e) { r = null; } text = ''; post({ t: 'ret', n: m.n, r }); },
   format: async m => { let r; try { await P.loadPackage('micropip', { messageCallback() {} }); if (!have.has('black')) { await P.pyimport('micropip').install('black==24.10.0'); have.set('black', last); } const g = P.toPy({ src: m.src }); r = JSON.parse(P.runPython('import black, json\ntry:\n    _r = {"v": black.format_str(src, mode=black.Mode(line_length=88)).rstrip("\\n")}\nexcept Exception as e:\n    _r = {"e": str(e)}\njson.dumps(_r)', { globals: g })); } catch (e) { r = { e: String(e.message || e).trim().split('\n').pop() }; } text = ''; post({ t: 'ret', n: m.n, r }); },
 };

@@ -463,7 +463,7 @@ ai_fix_grammar|content|Text with corrected grammar
 ai_forecast|observed => TABLE(...), horizon => date, time_col => name, value_col => name|Forecast of a time series
 ai_gen|prompt|Answer of a language model
 ai_mask|content, labels|Text with hidden values, for example names
-ai_query|endpoint, request [, returnType, modelParameters, responseFormat]|Answer of a model serving endpoint
+ai_query|endpoint, request [, returnType, failOnError, modelParameters, responseFormat, files]|Answer of a model serving endpoint
 ai_similarity|expr1, expr2|How close two texts are, up to 1
 ai_summarize|content [, max_words]|Short version of a text
 ai_translate|content, to_lang|Text in another language

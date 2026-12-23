@@ -25,6 +25,9 @@ Jobs:
 Machine Learning:
   experiments                MLflow experiments with their runs, metrics and logged models
 
+Real-time Serving:
+  serving-endpoints          Endpoints that answer requests with a model
+
 Identity and Access Management:
   current-user               The person who is signed in
   groups                     Groups of the workspace and their members

@@ -91,7 +91,7 @@ async function book(browser, b, base) {
   try {
     if (process.env.MYBDC_PY) await p.addInitScript(u => { window.MYBDC_PY = u; }, process.env.MYBDC_PY);
     await p.goto(base + '#/dbx'); await p.click('#dUseMe'); await p.click('#dCont'); await p.click('#dSso'); await p.click('text=bestrun-ml'); await p.waitForTimeout(300);
-    const id = await p.evaluate(([cells, n]) => { const o = DX.nb.fresh(DX.ctx(), 0, '', { lang: 'python', n, cells: cells.map(t => DX.nb.cell(t)) }); return o.id; }, [b.cells.map(c => c.job ? '' : c.src), b.name]); await p.waitForTimeout(300);
+    const id = await p.evaluate(([cells, n]) => { const o = DX.nb.fresh(DX.ctx(), 0, '', { lang: 'python', n, cells: cells.map(t => DX.nb.cell(t)) }); return o.id; }, [b.cells.map(c => c.job ? '' : c.src), b.name]); await p.waitForTimeout(300); await p.evaluate(() => { DX.srv.pace = 0.05; }); // endpoints do not wait for made-up machines
     const run = async (c, i) => { if (c.job) return steady(await p.evaluate(runJob, c.src)); const log = c.steps ? await debug(p, id, i, c) : ''; return log + steady(await p.evaluate(runCell, [id, i, !!c.steps])); };
     for (let i = 0; i < b.cells.length; i++) b.cells[i].got = await Promise.race([run(b.cells[i], i), new Promise((ok, no) => setTimeout(() => no(new Error(`cell ${i + 1} did not finish in 90 seconds`)), 90000))]);
     if (bad.length) throw new Error('page error: ' + bad[0]);
