@@ -708,7 +708,7 @@ context = dbutils.notebook.entry_point.getDbutils().notebook().getContext()
 answer = requests.get(context.apiUrl().get() + "/api/2.1/unity-catalog/models/bestrun_ml.default.price/versions", headers={"Authorization": "Bearer " + context.apiToken().get()})
 print(answer.status_code, [(v["version"], v["status"]) for v in answer.json()["model_versions"]])
 w = WorkspaceClient()
-print(w.current_user.me().user_name, [m.full_name for m in w.registered_models.list()], w.registered_models.get("bestrun_ml.default.price", include_aliases=True).aliases[0].alias_name)
+print(w.current_user.me().user_name, [m.full_name for m in w.registered_models.list() if m.catalog_name != "system"], w.registered_models.get("bestrun_ml.default.price", include_aliases=True).aliases[0].alias_name)
 class Twice(mlflow.pyfunc.PythonModel):
     def predict(self, context, model_input, params=None):
         return model_input * 2

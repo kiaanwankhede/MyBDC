@@ -1,0 +1,53 @@
+/* Tools for language models: functions of Unity Catalog and the MCP servers of the workspace. How a tool is described for a model, and how the page calls it.
+   A tool is a plain object that can be stored: { k: 'uc', p: 'c.s.f' } or { k: 'uc', p: 'c.s' } (all functions of a schema), { k: 'def', d: { name, description, parameters } }, { k: 'mcp', id: 'functions/c/s' | 'sql' }. Other files add kinds to TL.kinds. */
+'use strict';
+(() => {
+  const TL = DX.tool = { kinds: {}, servers: [] }; const lc = s => String(s).toLowerCase();
+
+  /* ---------- functions of Unity Catalog ---------- */
+  // a name for the model: dots become two underscores, and the end of the name counts when it is too long
+  TL.nameOf = p => [].concat(p).join('__').replace(/[^\w-]/g, '_').slice(-64);
+  const NUM = /^(double|float|decimal)$/; const INT = /^(tinyint|smallint|int|bigint)$/;
+  const schemaOf = (t, d) => {
+    const y = DXL.ty(t); const o = x => ({ ...x, ...(d ? { description: d } : {}) });
+    if (INT.test(y.k)) return o({ type: 'integer' }); if (NUM.test(y.k)) return o({ type: 'number' }); if (y.k === 'boolean') return o({ type: 'boolean' }); if (y.k === 'date') return o({ type: 'string', format: 'date' }); if (/^timestamp/.test(y.k)) return o({ type: 'string', format: 'date-time' }); if (y.k === 'array') return o({ type: 'array', items: schemaOf(y.e) }); if (y.k === 'map') return o({ type: 'object', additionalProperties: schemaOf(y.b) }); if (y.k === 'struct') return o({ type: 'object', properties: Object.fromEntries(y.f.map(([n, x]) => [n, schemaOf(x)])) }); if (y.k === 'variant') return o({ type: 'object' }); return o({ type: 'string' });
+  };
+  TL.schemaOf = schemaOf; const get = (w, p) => { const [c, s, f] = String(p).split('.'); const u = DX.uc(w); const S = u.sch(c, s); return S && S.fn && (S.fn[f] || S.fn[Object.keys(S.fn).find(k => lc(k) === lc(f))]) || null; }; TL.get = get;
+  TL.spec = (w, p) => { const f = get(w, p); if (!f) return null; const P = f.params || []; return { type: 'function', function: { name: TL.nameOf(String(p).split('.')), description: f.cmt || `The function ${p} of Unity Catalog.`, parameters: { type: 'object', properties: Object.fromEntries(P.map(q => [q.n, schemaOf(q.t, q.cmt || `The parameter ${q.n}`)])), required: P.filter(q => !q.def).map(q => q.n) } } }; };
+  // all functions that the user may call
+  TL.fns = w => { const u = DX.uc(w); const out = []; for (const c of u.cats()) { if (!u.has('USE CATALOG', 'CATALOG', [c.n])) continue; for (const s of u.schemas(c)) for (const f of Object.values(s.fn || {})) { if (u.has('EXECUTE', 'FUNCTION', [c.n, s.n, f.n])) out.push(`${c.n}.${s.n}.${f.n}`); } } return out.sort((a, b) => (/^system\./.test(b) - /^system\./.test(a)) || a.localeCompare(b)); };
+  const quote = s => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`; const id = s => '`' + String(s).replace(/`/g, '``') + '`';
+  const lit = (v, t) => { const y = DXL.ty(t); if (v === null || v === undefined) return `CAST(NULL AS ${t})`; if (y.k === 'string') return quote(typeof v === 'object' ? JSON.stringify(v) : v); if (y.k === 'variant') return `parse_json(${quote(JSON.stringify(v))})`; if (y.k === 'binary') return `unbase64(${quote(v)})`; if (/^(array|map|struct)$/.test(y.k)) return `from_json(${quote(typeof v === 'string' ? v : JSON.stringify(v))}, ${quote(t)})`; return `CAST(${quote(typeof v === 'object' ? JSON.stringify(v) : v)} AS ${t})`; };
+  // the statement that calls a function with the arguments of a model
+  TL.sql = (w, p, args) => { const f = get(w, p); const P = f.params || []; const A = args || {}; const has = q => Object.prototype.hasOwnProperty.call(A, q.n); const all = P.every(has); const miss = P.find(q => !has(q) && !q.def); if (miss) throw new Error(`The argument ${miss.n} is missing.`); const L = P.filter(has).map(q => `${all ? '' : `${id(q.n)} => `}${lit(A[q.n], q.t)}`).join(', '); const n = String(p).split('.').map(id).join('.'); return f.type === 'TABLE' ? `SELECT * FROM ${n}(${L})` : `SELECT ${n}(${L}) AS output`; };
+  const cell = (v, t) => v === null ? null : /^(tinyint|smallint|int|bigint|float|double|decimal|boolean)/.test(lc(t)) ? v : DXF.str(v, t);
+  // calls it. Gives { text, cols, rows } or { err }
+  TL.exec = async (w, sql, o = {}) => { const ses = DX.ses(w, o.ses || 'tools', { src: { k: 'QUERY', n: 'tools' }, ...(o.as ? { user: o.as } : {}) }); try { const r = await DX.exec(ses, sql); const cols = r.cols.map(c => c.n); const rows = r.rows.map(x => x.map((v, i) => cell(v, r.cols[i].t))); return { cols, rows, types: r.cols.map(c => c.t) }; } catch (e) { return { err: e.sql ? DXL.text ? DXL.text(e) : e.message : e.message || String(e) }; } };
+  const csv = r => [r.cols, ...r.rows].map(x => x.map(v => v === null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
+  TL.call = async (w, p, args, o) => { const f = get(w, p); if (!f) return { err: `The function ${p} does not exist, or you may not use it.` }; let sql; try { sql = TL.sql(w, p, args); } catch (e) { return { err: e.message }; } const r = await TL.exec(w, sql, o); if (r.err) return r; const text = f.type === 'TABLE' ? csv(r) : r.rows[0][0] === null ? 'null' : String(r.rows[0][0]); return { ...r, text }; };
+
+  /* ---------- MCP servers of the workspace ----------
+     A server: { id, l: label, d: text, url(w), when(w), tools(w) -> specs, call(w, name, args) -> { text } or { err } }. An id can have a part for the object: functions/c/s */
+  const SQLT = { execute_sql: ['query', 'Runs one SQL statement on a SQL warehouse with the permissions of the caller and returns the rows. It may change data. Use DESCRIBE TABLE to see the columns of a table first.'], execute_sql_read_only: ['query', 'Runs one SQL statement that only reads data (SELECT, SHOW, DESCRIBE, EXPLAIN) and returns the rows. Use DESCRIBE TABLE to see the columns of a table first.'], poll_sql_result: ['statement_id', 'Gives the state and the rows of a statement that execute_sql or execute_sql_read_only has started.'] };
+  // the answer of the server: JSON text with the state and the typed rows. The last 50 answers can be read again with poll_sql_result
+  const asked = new Map(); const typed = (v, t) => v === null ? { null_value: 'NULL_VALUE' } : /^(?:tinyint|smallint|int|bigint)$/.test(t) ? { long_value: v } : /^(?:float|double)$/.test(t) ? { double_value: v } : t === 'boolean' ? { boolean_value: v } : { string_value: typeof v === 'object' ? JSON.stringify(v) : String(v) };
+  const answer = r => { const id = DX.gid(); const L = r.rows.slice(0, 100); const text = JSON.stringify({ statement_id: id, status: { state: 'SUCCEEDED' }, manifest: { schema: { column_count: r.cols.length, columns: r.cols.map((n, i) => ({ name: n, type_name: lc(r.types[i]).replace(/[(<].*$/, '').toUpperCase(), position: i })) }, total_row_count: r.rows.length, truncated: r.rows.length > 100 }, result: { row_count: L.length, data_typed_array: L.map(x => ({ values: x.map((v, i) => typed(v, lc(r.types[i]))) })) } }); asked.set(id, text); if (asked.size > 50) asked.delete(asked.keys().next().value); return text; };
+  TL.servers.push({
+    id: 'sql', l: 'Databricks SQL', d: 'Runs SQL statements with the permissions of the user', url: () => '/api/2.0/mcp/sql', tools: () => Object.entries(SQLT).map(([name, [arg, description]]) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: { [arg]: { type: 'string', description: arg === 'query' ? 'The SQL statement' : 'The id of the statement' } }, required: [arg] } } })),
+    call: async (w, n, a, o) => { if (n === 'poll_sql_result') { const t = asked.get(String((a || {}).statement_id || '')); return t ? { text: t } : { err: `The statement ${(a || {}).statement_id || ''} does not exist.` }; } if (!SQLT[n]) return { err: `The tool ${n} does not exist.` }; const q = String((a || {}).query || ''); let k = ''; try { k = DXL.parse(q).q || ''; } catch (e) { return { err: DXL.text ? DXL.text(e) : e.message }; } if (n === 'execute_sql_read_only' && !/^(select|show|describe|desc|explain|values|with|setop|union)/.test(lc(k)) && !/^\s*\(*\s*(select|with|show|desc|describe|explain|values|table|from|list)\b/i.test(q)) return { err: 'This tool runs only statements that read data.' }; const r = await TL.exec(w, q, o); return r.err ? r : { ...r, text: answer(r) }; }
+  }, {
+    id: 'functions', l: 'Unity Catalog functions', d: 'The functions of one schema', url: (w, x) => `/api/2.0/mcp/functions/${x.replace('.', '/')}`, needs: 'schema', objs: w => [...new Set(TL.fns(w).map(p => p.split('.').slice(0, 2).join('.')))], tools: (w, x) => TL.fns(w).filter(p => p.startsWith(x + '.')).map(p => TL.spec(w, p)), call: (w, n, a, o) => { const p = TL.fns(w).find(z => TL.nameOf(z.split('.')) === n); return p ? TL.call(w, p, a, o) : Promise.resolve({ err: `The tool ${n} does not exist.` }); }
+  });
+  // 'functions/bestrun_ml.default' -> [server, 'bestrun_ml.default']
+  TL.server = sid => { const i = sid.indexOf('/'); const k = i < 0 ? sid : sid.slice(0, i); return [TL.servers.find(s => s.id === k), i < 0 ? '' : sid.slice(i + 1)]; };
+
+  /* ---------- a tool as the user chose it ----------
+     kinds[k] = { l(t) label, icon, list(w, t) -> [{ name, spec, p?, run(args, o) }] } */
+  Object.assign(TL.kinds, {
+    uc: { l: t => t.p + (t.p.split('.').length === 2 ? '.*' : ''), icon: 'square-function', list: (w, t) => (t.p.split('.').length === 2 ? TL.fns(w).filter(p => p.startsWith(t.p + '.')) : [t.p]).map(p => { const spec = TL.spec(w, p); return spec && { name: spec.function.name, label: p, spec, p, py: /python_exec$/.test(p), run: (a, o) => TL.call(w, p, a, o) }; }).filter(Boolean) },
+    def: { l: t => t.d.name, icon: 'braces', list: (w, t) => [{ name: t.d.name, label: t.d.name, spec: { type: 'function', function: t.d }, hand: true }] },
+    mcp: { l: t => { const [s, x] = TL.server(t.id); return `${s ? s.l : t.id}${x ? `: ${x}` : ''}`; }, icon: 'plug', list: (w, t) => { const [s, x] = TL.server(t.id); return s ? s.tools(w, x).map(spec => ({ name: spec.function.name, label: s.id === 'functions' ? (TL.fns(w).find(p => TL.nameOf(p.split('.')) === spec.function.name) || spec.function.name) : spec.function.name, spec, py: /python_exec$/.test(spec.function.name), sql: s.id === 'sql', run: (a, o) => s.call(w, spec.function.name, a, o, x) })) : []; } }
+  });
+  // all tools of a choice, without two of the same name
+  TL.all = (w, L) => { const out = new Map(); (L || []).filter(t => !t.off && TL.kinds[t.k]).forEach(t => TL.kinds[t.k].list(w, t).forEach(x => { if (!out.has(x.name)) out.set(x.name, x); })); return [...out.values()]; };
+})();

@@ -499,4 +499,36 @@ module.exports = test => {
     await d.go('ml/features'); await d.has('fx-store', '.main table'); await d.click('.main table >> text=bestrun_ml.default.rates'); await d.has('rates_online', '.dabout'); await d.click('.dabout >> text=rates_online'); await d.has('Online table', '.dabout'); await d.has('Continuous', '.dabout');
     await api('DELETE', U + '/online-stores/fx-store'); await d.go('ml/features'); await d.not('fx-store', '.main table');
   });
+
+  /* ---------- language models: Serving, AI functions, Playground ---------- */
+  const quick = p => p.evaluate(() => { DX.fm.pace = .02; DX.srv.pace = .05; }); const answered = (h, p, n) => p.waitForFunction(k => document.querySelectorAll('.pgvt').length >= k, n, { timeout: 20000 });
+
+  dbx('language models: tiles in Serving, a model endpoint, an external provider with a secret, guardrails', async (d, h, p) => {
+    await d.start('ml/serving'); await quick(p); await d.has('Claude Sonnet 5', '#fmTiles'); await d.click('#fmU-claude-sonnet-5'); await d.go('ml/serving/databricks-claude-sonnet-5'); await d.has('Pay-per-token', '.dpane');
+    await d.go('ml/serving/create?provider=anthropic&name=claude-sonnet-5'); await d.fill('#msName', 'policy-writer'); await d.click('#msOk'); await d.not('Ready', '.dhead'); await d.click('.fmcf button[id$="S"]'); await d.item('sap-connections/s4-password'); await d.click('#msGwF'); await p.click('label:has(#msGr), #msGr'); await h.wait(200); await d.click('#msGInK'); await p.keyboard.type('project x'); await h.wait(200); await p.keyboard.press('Enter'); await h.wait(150); await p.keyboard.press('Escape'); await h.wait(150);
+    await d.click('#msOk'); await settled(p, 'policy-writer');
+    const ask = (n, t) => p.evaluate(async ([n, t]) => { const r = await DX.api.call(DX.ctx().ws, 'POST', `/serving-endpoints/${n}/invocations`, { body: { messages: [{ role: 'user', content: t }] } }); const x = typeof r.bytes === 'string' ? r.bytes : r.bytes ? new TextDecoder().decode(r.bytes) : JSON.stringify(r.json || r.error); return r.status === 200 ? JSON.parse(x).choices[0].message.content : `${r.status} ${x}`; }, [n, t]);
+    await d.same((await ask('policy-writer', 'What is a data product?')).includes('governed set of data'), true, 'the external model answers'); await d.same((await ask('policy-writer', 'Tell me about project x')).startsWith('400'), true, 'a blocked word');
+    await d.same((await ask('databricks-claude-sonnet-5', 'What is 12 * 12? Only the number.')).includes('144'), true, 'a foundation model answers'); await d.same((await ask('databricks-gte-large-en', 'x')).startsWith('400'), true, 'an embedding model does not chat');
+  });
+
+  dbx('AI functions: sentiment, classify, extract, mask, translate, ai_query with a language model, forecast', async (d, h, p) => {
+    await d.start('sql/queries'); await quick(p); const one = q => d.sql(q);
+    await d.same(await one("SELECT ai_analyze_sentiment('I am happy with it'), ai_classify('My password is leaked.', ARRAY('urgent', 'not urgent')), ai_similarity('a b', 'a b')"), '[["positive","urgent",1]]', 'sentiment, class, similarity');
+    await d.same(await one("SELECT ai_extract('Invoice INV-77 total EUR 50.00', array('invoice_id')).invoice_id, ai_mask('John Doe, john.doe@example.com', array('person', 'email'))"), '[["INV-77","[MASKED], [MASKED]"]]', 'extract and mask');
+    await d.same((await one("SELECT ai_translate('Good morning', 'de')")).includes('Guten Morgen'), true, 'translate'); await d.same(await one("SELECT ai_query('databricks-meta-llama-3-3-70b-instruct', 'What is 12 * 12? Only the number.', 'INT')"), '[[144]]', 'ai_query with a type');
+    await d.same(await one("SELECT count(*) FROM ai_forecast(TABLE(SELECT date, value FROM bestrun_ml.cash_flow.prepared_cash_flow_time_series), horizon => '2027-04-01', time_col => 'date', value_col => 'value')"), '[[3]]', 'ai_forecast');
+  });
+
+  dbx('playground: function calling with an own result, side by side, a function of Unity Catalog, trace, code', async (d, h, p) => {
+    await d.start('ml/playground'); await quick(p); await d.has('Try a sample question', '.main'); await d.click('#pgSa0-0'); await p.waitForSelector('[id^="pgSug-"]', { timeout: 9000 }); await d.has('Walldorf, Germany', '.pgw1'); await d.click('[id^="pgSug-"]'); await d.click('[id^="pgSub-"]'); await answered(h, p, 1); await d.has('°C', '.pgw1'); await d.has('AI Judge', '.pgw1');
+    await d.click('#pgPlus0'); await d.click('.pgli button:has-text("GPT OSS 120B")'); await d.click('#pgIn1'); await p.keyboard.type('What is SAP Business Data Cloud?'); await p.keyboard.press('Enter'); await answered(h, p, 3); await d.has('managed data platform', '.main'); await d.click('#pgMinus1');
+    await d.click('#pgClear0'); await d.click('#pgTools0'); await d.click('#pgAdd'); await d.click('#pgFn'); await d.click('.dso:has-text("to_eur")'); await d.click('.ddlg>header'); await d.click('#pgSave'); await d.click('#pgIn0'); await p.keyboard.type('How much is 250 USD in EUR?'); await p.keyboard.press('Enter'); await answered(h, p, 1); await d.has('227.27', '.pgw1');
+    await d.click('.pgvt'); await d.has('bestrun_ml.default.to_eur', '.ddlg'); await d.click('.ddlg .dtabs >> text=Summary'); await d.has('Outputs', '.ddlg'); await d.esc(); await d.click('#pgCode0'); await d.has('/serving-endpoints/', '.ddlg'); await d.click('.ddlg .dtabs >> text=Python'); await d.has('OpenAI(', '.ddlg'); await d.esc();
+  });
+
+  dbx('playground: a model works with the SQL server of the workspace in steps', async (d, h, p) => {
+    await d.start('ml/playground'); await quick(p); await d.click('#pgTools0'); await d.click('#pgAdd'); await d.click('.ddlg .dtabs >> text=MCP Servers'); await d.click('#pgSrv'); await d.click('.dso:has-text("Databricks SQL")'); await d.has('execute_sql_read_only', '.ddlg'); await d.click('#pgSave');
+    await d.click('#pgIn0'); await p.keyboard.type('Which 5 countries have the most customers? Use samples.tpch.customer and samples.tpch.nation'); await p.keyboard.press('Enter'); await answered(h, p, 1); await d.has('DESCRIBE TABLE samples.tpch.nation', '.pgw1'); await d.has('LEFT JOIN', '.pgw1'); await d.has('CHINA has the most customers: 19', '.pgw1');
+  });
 };

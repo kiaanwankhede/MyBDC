@@ -48,12 +48,13 @@
     const r = NB.rt(o); r.newdf = Object.keys(r.named || {}); return make(key, w, o);
   };
   // the model server: one hidden session answers the requests of all serving endpoints of a workspace (js/dbx-srv.js). It has the libraries of the ML environment
-  const hall = w => { const key = 'srv:' + w.id; let K = MINE.get(key); if (!K) { K = make(key, w, { id: 'srv' + w.id, t: 'notebook', n: 'Model server', p: '0', own: DX.me(w), lang: 'python', cells: [], prm: [], free: 1, com: 'serverless', env: { v: '5', base: 'databricks_ml_v5', deps: [] } }); K.quiet = true; } K.at = Date.now(); return K; };
+  const aside = (key, w, n, base) => { let K = MINE.get(key); if (!K) { K = make(key, w, { id: key.replace(':', ''), t: 'notebook', n, p: '0', own: DX.me(w), lang: 'python', cells: [], prm: [], free: 1, hush: 1, com: 'serverless', env: { v: '5', base, deps: [] } }); K.quiet = true; } K.at = Date.now(); return K; };
+  const hall = w => aside('srv:' + w.id, w, 'Model server', 'databricks_ml_v5');
   const srv = { on: w => { const K = MINE.get('srv:' + w.id); return !!K && K.st === 'on'; }, id: w => (MINE.get('srv:' + w.id) || {}).id, up: w => hall(w).up, end: (w, why) => { const K = MINE.get('srv:' + w.id); if (K) dead(K, why || 'The model server has ended.'); },
     // one question at a time: what the model prints goes to sink
     ask: async (w, m, sink) => { const K = hall(w); await K.up; Object.assign(K, { sink: sink || null, cut: false }); try { return await send(K, { t: 'srv', ...m }); } finally { K.sink = null; K.at = Date.now(); } } };
   // the session for Python functions in SQL when there is no notebook
-  const spare = w => MINE.get('sql:' + w.id) || make('sql:' + w.id, w, null);
+  const spare = w => aside('sql:' + w.id, w, 'SQL functions', '');
 
   /* ---------- Python functions inside of a statement ----------
      While Python waits for the statement, the work goes back as the answer of its question. Otherwise the session gets a message. */
