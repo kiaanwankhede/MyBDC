@@ -31,6 +31,10 @@ class InteractiveShell:
     magics_manager = _Magics()
     execution_count = 1
 
+    @property
+    def ns_table(self):
+        return {"user_global": self.user_ns, "user_local": self.user_ns}
+
     def run_line_magic(self, magic_name, line, _stack_depth=1):
         import _mybdc
         f = _mybdc.LINES.get(magic_name)

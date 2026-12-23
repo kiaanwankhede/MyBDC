@@ -23,7 +23,7 @@
   AP.call = async (w, verb, path, o = {}) => {
     const [p0, s] = String(path).split('?'); const q = {}; new URLSearchParams(s || '').forEach((v, k) => { q[k] = v; }); Object.entries(o.query || {}).forEach(([k, v]) => { if (v !== undefined && v !== '') q[k] = String(v); }); const p1 = '/' + p0.replace(/^\/+/, ''); const v = verb.toUpperCase();
     const hit = R.filter(r => r.re.test(p1)).sort((a, b) => b.w - a.w); const r = hit.find(x => x.v === v); if (!r) return hit.length ? fail(405, 'METHOD_NOT_ALLOWED', `Method ${v} is not allowed for ${p1}`) : fail(404, 'ENDPOINT_NOT_FOUND', `No API found for '${v} ${p1.replace(/^\/api/, '')}'`);
-    const m = r.re.exec(p1); const x = { w, a: DX.accOf(w), u: DX.uc(w), me: DX.me(w), q, b: o.body && typeof o.body === 'object' ? o.body : {}, raw: o.raw, p: Object.fromEntries(r.names.map((n, i) => [n, dec(m[i + 1])])), cut: o.cut || null };
+    const m = r.re.exec(p1); const x = { w, a: DX.accOf(w), u: DX.uc(w), me: o.as || DX.me(w), q, b: o.body && typeof o.body === 'object' ? o.body : {}, raw: o.raw, h: o.headers || {}, as: o.as, p: Object.fromEntries(r.names.map((n, i) => [n, dec(m[i + 1])])), cut: o.cut || null };
     try { const y = await DX.withData(() => r.fn(x)); if (y && y.bytes !== undefined) return { status: 200, bytes: y.bytes, headers: y.headers || {} }; return { status: 200, json: tidy(y && y.$list ? y.$list : y === undefined || y === null ? {} : y) }; } catch (e) { if (e && e.cut) throw e; return fail(...say(e)); }
   };
   const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };

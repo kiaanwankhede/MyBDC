@@ -621,6 +621,109 @@ n > 40, text
 ok
 (True, '0, 1, 4')
 
+=== MLflow, models and the REST API
+--- cell
+import mlflow, numpy as np, pandas as pd
+from sklearn.linear_model import LinearRegression
+mlflow.set_experiment("/Users/alex.archer@bestrun.example/Prices")
+X = pd.DataFrame({"weeks": np.arange(12.0), "stock": [5.0, 3, 8, 1, 9, 4, 7, 2, 6, 0, 5, 3]}); y = 3 * X["weeks"] - X["stock"] + 10
+with mlflow.start_run(run_name="line") as run:
+    model = LinearRegression().fit(X, y)
+    mlflow.log_params({"kind": "linear", "rows": len(X)})
+    for step, loss in enumerate([0.9, 0.4, 0.1]):
+        mlflow.log_metric("loss", loss, step=step)
+    mlflow.set_tag("stage", "trial")
+    mlflow.log_text("two columns", "notes/readme.txt")
+    mlflow.log_table({"question": ["a", "b"], "answer": [1, 2]}, "answers.json")
+    info = mlflow.sklearn.log_model(model, name="price", input_example=X.head(2), registered_model_name="bestrun_ml.default.price")
+r = mlflow.get_run(run.info.run_id)
+print(r.info.status, r.data.params, r.data.metrics, r.data.tags["stage"], info.registered_model_version)
+print([f.path for f in mlflow.MlflowClient().list_artifacts(run.info.run_id)], mlflow.artifacts.load_text(f"runs:/{run.info.run_id}/notes/readme.txt"))
+--- result
+ok
+VARIABLES X: DataFrame [weeks: float64, stock: float64]
+(stderr) <time> INFO mlflow.tracking.fluent: Experiment with name '/Users/alex.archer@bestrun.example/Prices' does not exist. Creating a new experiment.
+🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
+Successfully registered model 'bestrun_ml.default.price'.
+🔗 Created version '1' of model 'bestrun_ml.default.price': https://dbc-ec594ced-c4db.cloud.databricks.example/explore/data/models/bestrun_ml/default/price/version/1?o=2625772741951927
+
+FINISHED {'kind': 'linear', 'rows': '12'} {'loss': 0.1} trial 1
+['answers.json', 'notes'] two columns
+--- cell
+client = mlflow.MlflowClient()
+client.set_registered_model_alias("bestrun_ml.default.price", "champion", 1)
+champion = mlflow.pyfunc.load_model("models:/bestrun_ml.default.price@champion")
+print(champion.metadata.signature)
+print(champion.predict(X.tail(2)).round(3))
+predict = mlflow.pyfunc.spark_udf(spark, "models:/bestrun_ml.default.price/1")
+display(spark.createDataFrame(X.head(3)).withColumn("price", predict("weeks", "stock")))
+--- result
+ok
+inputs:
+  ['weeks': double (required), 'stock': double (required)]
+outputs:
+  [double (required)]
+params:
+  None
+
+[35. 40.]
+
+TABLE weeks:double | stock:double | price:double
+0.0 | 5.0 | 5.000000000000006
+1.0 | 3.0 | 10.000000000000005
+2.0 | 8.0 | 8.000000000000004
+--- cell
+try:
+    champion.predict(pd.DataFrame({"weeks": [1.0]}))
+except mlflow.exceptions.MlflowException as e:
+    print(e)
+mlflow.models.predict("models:/bestrun_ml.default.price/1", input_data=X.head(2), env_manager="uv")
+--- result
+ok
+Failed to enforce schema of data '   weeks
+0    1.0' with schema '['weeks': double (required), 'stock': double (required)]'. Error: Model is missing inputs ['stock'].
+{"predictions": [5.000000000000006, 10.000000000000005]}
+--- cell
+mlflow.autolog(log_models=False)
+from sklearn.ensemble import RandomForestRegressor
+RandomForestRegressor(n_estimators=5, max_depth=2, random_state=1).fit(X, y)
+last = mlflow.last_active_run()
+print(last.data.params["max_depth"], sorted(last.data.metrics))
+mlflow.autolog(disable=True)
+print(mlflow.search_runs(filter_string="params.kind = 'linear' and metrics.loss < 0.2")[["tags.mlflow.runName", "status", "metrics.loss", "params.rows"]])
+--- result
+ok
+(stderr) <time> INFO mlflow.tracking.fluent: Autologging successfully enabled for sklearn.
+<time> INFO mlflow.utils.autologging_utils: Created MLflow autologging run with ID '<run>', which will track hyperparameters, performance metrics, model artifacts, and lineage information for the current sklearn workflow
+
+2 ['training_mean_absolute_error', 'training_mean_squared_error', 'training_r2_score', 'training_root_mean_squared_error', 'training_score']
+  tags.mlflow.runName    status  metrics.loss params.rows
+0                line  FINISHED           0.1          12
+--- cell
+import requests
+from databricks.sdk import WorkspaceClient
+context = dbutils.notebook.entry_point.getDbutils().notebook().getContext()
+answer = requests.get(context.apiUrl().get() + "/api/2.1/unity-catalog/models/bestrun_ml.default.price/versions", headers={"Authorization": "Bearer " + context.apiToken().get()})
+print(answer.status_code, [(v["version"], v["status"]) for v in answer.json()["model_versions"]])
+w = WorkspaceClient()
+print(w.current_user.me().user_name, [m.full_name for m in w.registered_models.list()], w.registered_models.get("bestrun_ml.default.price", include_aliases=True).aliases[0].alias_name)
+class Twice(mlflow.pyfunc.PythonModel):
+    def predict(self, context, model_input, params=None):
+        return model_input * 2
+own = mlflow.pyfunc.log_model(name="twice", python_model=Twice(), input_example=pd.DataFrame({"a": [1.0]}))
+print(mlflow.pyfunc.load_model(own.model_uri).predict(pd.DataFrame({"a": [21.0]})))
+--- result
+ok
+200 [(1, 'READY')]
+alex.archer@bestrun.example ['bestrun_ml.default.price'] champion
+
+(stderr) /databricks/python3/lib/python3.12/site-packages/mlflow/pyfunc/utils/data_validation.py:186: UserWarning: Add type hints to the `predict` method to enable data validation and automatic signature inference during model logging. Check https://mlflow.org/docs/latest/model/python_model.html#type-hint-usage-in-pythonmodel for more details.
+🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
+<time> INFO mlflow.pyfunc: Inferring model signature from input example
+
+      a
+0  42.0
+
 === sample notebooks write the sample tables again
 --- cell
 cash = "bestrun_ml.cash_flow.prepared_cash_flow_time_series"

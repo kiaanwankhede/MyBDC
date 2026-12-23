@@ -4,7 +4,7 @@
    Files under /Volumes and /Workspace are those of the page: a small file system passes on every access. */
 'use strict';
 /* global importScripts, loadPyodide */
-const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'dbruntime/__init__.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
+const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', '_mlf.py', 'psutil.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'databricks/connect/__init__.py', 'dbruntime/__init__.py', 'dbruntime/databricks_repl_context.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
   'pyspark/__init__.py', 'pyspark/_eval.py', 'pyspark/_rt.py', 'pyspark/dbutils.py', 'pyspark/errors.py', 'pyspark/pandas/__init__.py',
   ...['__init__', '_pandas', 'functions', 'observation', 'types', 'udtf', 'window'].map(n => `pyspark/sql/${n}.py`),
   ...['__init__', 'catalog', 'column', 'dataframe', 'group', 'merge', 'readwriter', 'session', 'streaming', 'udf'].map(n => `pyspark/sql/connect/${n}.py`)];
@@ -12,11 +12,13 @@ const FILES = ['_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', 'IPyth
 const LIBS = { numpy: 'numpy', pandas: 'pandas', scipy: 'scipy', sklearn: 'scikit-learn', matplotlib: 'matplotlib', mpl_toolkits: 'matplotlib', pylab: 'matplotlib', PIL: 'pillow', pyarrow: 'pyarrow', joblib: 'joblib', threadpoolctl: 'threadpoolctl', requests: 'requests', urllib3: 'urllib3', certifi: 'certifi', charset_normalizer: 'charset-normalizer', idna: 'idna',
   yaml: 'pyyaml', jinja2: 'jinja2', markupsafe: 'markupsafe', dateutil: 'python-dateutil', pytz: 'pytz', six: 'six', bs4: 'beautifulsoup4', soupsieve: 'soupsieve', regex: 'regex', tqdm: 'tqdm', packaging: 'packaging', click: 'click', attr: 'attrs', attrs: 'attrs', jsonschema: 'jsonschema', pydantic: 'pydantic', pydantic_core: 'pydantic-core', cloudpickle: 'cloudpickle', cachetools: 'cachetools',
   cryptography: 'cryptography', google: 'protobuf', orjson: 'orjson', zstandard: 'zstandard', mmh3: 'mmh3', patsy: 'patsy', pygments: 'pygments', rich: 'rich', typing_extensions: 'typing-extensions', wrapt: 'wrapt', decorator: 'decorator', fsspec: 'fsspec', httpx: 'httpx', anyio: 'anyio', sqlite3: 'sqlite3', ssl: 'ssl', lzma: 'lzma', setuptools: 'setuptools', pkg_resources: 'setuptools', tiktoken: 'tiktoken', openai: 'openai', pytest: 'pytest', cycler: 'cycler', kiwisolver: 'kiwisolver', pyparsing: 'pyparsing', bleach: 'bleach', multidict: 'multidict', yarl: 'yarl', aiohttp: 'aiohttp', sortedcontainers: 'sortedcontainers', strictyaml: 'strictyaml', unittest: '', distutils: 'setuptools',
-  seaborn: 'pip:seaborn==0.13.2', plotly: 'pip:plotly==5.24.1', tenacity: 'pip:tenacity==9.0.0', sqlparse: 'pip:sqlparse==0.5.5', dotenv: 'pip:python-dotenv==1.2.1', chardet: 'pip:chardet==4.0.0' };
+  seaborn: 'pip:seaborn==0.13.2', plotly: 'pip:plotly==5.24.1', tenacity: 'pip:tenacity==9.0.0',  dotenv: 'pip:python-dotenv==1.2.1', chardet: 'pip:chardet==4.0.0', mlflow: 'zip:mlflow', opentelemetry: 'zip:mlflow', sqlparse: 'zip:mlflow', importlib_metadata: 'zip:mlflow', databricks: 'zip:dbsdk' };
 /* what the base environment for machine learning has on top, as far as Pyodide offers it */
 const ML = { xgboost: 'xgboost', lightgbm: 'lightgbm', statsmodels: 'statsmodels', skimage: 'scikit-image', nltk: 'nltk', networkx: 'networkx', sympy: 'sympy', pywt: 'pywavelets', h5py: 'h5py', imageio: 'imageio', sqlalchemy: 'sqlalchemy', msgpack: 'msgpack', holidays: 'pip:holidays==0.54', alembic: 'pip:alembic==1.17.1', flask: 'pip:Flask==2.2.5' };
 /* packages that a library loads by itself while it works */
-const NEEDS = { seaborn: ['matplotlib', 'pandas', 'scipy'], plotly: ['packaging'] };
+const NEEDS = { seaborn: ['matplotlib', 'pandas', 'scipy'], plotly: ['packaging'], mlflow: ['google', 'cachetools', 'pydantic', 'cloudpickle', 'yaml', 'click', 'packaging', 'typing_extensions', 'lzma', 'requests', 'numpy', 'pandas'], databricks: ['google', 'requests', 'typing_extensions'] };
+/* archives with libraries in vendor/: made by tools/pylibs/build.py */
+const ZIPS = {};
 
 let P = null; let KER = null; let ID = ''; let BASE = ''; let no = 0; let running = false; const have = new Map(); let last = Promise.resolve(); let text = ''; let kind = 'out'; let at = 0; let chk = 0; let extra = []; let seq = 0; let logs = null; const listed = new Map(); const added = new Map();
 const post = m => { seq++; self.postMessage({ ...m, seq }); };
@@ -77,19 +79,25 @@ const fileSystem = root => {
 };
 
 /* ---------- libraries ---------- */
+const unpack = (z, buf) => { P.unpackArchive(buf, 'zip', { extractDir: '/lib/python3.12/site-packages' }); ZIPS[z].on = true; };
+// Python needs an archive in the middle of its work: it waits for the download
+const fetchNow = z => { if (ZIPS[z].on) return; const x = new XMLHttpRequest(); x.open('GET', BASE + ZIPS[z].url, false); x.responseType = 'arraybuffer'; x.send(); if (x.status !== 200) throw new Error(`The library ${z} could not be loaded (${x.status}).`); unpack(z, x.response); };
 // A cell that needs a library waits for it, also when it is already on its way from the start of the session
 const load = names => {
-  const all = []; const want = []; const pip = []; const add = n => { const p = LIBS[n]; if (!p || all.includes(n)) return; all.push(n); if (have.has(n)) return; (NEEDS[n] || []).forEach(add); have.set(n, null); if (p.startsWith('pip:')) pip.push(p.slice(4)); else want.push(p); }; names.forEach(add); const add1 = all.filter(n => have.get(n) === null);
+  const all = []; const want = []; const pip = []; const zip = []; const add = n => { const p = LIBS[n]; if (!p || all.includes(n)) return; all.push(n); if (have.has(n)) return; (NEEDS[n] || []).forEach(add); have.set(n, null); if (p.startsWith('pip:')) pip.push(p.slice(4)); else if (p.startsWith('zip:')) { if (!zip.includes(p.slice(4))) zip.push(p.slice(4)); } else want.push(p); }; names.forEach(add); const add1 = all.filter(n => have.get(n) === null);
   if (add1.length) {
-    const job = last.then(async () => { if (want.length) await P.loadPackage(want, { messageCallback() {}, errorCallback: m => console.warn(m) }); if (want.includes('matplotlib')) P.FS.writeFile('/lib/python3.12/site-packages/matplotlib/fontlist.json', P.FS.readFile('/mybdc/mpl/fontlist.json')); if (pip.length) { await P.loadPackage('micropip', { messageCallback() {} }); await P.pyimport('micropip').install(pip); } });
+    const job = last.then(async () => { if (want.length) await P.loadPackage(want, { messageCallback() {}, errorCallback: m => console.warn(m) }); if (want.includes('matplotlib')) P.FS.writeFile('/lib/python3.12/site-packages/matplotlib/fontlist.json', P.FS.readFile('/mybdc/mpl/fontlist.json')); for (const z of zip) if (!ZIPS[z].on) { const r = await fetch(BASE + ZIPS[z].url); if (!r.ok) throw new Error(`The library ${z} could not be loaded (${r.status}).`); unpack(z, await r.arrayBuffer()); } if (pip.length) { await P.loadPackage('micropip', { messageCallback() {} }); await P.pyimport('micropip').install(pip); } });
     last = job.catch(() => {}); add1.forEach(n => have.set(n, job)); job.catch(() => add1.forEach(n => have.delete(n)));
   }
   return Promise.all(all.map(n => have.get(n)));
 };
+let models = []; const KER_ML = () => ZIPS.mlflow && ZIPS.mlflow.on; // libraries of the models in this workspace
 // the libraries that a text needs: what it imports, and what methods of DataFrames load by themselves
 const needs = src => {
   let l = []; try { const x = P.pyimport('pyodide.code').find_imports(src); l = x.toJs(); x.destroy(); } catch (e) { l = [...src.matchAll(/^\s*(?:import|from)\s+([A-Za-z_]\w*)/gm)].map(m => m[1]); }
-  if (/toPandas|andas_udf|InPandas|pandas_api|\bps\.|toArrow|InArrow|createDataFrame/.test(src)) l.push('pandas'); if (/toArrow|InArrow|arrow_udf/.test(src)) l.push('pyarrow'); if (/\.(plot|hist|boxplot)\b/.test(src)) l.push('matplotlib'); return l.filter(n => LIBS[n]);
+  if (/toPandas|andas_udf|InPandas|pandas_api|\bps\.|toArrow|InArrow|createDataFrame/.test(src)) l.push('pandas'); if (/toArrow|InArrow|arrow_udf/.test(src)) l.push('pyarrow'); if (/\.(plot|hist|boxplot)\b/.test(src)) l.push('matplotlib');
+  // a model that comes back from its file needs the library it was made with
+  if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(src)) l.push('sklearn', 'scipy', ...models); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(src)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } return l.filter(n => LIBS[n]);
 };
 // %pip install: packages for this session. The text is like the one of pip
 const pip = async line => {
@@ -126,16 +134,16 @@ const init = async m => {
   (await files).forEach((t, i) => { const p = '/mybdc/' + FILES[i]; P.FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); P.FS.writeFile(p, t); });
   ['/Volumes', '/Workspace', '/tmp', '/home/spark', '/root', '/local_disk0'].forEach(fileSystem);
   P.runPython("import sys\nsys.path.insert(0, '/mybdc')\nsys.dont_write_bytecode = True"); extra = [...(m.pkgs || [])];
-  if (m.ml) Object.assign(LIBS, ML); (m.libs || '').split(',').filter(Boolean).forEach(x => { const [n, v] = x.split(' '); listed.set(n.toLowerCase().replace(/[-_.]+/g, '-'), [n, v]); });
+  Object.entries(m.zips || {}).forEach(([k, v]) => { ZIPS[k] = { url: v, on: false }; }); if (m.ml) Object.assign(LIBS, ML); (m.libs || '').split(',').filter(Boolean).forEach(x => { const [n, v] = x.split(' '); listed.set(n.toLowerCase().replace(/[-_.]+/g, '-'), [n, v]); });
   // first the dependencies of the environment, then what %pip installed before the restart of Python
   const args = L => L.map(x => (x[0] === '-' ? x : `"${x}"`)).join(' ');
   if ((m.deps || []).length) { logs = ''; let ok = false; try { ok = await pip('pip install ' + args(m.deps)); } catch (e) { logs += `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`; } const log = logs; logs = null; post({ t: 'env', ok, log, got: [...added.values()] }); added.clear(); extra = [...(m.pkgs || [])]; }
   if (extra.length) { logs = ''; try { await pip('pip install -q ' + args(extra)); } finally { logs = null; } }
-  KER = P.pyimport('_mybdc'); P.setInterruptBuffer(stopper); KER.boot(ask, say, t => { flush(); post({ t: 'out', k: JSON.parse(t) }); }, JSON.stringify({ cwd: m.cwd, root: m.root, env: m.env, argv: m.argv, tops: Object.keys(LIBS) })); post({ t: 'ready' });
+  KER = P.pyimport('_mybdc'); P.setInterruptBuffer(stopper); KER.boot(ask, say, t => { flush(); post({ t: 'out', k: JSON.parse(t) }); }, JSON.stringify({ cwd: m.cwd, root: m.root, env: m.env, argv: m.argv, tops: Object.keys(LIBS) })); P.pyimport('_mlf').install(P.toPy(Object.fromEntries([...listed].map(([k, v]) => [k, v[1]]))), fetchNow); post({ t: 'ready' });
   load(['numpy', 'pandas']).catch(() => {});
 };
 const cell = async m => {
-  let res = { st: 'ok' }; const df = []; try {
+  let res = { st: 'ok' }; const df = []; models = m.models || models; try {
     const L = m.src === null ? [] : JSON.parse(KER.steps(m.src)); let first = true;
     for (const [k, t] of L) {
       if (k === 'pip') { if (!await pip(t)) { res = { st: 'err', n: 'CalledProcessError', m: `Command '${t.replace(/\s+/g, ' ')}' returned non-zero exit status 1.` }; break; } continue; }

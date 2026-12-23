@@ -376,6 +376,10 @@ class DBUtils:
         self.data = DataHandler()
         self.credentials = CredentialsHandler()
 
+    @property
+    def entry_point(self):
+        return self.notebook.entry_point
+
     def help(self, module=None):
         sys.stdout.write("""This module provides various utilities for users to interact with the rest of Databricks.
 

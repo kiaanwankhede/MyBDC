@@ -108,7 +108,7 @@
     let k; try { k = await JB.repair(x.w, J, R, { tasks: T, prm: map(b, 'job_parameters') }); } catch (e) { if (e.code) stop(400, e.code, e.message); throw e; } save(); return { repair_id: Number(k) }; });
 
   /* ---------- addresses of the workspace that lead to a page here ---------- */
-  DX.urlOf = (w, u) => { const m = /^#job\/(\d+)(?:\/run\/(\d+))?/.exec(u.hash) || /^\/jobs\/(\d+)(?:\/runs\/(\d+))?/.exec(u.pathname); if (m) return DX.href(`jobs/${m[1]}${m[2] ? `/runs/${m[2]}` : ''}`, w); const p = u.pathname.replace(/^\/+|\/+$/g, ''); return p && (DX.pages[p.split('/').slice(0, 2).join('/')] || DX.pages[p.split('/')[0]]) ? DX.href(p, w) : ''; };
+  DX.urlOf = (w, u) => { const m = /^#job\/(\d+)(?:\/run\/(\d+))?/.exec(u.hash) || /^\/jobs\/(\d+)(?:\/runs\/(\d+))?/.exec(u.pathname); if (m) return DX.href(`jobs/${m[1]}${m[2] ? `/runs/${m[2]}` : ''}`, w); const p = u.pathname.replace(/^\/+|\/+$/g, '').replace(/^explore\/data\/(models|functions|volumes)\//, 'explore/$1/').replace(/^ml\/endpoints\b/, 'ml/serving'); return p && (DX.pages[p.split('/').slice(0, 2).join('/')] || DX.pages[p.split('/')[0]]) ? DX.href(p, w) : ''; };
 
   /* ---------- databricks jobs ---------- */
   const C = DX.cli; C.group('jobs', 'job', 'Jobs and their runs: create, change, start, repair and cancel them', 'Jobs'); C.HEADS.splice(C.HEADS.indexOf('Compute') + 1, 0, ...C.HEADS.splice(C.HEADS.indexOf('Jobs'), 1)); const J2 = '2.2/jobs';

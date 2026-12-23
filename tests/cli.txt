@@ -22,6 +22,9 @@ Compute:
 Jobs:
   jobs                       Jobs and their runs: create, change, start, repair and cancel them
 
+Machine Learning:
+  experiments                MLflow experiments with their runs, metrics and logged models
+
 Identity and Access Management:
   current-user               The person who is signed in
   groups                     Groups of the workspace and their members
@@ -44,6 +47,7 @@ Unity Catalog:
   functions                  SQL and Python functions of a schema
   grants                     Privileges on the objects of Unity Catalog
   metastores                 The metastore, the top container of Unity Catalog
+  model-versions             Versions of the models in Unity Catalog
   policies                   Row filters and column masks that work through tags
   registered-models          Machine learning models in Unity Catalog
   schemas                    Schemas, the second level of the names, inside a catalog
@@ -1206,3 +1210,90 @@ Error: Job <id> does not exist.
 > databricks jobs delete-run 1
 Error: Run 1 does not exist.
 [exit code 1]
+
+=== experiments and models
+> databricks experiments create-experiment "/Users/alex.archer@bestrun.example/Rates" | grep -c experiment_id
+1
+> databricks experiments create-experiment "/Users/alex.archer@bestrun.example/Rates"
+Error: Node named 'Rates' already exists
+[exit code 1]
+> E=$(databricks experiments get-by-name "/Users/alex.archer@bestrun.example/Rates" | grep '"experiment_id"' | tr -dc 0-9)
+> databricks experiments list-experiments | cut -d' ' -f3-
+              Name                                      Location
+/Users/alex.archer@bestrun.example/Rates  dbfs:/databricks/mlflow-tracking/<id>
+> R=$(databricks experiments create-run --experiment-id $E --run-name one | grep '"run_id"' | cut -d'"' -f4)
+> databricks experiments log-param depth 4 --run-id $R
+> databricks experiments log-param depth 5 --run-id $R
+Error: Changing param values is not allowed. Param with key='depth' was already logged with value='4' for run ID='<key>'. Attempted logging new value '5'.
+[exit code 1]
+> databricks experiments log-metric rmse 0.42 1797000000000 --run-id $R --step 1
+> databricks experiments log-metric rmse 0.31 1797000001000 --run-id $R --step 2
+> databricks experiments get-history rmse --run-id $R | grep value
+    "value": 0.42
+    "value": 0.31
+> databricks experiments log-batch --run-id $R --json '{"metrics": [{"key": "r2", "value": 0.9, "timestamp": 1797000001000, "step": 0}], "tags": [{"key": "stage", "value": "trial"}]}'
+> databricks experiments update-run --run-id $R --status FINISHED | grep status
+    "status": "FINISHED",
+> databricks experiments get-run $R | grep -A 12 '"metrics"'
+      "metrics": [
+        {
+          "key": "rmse",
+          "step": 2,
+          "timestamp": <ms>,
+          "value": 0.31
+        },
+        {
+          "key": "r2",
+          "step": 0,
+          "timestamp": <ms>,
+          "value": 0.9
+        }
+> databricks experiments search-runs --json "{\"experiment_ids\": [\"$E\"]}" --filter "metrics.rmse < 0.4 and params.depth = '4'" | grep run_name
+      "run_name": "one",
+> databricks experiments search-runs --json "{\"experiment_ids\": [\"$E\"]}" --filter "metrics.rmse > 0.4"
+[]
+> databricks experiments search-runs --json "{\"experiment_ids\": [\"$E\"]}" --filter "rmse > 0.4"
+Error: Invalid attribute key 'rmse' specified. Valid keys are '{'run_id', 'run_name', 'status', 'start_time', 'end_time', 'artifact_uri', 'user_id', 'created', 'model_id'}'
+[exit code 1]
+> databricks experiments delete-run $R
+> databricks experiments search-runs --json "{\"experiment_ids\": [\"$E\"]}"
+[]
+> databricks experiments get-experiment 123
+Error: Node ID 123 does not exist.
+[exit code 1]
+> databricks registered-models create bestrun_ml default rates --comment "Exchange rates" | grep full_name
+  "full_name": "bestrun_ml.default.rates",
+> databricks registered-models set-alias bestrun_ml.default.rates champion 1
+Error: Model Version (name=bestrun_ml.default.rates, version=1) does not exist.
+[exit code 1]
+> databricks model-versions list bestrun_ml.default.rates
+[]
+> databricks model-versions get bestrun_ml.default.rates 1
+Error: Model Version (name=bestrun_ml.default.rates, version=1) does not exist.
+[exit code 1]
+> databricks model-versions -h
+Versions of the models in Unity Catalog.
+
+Usage:
+  databricks model-versions [command]
+
+Available Commands:
+  delete        Delete a version of a model
+  get           Show one version of a model
+  get-by-alias  Show the version that an alias points to
+  list          List the versions of a model
+  update        Change the comment of a version
+
+Flags:
+  -h, --help   help for model-versions
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+
+Use "databricks model-versions [command] --help" for more information about a command.
+> databricks experiments delete-experiment $E
+> databricks experiments list-experiments
+ID  Name  Location

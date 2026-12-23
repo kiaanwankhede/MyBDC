@@ -83,3 +83,9 @@ Sources are SAP's guide for SAP Databricks, the Databricks documentation and the
 - **Pipelines:** SAP's guide has no page on creating pipelines. The list shows the pipelines behind materialized views and streaming tables.
 - **System tables of jobs:** rows are there at once (up to an hour in the real product). Some fields inside of `trigger`, `compute` and `settings` are guessed. A job keeps 12 versions, a deleted job its last 10 runs. Setup and execution time of a run are 0 as in the REST API; the tasks have them.
 - **REST API:** answers have the documented fields, the wording of error messages is partly our own. A token of your own works for `curl` in the terminal as long as it is in the list of tokens, because MyBDC does not save the token itself.
+- **Experiments:** the dialogs *Reproduce Run* and *New run*, the colors of the runs (each run keeps its color), the wording of the checks in the search field. Metrics of the machine (*System metrics*) are made up, because a browser does not tell how busy the computer is.
+- **Charts of runs:** the settings that our *Add chart* dialog leaves out, how charts are moved with the mouse, the limit of 20 runs per chart. Trace and prompt pages come with the AI screens.
+- **MLflow:** parts of the library that need a server, a second Python process or another computer are replaced: `mlflow.models.predict` runs in the same session, environments for models are not built, Spark ML and deep learning are left out. `spark_udf` runs the model in the session of the notebook.
+- **Models:** the layout of the version page follows the documentation, the texts of the activity log are our own. The version page has a tab with the files of the model. Copies keep the run and the tags of the original.
+- **Deployment jobs and model triggers:** the dialogs, and that the trigger looks for changes every four seconds.
+- **System tables of MLflow:** rows are there at once (up to an hour in the real product).

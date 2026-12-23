@@ -35,7 +35,7 @@ saved only in your browser. To start again, open the profile menu (top right) an
 
 ### SAP Databricks (its own look, light and dark)
 
-The machine learning and AI screens are being built now. These areas are ready:
+The screens for features, model serving, forecasting and AI are being built now. These areas are ready:
 
 | Area | What you can do |
 |---|---|
@@ -59,6 +59,8 @@ The machine learning and AI screens are being built now. These areas are ready:
 | Jobs & Pipelines | Jobs with notebooks, Python files, queries, SQL files, alerts, other jobs, If/else and For each tasks that really run, on a graph that you draw with the mouse. Triggers by time, new files, changed tables, the end of another job or without a pause; parameters and dynamic values, retries, timeouts, environments, code from Git, messages, permissions. Run pages with graph, timeline, list, the output of each task and repair; backfill; a matrix of all runs. The same job as YAML, Python or JSON, with an editor that checks the YAML text |
 | Sample jobs | *Cash flow preparation* and *Weekly data checks* in `bestrun-ml`, *Cost plan refresh* in `bestrun-finance`, with 60 days of runs, some of them failed |
 | Notebook schedules | Run a notebook or a Python file every hour, day or week, see the results of its last run in the notebook and take them over |
+| Experiments | What the `mlflow` library logs in a notebook or a job, with or without autologging: runs with parameters, metrics, tags, data sets, files and system metrics. Search with filters, sort, group, hide and compare runs, seven kinds of charts, tables of evaluations, logged models. Open the notebook as it was at the time of a run, or repeat the run in a copy |
+| Models | Registered models in Unity Catalog with versions, aliases, tags, signature, files, lineage and permissions. Copy a version to another model. A deployment job starts for each new version and can wait for an approval; other jobs start when a model gets a new version or alias |
 | Python environments | Base environments, dependencies from the package index, from files and from project folders, pip logs, usage policies with tags for the cost |
 | SQL editor | Write SQL with suggestions from the catalog, run all, one or the marked statements, use parameters, two files side by side, versions with a comparison, comments, sharing, formatting, a command palette and keyboard shortcuts |
 | Results and charts | Sort, filter, profile, search and download results. 20 chart types (bars, lines, heatmap, pivot table, maps, Sankey and more) with an editor for axes, series, colours and labels |
@@ -73,6 +75,7 @@ The machine learning and AI screens are being built now. These areas are ready:
 
 - Plain HTML, CSS and JavaScript with no build step. `js/core.js` is the router and forms, `js/data.js` the sample data, `js/orca.js` the frame, `js/orca-search.js` the search page, `js/xlsx-lite.js` the Excel reader, `js/bdc-*.js` the cockpit, `js/me-*.js` SAP for Me, `js/dbx-*.js` SAP Databricks (`dbx-core.js` the frame, `dbx-ui.js` its controls, `dbx-sql*.js` the SQL engine, `dbx-uc.js` Unity Catalog, `dbx-gen.js` the sample data, `dbx-nb*.js` notebooks, `dbx-df*.js` Spark DataFrames, `dbx-job*.js` jobs, `dbx-git*.js` Git, `dbx-grep.js` the search across files, `gitsite.js` the dummy Git website, `dbx-sh.js` the Linux shell).
 - Python in notebooks is [Pyodide](https://pyodide.org) (MPL-2.0), loaded from the jsDelivr CDN at the first Python cell. It runs in a web worker (`js/dbx-pyw.js`). `py/` holds our own small stand-ins for `pyspark`, `delta`, `dbutils` and `IPython`; they send their work to the SQL engine of the page. `sw.js` lets Python wait for the page. Packages for `%pip` come from the Python Package Index.
+- MLflow is the real library: `vendor/py-mlflow.zip` has `mlflow-skinny` with what it needs, `vendor/py-dbsdk.zip` the Databricks SDK (both Apache-2.0). `tools/pylibs/build.py` makes them from the packages of the Python Package Index. They are loaded when a cell imports them. `py/_mlf.py` connects them with the page: their requests to the workspace are answered by `js/dbx-api*.js`, and the telemetry of MLflow is off. `js/dbx-ml*.js` has the experiments and models.
 - `vendor/ui5.js` is a bundle of SAP's open-source UI5 Web Components (Apache-2.0). Rebuild it with `npm ci && npm run build` in `tools/ui5`.
 - `vendor/term.js` holds the terminal [xterm.js](https://xtermjs.org) and the key maps of vim and emacs for CodeMirror (all MIT licence). `js/dbx-tty.js` is the screen of the web terminal, `js/dbx-sh.js` the shell, `js/dbx-cli.js` the `databricks` command and `js/dbx-api*.js` the REST API behind it.
 - The sample runs of jobs show outputs that were recorded from real runs in MyBDC: `js/dbx-job-out.js` (loaded when somebody opens such a run) and `js/dbx-job-stm.js` (their statements). `js/yaml-lite.js` reads and writes YAML.
