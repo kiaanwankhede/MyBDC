@@ -170,6 +170,8 @@ The first order is limited to 25,000 EUR. After three deliveries without quality
 Blocking a supplier
 A supplier is blocked for new orders after two missed delivery dates in one quarter, a failed audit or a sanction list match. The category manager can lift the block after a corrective action plan is agreed.
 ` };
+  // the policies in pieces, one for each section: rows of the sample table bestrun_ml.policies.policy_chunks
+  G.add('policy_chunks', () => Object.keys(POL).sort().flatMap(n => { const [title, ...L0] = POL[n].trim().split('\n\n'); return L0.map((s, i) => { const [h, ...b] = s.split('\n'); const section = h.replace(/^\d+\.\s*/, ''); return { chunk_id: `${n}-${i + 1}`, title, section, doc_uri: `/Volumes/bestrun_ml/default/files/policies/${n}.txt`, chunk: `${title}, ${section}: ${b.join('\n')}` }; }); }));
   const SAMPLE = {
     'environments/forecasting.yaml': () => "# Packages for the forecast notebooks\nenvironment_version: '5'\ndependencies:\n  - statsmodels==0.14.4\n  - openpyxl==3.1.5\n",
     'fx_rates.csv': once(() => { const r = G.rng('fx-file'); const l = ['RateDate,FromCurrency,ToCurrency,ExchangeRate']; for (let m = 1; m <= 12; m++) ['USD', 'GBP', 'CHF', 'INR', 'JPY', 'CNY', 'BRL', 'SEK'].forEach(c => l.push(`2026-${String(m).padStart(2, '0')}-01,EUR,${c},${(G.FX[c] * (1 + (r() - .5) * .05)).toFixed(4)}`)); return l.join('\n') + '\n'; }),

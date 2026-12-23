@@ -1364,3 +1364,126 @@ ok
 ['predict', 'predict_stream', 'Completions', 'convert', 'Completions']
 200 ['response.output_item.done', 'response.output_item.done', 'response.output_item.done'] True
 []
+
+=== AI Search with its client
+--- cell
+%pip install databricks-ai-search
+%restart_python
+--- result
+ok
+Collecting databricks-ai-search
+Installing collected packages: databricks-ai-search
+Successfully installed databricks-ai-search-0.85
+Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+--- cell
+from databricks.ai_search.client import AISearchClient
+client = AISearchClient()
+endpoint = client.create_endpoint_and_wait(name="trial-search", endpoint_type="STANDARD")
+print(endpoint["name"], endpoint["endpoint_status"]["state"], endpoint["endpoint_type"], [x["name"] for x in client.list_endpoints()["endpoints"]])
+--- result
+ok
+[NOTICE] The client uses the token of this notebook, which is meant for development. Use a service principal in production. disable_notice=True hides this text.
+trial-search ONLINE STANDARD ['policy-search', 'trial-search']
+--- cell
+topics = ["invoices", "travel", "hotels", "suppliers", "cash", "travel", "taxes", "payments"]
+rows = [(i, f"Text number {i} about {t}", t, i * 1.5) for i, t in enumerate(topics)]
+spark.createDataFrame(rows, "id INT, body STRING, topic STRING, amount DOUBLE").write.mode("overwrite").saveAsTable("bestrun_ml.default.search_trial")
+spark.sql("ALTER TABLE bestrun_ml.default.search_trial SET TBLPROPERTIES (delta.enableChangeDataFeed = true)")
+index = client.create_delta_sync_index_and_wait(endpoint_name="trial-search", index_name="bestrun_ml.default.search_trial_index", primary_key="id", source_table_name="bestrun_ml.default.search_trial",
+    pipeline_type="TRIGGERED", embedding_source_column="body", embedding_model_endpoint_name="databricks-gte-large-en")
+about = index.describe()
+print(index.name, about["status"]["detailed_state"], about["status"]["indexed_row_count"], about["delta_sync_index_spec"]["embedding_source_columns"])
+--- result
+ok
+bestrun_ml.default.search_trial_index ONLINE_NO_PENDING_UPDATE 8 [{'embedding_model_endpoint_name': 'databricks-gte-large-en', 'name': 'body'}]
+--- cell
+def show(r):
+    print(r["result"]["row_count"], [[round(v, 5) if isinstance(v, float) else v for v in x] for x in r["result"].get("data_array", [])])
+show(index.similarity_search(query_text="business trips and flights", columns=["id", "topic"], num_results=2))
+show(index.similarity_search(query_text="business trips", columns=["id", "topic"], filters={"topic": ["travel", "taxes"], "amount >": 2}, num_results=5))
+show(index.similarity_search(query_text="number 4", columns=["id", "topic"], query_type="hybrid", num_results=2))
+from databricks.ai_search.reranker import DatabricksReranker
+show(index.similarity_search(query_text="Which text is about hotels?", columns=["id", "topic"], num_results=2, reranker=DatabricksReranker(columns_to_rerank=["body"])))
+--- result
+ok
+2 [[1, 'travel', 0.00281], [5, 'travel', 0.00275]]
+2 [[5, 'travel', 0.00275], [6, 'taxes', 0.002]]
+2 [[4, 'cash', 1], [2, 'hotels', 0.9685]]
+2 [[2, 'hotels', 0.98219], [5, 'travel', 0.78328]]
+--- cell
+spark.sql("INSERT INTO bestrun_ml.default.search_trial VALUES (100, 'All about electricity bills', 'energy', 7)")
+show(index.similarity_search(query_text="electricity", columns=["id", "topic"], num_results=1))
+index.sync()
+index.wait_until_ready(wait_for_updates=True)
+show(index.similarity_search(query_text="electricity", columns=["id", "topic"], num_results=1))
+display(spark.sql("SELECT id, topic, round(search_score, 4) AS score FROM vector_search(index => 'bestrun_ml.default.search_trial_index', query_text => 'hotel rooms', num_results => 2)"))
+--- result
+ok
+1 [[6, 'taxes', 0.00209]]
+1 [[100, 'energy', 0.00591]]
+
+TABLE id:int | topic:string | score:double
+2 | hotels | 0.0033
+5 | travel | 0.0021
+--- cell
+direct = client.create_direct_access_index(endpoint_name="trial-search", index_name="bestrun_ml.default.search_direct", primary_key="id", embedding_dimension=3, embedding_vector_column="v", schema={"id": "string", "text": "string", "v": "array<float>"})
+direct.wait_until_ready()
+print(direct.upsert([{"id": "a", "text": "first", "v": [1, 0, 0]}, {"id": "b", "text": "second", "v": [0, 1, 0]}]))
+show(direct.similarity_search(query_vector=[1, 0.1, 0], columns=["id", "text"], num_results=2))
+print(direct.delete(["a"]))
+show(direct.similarity_search(query_vector=[1, 0.1, 0], columns=["id", "text"], num_results=2))
+--- result
+ok
+{'result': {'success_row_count': 2}, 'status': 'SUCCESS'}
+2 [['a', 'first', 0.9901], ['b', 'second', 0.35587]]
+{'result': {'success_row_count': 1}, 'status': 'SUCCESS'}
+1 [['b', 'second', 0.35587]]
+--- cell
+from databricks.sdk import WorkspaceClient
+w = WorkspaceClient()
+print([(e.name, str(e.endpoint_type)) for e in w.vector_search_endpoints.list_endpoints()])
+print(w.vector_search_indexes.query_index("bestrun_ml.default.search_trial_index", columns=["id", "topic"], query_text="hotel", num_results=1).result.data_array[0][:2])
+for step in [lambda: client.get_index(index_name="bestrun_ml.default.search_trial"), lambda: client.delete_endpoint("trial-search")]:
+    try:
+        step()
+    except Exception as e:
+        print(type(e).__name__, e)
+client.delete_index(index_name="bestrun_ml.default.search_direct")
+client.delete_index(index_name="bestrun_ml.default.search_trial_index")
+client.delete_endpoint("trial-search")
+print([x["name"] for x in client.list_endpoints()["endpoints"]])
+--- result
+ok
+[('policy-search', 'EndpointType.STANDARD'), ('trial-search', 'EndpointType.STANDARD')]
+[2, 'hotels']
+AISearchException RESOURCE_DOES_NOT_EXIST: bestrun_ml.default.search_trial is not an AI Search index.
+AISearchException INVALID_PARAMETER_VALUE: The AI Search endpoint trial-search has 2 indexes. Delete them first.
+['policy-search']
+
+=== the sample notebook about the policies
+--- job
+{"files": {}, "tasks": [{"task_key": "policies", "notebook_task": {"notebook_path": "/Workspace/Project_Artifacts/Policy Search"}}]}
+--- result
+SUCCESS
+policies, attempt 0: SUCCESS
+   Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+   26 chunks, the longest has 363 characters
+   ONLINE_NO_PENDING_UPDATE 26 rows
+   The limit per night is 150 EUR in Germany, 180 GBP in London, 220 USD in New York and 6,500 INR in Indian cities.
+   Source: travel_expense_policy.txt
+   When does a customer get a delivery block?
+   35 days after the due date a second notice follows. Sales sets a delivery block.
+   Source: dunning_procedure.txt
+
+   How are new bank details of a supplier confirmed?
+   Bank details are confirmed by a phone call to a number that is already known, never to a number from an e-mail. A change of bank details needs the same call. Two employees sign the change.
+   Source: supplier_onboarding_guide.txt
+
+   Do companies in India take part in the cash pool?
+   No. Companies in Brazil, India, China and Argentina do not take part in the pool because of local rules. They invest free cash in short deposits of at most 90 days with banks from the approved list.
+   Source: treasury_cash_policy.txt
+   <time> INFO mlflow.models.evaluation.utils.trace: Auto tracing is temporarily enabled during the model evaluation for computing some metrics and debugging. To disable tracing, call `mlflow.autolog(disable=True)`.
+   <time> INFO mlflow.genai.utils.data_validation: Testing model prediction with the first sample in the dataset. To disable this check, set the MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION environment variable to True.
+   correctness/mean 1.0
+   relevance_to_query/mean 1.0
+   retrieval_groundedness/mean 1.0

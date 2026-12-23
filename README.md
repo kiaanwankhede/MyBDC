@@ -35,7 +35,7 @@ saved only in your browser. To start again, open the profile menu (top right) an
 
 ### SAP Databricks (its own look, light and dark)
 
-The other screens for AI (Agents, AI Gateway, AI Search, Genie Code) are being built now. These areas are ready:
+The other screens for AI (Agents, AI Gateway, Genie Code) are being built now. These areas are ready:
 
 | Area | What you can do |
 |---|---|
@@ -67,6 +67,7 @@ The other screens for AI (Agents, AI Gateway, AI Search, Genie Code) are being b
 | Traces | Every step of an AI application: questions to language models, tools, time, tokens and errors, recorded with `mlflow` in a notebook (own functions, spans, autologging of the OpenAI client). A viewer under the cell and in the experiment, search with conditions, filters, charts, conversations by session, assessments by people and code |
 | Agents in code | The exported notebook writes `agent.py` (a `ResponsesAgent` of MLflow with the tools of the chat), tries it, logs it with its resources, rates it with `mlflow.genai.evaluate`, registers it in Unity Catalog and puts it on an endpoint with `databricks.agents`. The endpoint answers in the Playground, streams, returns traces, and may only use what was logged as a resource. *Evaluation runs* in the experiment compare two versions question by question, and 13 ready-made judges rate selected traces |
 | AI functions | `ai_query`, `ai_classify`, `ai_extract`, `ai_mask`, `ai_translate`, `ai_summarize`, `ai_gen`, `ai_fix_grammar`, `ai_similarity`, `ai_analyze_sentiment` and `ai_forecast` in SQL |
+| AI Search | Search by meaning in the rows of a table: endpoints on a tab next to the SQL warehouses, an index from *Create* on a table, with vectors of a model or your own, by meaning, by words or both, filters, a reranker, a sync by hand or by itself, metrics, permissions. Use it in SQL with `vector_search`, in notebooks with `databricks-ai-search`, with the `databricks` command, or as a tool of a model in the Playground. The sample notebook *Policy Search* splits the policies of BestRun into passages, builds the index, answers questions from the passages it finds (RAG) and rates the answers |
 | Features | All tables with a primary key, with search by table, feature, comment and tag. In notebooks the Feature Engineering client creates and fills feature tables, builds training sets with the right values for a moment in time, logs models that look up their features by themselves, scores new rows and publishes tables to an online store. A serving endpoint of such a model needs only the keys |
 | Forecasting | *Train forecasting model* finds the best forecast for a time series in a table: it cleans the data, tries several settings of three kinds of algorithms, compares them and trains the best one. Several series, holidays, own splits and weights are possible. Afterwards look at the predictions, open a generated notebook for more forecasts, or put the model behind an address |
 | Python environments | Base environments, dependencies from the package index, from files and from project folders, pip logs, usage policies with tags for the cost |

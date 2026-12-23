@@ -28,6 +28,13 @@ Machine Learning:
 Real-time Serving:
   serving-endpoints          Endpoints that answer requests with a model
 
+AI Search:
+  ai-search                  AI Search endpoints and indexes with their full resource names
+
+Vector Search:
+  vector-search-endpoints    Compute that keeps search indexes and answers the questions to them
+  vector-search-indexes      Indexes that find rows by the meaning of a text or by its words
+
 Identity and Access Management:
   current-user               The person who is signed in
   groups                     Groups of the workspace and their members
@@ -882,6 +889,7 @@ Error: No API found for 'GET /2.0/clusters/list'
       "full_name": "bestrun_ml.clustering",
       "full_name": "bestrun_ml.default",
       "full_name": "bestrun_ml.information_schema",
+      "full_name": "bestrun_ml.policies",
       "full_name": "bestrun_ml.procurement",
 
 === people and rights
@@ -1300,3 +1308,173 @@ Use "databricks model-versions [command] --help" for more information about a co
 > databricks experiments delete-experiment $E
 > databricks experiments list-experiments
 ID  Name  Location
+
+=== AI Search
+> databricks vector-search-endpoints list-endpoints
+Name           Type      State   Creator
+policy-search  STANDARD  ONLINE  alex.archer@bestrun.example
+> databricks vector-search-indexes list-indexes policy-search
+Name                              Type        Creator
+bestrun_ml.policies.policy_index  DELTA_SYNC  alex.archer@bestrun.example
+> databricks vector-search-indexes get-index bestrun_ml.policies.policy_index
+{
+  "creator": "alex.archer@bestrun.example",
+  "delta_sync_index_spec": {
+    "embedding_source_columns": [
+      {
+        "embedding_model_endpoint_name": "databricks-gte-large-en",
+        "name": "chunk"
+      }
+    ],
+    "pipeline_id": "<uuid>",
+    "pipeline_type": "TRIGGERED",
+    "source_table": "bestrun_ml.policies.policy_chunks"
+  },
+  "endpoint_id": "<uuid>",
+  "endpoint_name": "policy-search",
+  "index_subtype": "HYBRID",
+  "index_type": "DELTA_SYNC",
+  "name": "bestrun_ml.policies.policy_index",
+  "primary_key": "chunk_id",
+  "status": {
+    "detailed_state": "ONLINE_NO_PENDING_UPDATE",
+    "index_url": "dbc-ec594ced-c4db.cloud.databricks.example/api/2.0/vector-search/indexes/bestrun_ml.policies.policy_index",
+    "indexed_row_count": 26,
+    "message": "The index has all changes of the last sync.",
+    "ready": true,
+    "triggered_update_status": {
+      "last_processed_commit_timestamp": "<time>",
+      "last_processed_commit_version": 0
+    }
+  }
+}
+> databricks vector-search-indexes query-index bestrun_ml.policies.policy_index --json '{"columns":["chunk_id","section"],"query_text":"What may a hotel in London cost?","num_results":2}'
+{
+  "manifest": {
+    "column_count": 3,
+    "columns": [
+      {
+        "name": "chunk_id",
+        "type_text": "STRING"
+      },
+      {
+        "name": "section",
+        "type_text": "STRING"
+      },
+      {
+        "name": "score",
+        "type_text": "DOUBLE"
+      }
+    ]
+  },
+  "result": {
+    "data_array": [
+      [
+        "travel_expense_policy-2",
+        "Hotels",
+        0.00340044
+      ],
+      [
+        "travel_expense_policy-6",
+        "Approval",
+        0.00273257
+      ]
+    ],
+    "row_count": 2
+  }
+}
+> databricks vector-search-indexes query-index bestrun_ml.policies.policy_index --json '{"columns":["chunk_id"],"query_text":"approval","filters_json":"{\"title\": \"Travel and expense policy\"}","num_results":3}' | grep -A9 data_array
+    "data_array": [
+      [
+        "travel_expense_policy-6",
+        0.00265818
+      ],
+      [
+        "travel_expense_policy-2",
+        0.00226448
+      ],
+      [
+> databricks vector-search-indexes query-index bestrun_ml.policies.policy_index --json '{"columns":["price"],"query_text":"hotel"}'
+Error: Requested columns to fetch are not present in index: price
+[exit code 1]
+> databricks vector-search-indexes sync-index bestrun_ml.policies.policy_index
+> databricks vector-search-endpoints delete-endpoint policy-search
+Error: The AI Search endpoint policy-search has 1 index. Delete it first.
+[exit code 1]
+> databricks vector-search-endpoints create-endpoint docs STANDARD | grep -A2 endpoint_status
+  "endpoint_status": {
+    "state": "ONLINE"
+  },
+> databricks vector-search-endpoints create-endpoint docs STANDARD
+Error: AI Search endpoint with name docs already exists.
+[exit code 1]
+> databricks vector-search-endpoints delete-endpoint docs
+> databricks vector-search-endpoints get-endpoint docs
+Error: AI Search endpoint docs not found.
+[exit code 1]
+> databricks ai-search list-endpoints workspaces/2625772741951927
+Name           Type      State
+policy-search  STANDARD  ONLINE
+> databricks ai-search get-index workspaces/2625772741951927/endpoints/policy-search/indexes/bestrun_ml.policies.policy_index | head -12
+{
+  "creator": "alex.archer@bestrun.example",
+  "delta_sync_index_spec": {
+    "embedding_source_columns": [
+      {
+        "embedding_model_endpoint": "databricks-gte-large-en",
+        "name": "chunk"
+      }
+    ],
+    "pipeline_id": "<uuid>",
+    "pipeline_type": "TRIGGERED",
+    "source_table": "bestrun_ml.policies.policy_chunks"
+> databricks ai-search query-index workspaces/2625772741951927/endpoints/policy-search/indexes/bestrun_ml.policies.policy_index --query-text "delivery block" --max-results 1 --json '{"columns":["chunk_id","section"]}'
+{
+  "manifest": {
+    "column_count": 3,
+    "columns": [
+      {
+        "name": "chunk_id",
+        "type_text": "STRING"
+      },
+      {
+        "name": "section",
+        "type_text": "STRING"
+      },
+      {
+        "name": "score",
+        "type_text": "DOUBLE"
+      }
+    ]
+  },
+  "result": {
+    "data_array": [
+      [
+        "supplier_onboarding_guide-6",
+        "Blocking a supplier",
+        0.00331841
+      ]
+    ],
+    "row_count": 1
+  }
+}
+> databricks ai-search scan-index workspaces/2625772741951927/endpoints/policy-search/indexes/bestrun_ml.policies.policy_index --page-size 1 | grep -v '^ *-*[0-9.]*,*$'
+{
+  "data": [
+    {
+      "__db_chunk_vector": [
+      ],
+      "chunk": "Dunning procedure for customer invoices, Goal: Open invoices are collected in time and in a friendly way. The procedure starts one day after the due date.",
+      "chunk_id": "dunning_procedure-1",
+      "doc_uri": "/Volumes/bestrun_ml/default/files/policies/dunning_procedure.txt",
+      "section": "Goal",
+      "title": "Dunning procedure for customer invoices"
+    }
+  ],
+  "next_page_token": "ZHVubmluZ19wcm9jZWR1cmUtMQ=="
+}
+> databricks api post /api/2.0/mcp/ai-search/bestrun_ml/policies --json '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep '"name"'
+        "name": "bestrun_ml__policies__policy_index"
+> databricks vector-search-indexes delete-index bestrun_ml.policies.policy_index
+> databricks vector-search-indexes list-indexes policy-search
+Name  Type  Creator
