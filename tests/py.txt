@@ -1100,3 +1100,100 @@ print([round(x, 6) for x in w.serving_endpoints.query("orders", dataframe_record
 ok
 ['bestrun_ml.default.customer_features_online'] None
 [21.0] [506.0]
+
+=== traces of an assistant
+--- cell
+import mlflow
+mlflow.set_experiment("/Users/alex.archer@bestrun.example/dunning-assistant")
+
+@mlflow.trace(span_type="RETRIEVER")
+def find_policy(question):
+    return [{"page_content": "Level 1 is a friendly reminder after 14 days.", "metadata": {"doc_uri": "dunning_procedure.txt"}}]
+
+@mlflow.trace(name="dunning assistant", span_type="AGENT")
+def ask(question, session, user):
+    mlflow.update_current_trace(tags={"channel": "web"}, metadata={"mlflow.trace.session": session, "mlflow.trace.user": user})
+    docs = find_policy(question)
+    with mlflow.start_span("compose", span_type="CHAIN") as span:
+        span.set_inputs({"documents": len(docs)})
+        if "invoice" in question:
+            raise ValueError("no such invoice")
+        span.set_outputs(docs[0]["page_content"])
+    return docs[0]["page_content"]
+
+ask("When is the first reminder sent?", "case-1", "dana.cole")
+ask("Who approves level 3?", "case-1", "dana.cole")
+ask("Can we stop dunning?", "case-2", "sam.ito")
+--- result
+ok
+(stderr) <time> INFO mlflow.tracking.fluent: Experiment with name '/Users/alex.archer@bestrun.example/dunning-assistant' does not exist. Creating a new experiment.
+
+'Level 1 is a friendly reminder after 14 days.'
+
+TRACES 3
+--- cell
+try:
+    ask("Where is invoice 5?", "case-2", "sam.ito")
+except ValueError as e:
+    print(e)
+traces = mlflow.search_traces()
+print(sorted(traces.columns)); print(traces[["state", "request", "response"]].to_string())
+bad = mlflow.search_traces(filter_string="trace.status = 'ERROR'", return_type="list")[0]
+print([(s.name, s.span_type, s.status.status_code.value, s.parent_id is None) for s in bad.data.spans], bad.data.spans[0].events[0].name)
+print(len(mlflow.search_traces(filter_string="metadata.`mlflow.trace.session` = 'case-1' AND tag.channel = 'web'")), len(mlflow.search_traces(filter_string="tag.channel = 'mail'")))
+--- result
+ok
+VARIABLES traces: DataFrame [trace_id: object, trace: object, client_request_id: object, state: object, request_time: int64, execution_duration: int64, request: object, response: object, trace_metadata: object, tags: object, spans: object, assessments: object]
+no such invoice
+['assessments', 'client_request_id', 'execution_duration', 'request', 'request_time', 'response', 'spans', 'state', 'tags', 'trace', 'trace_id', 'trace_metadata']
+   state                                                                                     request                                       response
+0  ERROR                 {'question': 'Where is invoice 5?', 'session': 'case-2', 'user': 'sam.ito'}                                           None
+1     OK                {'question': 'Can we stop dunning?', 'session': 'case-2', 'user': 'sam.ito'}  Level 1 is a friendly reminder after 14 days.
+2     OK             {'question': 'Who approves level 3?', 'session': 'case-1', 'user': 'dana.cole'}  Level 1 is a friendly reminder after 14 days.
+3     OK  {'question': 'When is the first reminder sent?', 'session': 'case-1', 'user': 'dana.cole'}  Level 1 is a friendly reminder after 14 days.
+[('dunning assistant', 'AGENT', 'ERROR', True), ('find_policy', 'RETRIEVER', 'OK', False), ('compose', 'CHAIN', 'ERROR', False)] exception
+2 0
+
+TRACES 1
+--- cell
+from mlflow.entities import AssessmentSource
+first = traces.iloc[-1].trace_id
+a = mlflow.log_feedback(trace_id=first, name="correct", value=True, rationale="fits the policy", source=AssessmentSource(source_type="HUMAN", source_id="dana.cole@bestrun.example"))
+mlflow.log_expectation(trace_id=first, name="expected_response", value="After 14 days")
+mlflow.override_feedback(trace_id=first, assessment_id=a.assessment_id, value=False, rationale="the day is missing")
+mlflow.set_trace_tag(first, "reviewed", "yes")
+t = mlflow.get_trace(first)
+print([(x.name, x.value, x.valid) for x in sorted(t.info.assessments, key=lambda x: (x.name, str(x.value)))], t.info.tags["reviewed"], t.info.request_preview)
+print([len(mlflow.search_traces(filter_string=f)) for f in ("feedback.correct = 'false'", "tag.reviewed = 'yes'", "span.type = 'RETRIEVER'", "trace.text LIKE '%approves%'")])
+client = mlflow.MlflowClient()
+print(client.delete_traces(experiment_id=t.info.experiment_id, trace_ids=[bad.info.trace_id]), len(mlflow.search_traces()))
+t
+--- result
+ok
+[('correct', False, True), ('expected_response', 'After 14 days', None)] yes {"question": "When is the first reminder sent?", "session": "case-1", "user": "dana.cole"}
+[1, 1, 4, 1]
+1 3
+
+TRACES 1
+--- cell
+from openai import OpenAI
+mlflow.openai.autolog()
+context = dbutils.notebook.entry_point.getDbutils().notebook().getContext()
+client = OpenAI(api_key=context.apiToken().get(), base_url=context.apiUrl().get() + "/serving-endpoints")
+rate = {"type": "function", "function": {"name": "get_rate", "description": "Exchange rate of a currency to the euro", "parameters": {"type": "object", "properties": {"currency": {"type": "string"}}, "required": ["currency"]}}}
+messages = [{"role": "user", "content": "What is the exchange rate of USD?"}]
+r = client.chat.completions.create(model="databricks-claude-sonnet-4-5", messages=messages, tools=[rate], temperature=0)
+call = r.choices[0].message.tool_calls[0]
+print(r.choices[0].finish_reason, call.function.name, call.function.arguments)
+messages += [r.choices[0].message.model_dump(exclude_none=True), {"role": "tool", "tool_call_id": call.id, "content": "1.10"}]
+stream = client.chat.completions.create(model="databricks-claude-sonnet-4-5", messages=messages, tools=[rate], temperature=0, stream=True)
+text = "".join(c.choices[0].delta.content or "" for c in stream if c.choices)
+print("1.1" in text, len(client.embeddings.create(model="databricks-gte-large-en", input=["one", "two"]).data[0].embedding))
+print([(x.info.tags["mlflow.traceName"], sorted(x.info.token_usage or {})) for x in mlflow.search_traces(return_type="list", max_results=3)])
+--- result
+ok
+tool_calls get_rate {"currency":"USD"}
+True 1024
+[('Embeddings', []), ('Completions', ['input_tokens', 'output_tokens', 'total_tokens']), ('Completions', ['input_tokens', 'output_tokens', 'total_tokens'])]
+
+TRACES 3

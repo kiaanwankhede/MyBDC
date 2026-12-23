@@ -287,6 +287,7 @@ def run(cell, src, opts):
         if dbg:
             dbg.off()
         figures()
+        _tell(o)
     except Exit as e:
         res = {"st": "exit", "v": e.value}
     except Restart:
@@ -301,6 +302,7 @@ def run(cell, src, opts):
         elif state.get("script") and isinstance(e, SystemExit) and e.code in (None, 0):
             res = {"st": "ok"}
         else:
+            _tell(o, e)
             res = {"st": "err", **error(e)}
             _close()
             state["errors"][cell] = e  # the debugger can go back to it
@@ -318,6 +320,14 @@ def run(cell, src, opts):
     if here != state["env"]:
         res["env"] = state["env"] = here
     return json.dumps(res)
+
+
+def _tell(o, error=None):
+    """Functions that a library wants to run after every cell, for example MLflow to show the traces of the cell."""
+    m = sys.modules.get("IPython")
+    if m is not None and o.get("last", True):
+        m.get_ipython().events.trigger("post_execute")
+        m.get_ipython().events.trigger("post_run_cell", m.ExecutionResult(error))
 
 
 def _cut(number, frame):
@@ -431,6 +441,12 @@ def rich(v):
 def mime(d):
     """Shows the best form of a value that comes in several forms."""
     import base64
+    t = d.get("application/databricks.mlflow.trace")
+    if t:  # only the ids: the page draws the traces from what the experiment has
+        t = json.loads(t)
+        t = [json.loads(x) if isinstance(x, str) else x for x in (t if isinstance(t, list) else [t])]
+        show(k="trace", l=[x["trace_id"] for x in t])
+        return True
 
     def data(x):
         return x if isinstance(x, str) else base64.b64encode(x).decode()

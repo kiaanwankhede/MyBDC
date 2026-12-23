@@ -35,7 +35,7 @@ saved only in your browser. To start again, open the profile menu (top right) an
 
 ### SAP Databricks (its own look, light and dark)
 
-The other screens for AI (Agents, AI Gateway, AI Search, Genie Code, traces) are being built now. These areas are ready:
+The other screens for AI (Agents, AI Gateway, AI Search, Genie Code) are being built now. These areas are ready:
 
 | Area | What you can do |
 |---|---|
@@ -64,6 +64,7 @@ The other screens for AI (Agents, AI Gateway, AI Search, Genie Code, traces) are
 | Serving | Put a registered model behind an address: applications send a request and the real model answers. Several versions with split traffic, updates that you can cancel, stop and start, build and service logs, metrics, permissions, tags. The AI Gateway records the usage, writes requests and answers to a table and limits the requests per minute. Send requests from the page, with `curl`, with the Databricks SDK, as a service principal or for all rows of a table with the SQL function `ai_query` |
 | Language models | 19 foundation models (Claude, GPT OSS, Llama, Gemma, Qwen and more) as ready endpoints. Add models of eight other providers with a secret, reserve speed with provisioned throughput, limit requests and tokens, block or mask personal data, topics and words. A small built-in program answers for all of them, so nothing leaves the browser and no key is needed |
 | Playground | Chat with up to five models side by side. Give them tools: functions of Unity Catalog, Python code, your own function definitions, the SQL server of the workspace. The model calls them step by step, finds tables, writes SQL and answers from the rows. System prompt, parameters, files, an AI judge, the code for `curl` and Python, and a trace of every answer |
+| Traces | Every step of an AI application: questions to language models, tools, time, tokens and errors, recorded with `mlflow` in a notebook (own functions, spans, autologging of the OpenAI client). A viewer under the cell and in the experiment, search with conditions, filters, charts, conversations by session, assessments by people and code |
 | AI functions | `ai_query`, `ai_classify`, `ai_extract`, `ai_mask`, `ai_translate`, `ai_summarize`, `ai_gen`, `ai_fix_grammar`, `ai_similarity`, `ai_analyze_sentiment` and `ai_forecast` in SQL |
 | Features | All tables with a primary key, with search by table, feature, comment and tag. In notebooks the Feature Engineering client creates and fills feature tables, builds training sets with the right values for a moment in time, logs models that look up their features by themselves, scores new rows and publishes tables to an online store. A serving endpoint of such a model needs only the keys |
 | Forecasting | *Train forecasting model* finds the best forecast for a time series in a table: it cleans the data, tries several settings of three kinds of algorithms, compares them and trains the best one. Several series, holidays, own splits and weights are possible. Afterwards look at the predictions, open a generated notebook for more forecasts, or put the model behind an address |

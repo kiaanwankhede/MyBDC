@@ -101,7 +101,9 @@ const needs = src => {
   let l = []; try { const x = P.pyimport('pyodide.code').find_imports(src); l = x.toJs(); x.destroy(); } catch (e) { l = [...src.matchAll(/^\s*(?:import|from)\s+([A-Za-z_]\w*)/gm)].map(m => m[1]); }
   if (/\bfeature_(engineering|store)\b/.test(src)) l.push('mlflow', 'databricks'); if (/toPandas|andas_udf|InPandas|pandas_api|\bps\.|toArrow|InArrow|createDataFrame/.test(src)) l.push('pandas'); if (/toArrow|InArrow|arrow_udf/.test(src)) l.push('pyarrow'); if (/\.(plot|hist|boxplot)\b/.test(src)) l.push('matplotlib');
   // a model that comes back from its file needs the library it was made with
-  if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(src)) l.push('sklearn', 'scipy', ...models); else if (/log_model|save_model|input_example|infer_signature/.test(src)) l.push('scipy'); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(src)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } return l.filter(n => LIBS[n]);
+  if (/mlflow\.openai|get_open_ai_client|databricks_openai/.test(src)) l.push('openai');
+  const ml = src.replace(/mlflow\.(openai|langchain|anthropic)\.autolog|genai\.evaluate/g, ''); // these need no libraries of classic machine learning
+  if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(ml)) l.push('sklearn', 'scipy', ...models); else if (/log_model|save_model|input_example|infer_signature/.test(src)) l.push('scipy'); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(ml)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } return l.filter(n => LIBS[n]);
 };
 // %pip install: packages for this session. The text is like the one of pip
 const pip = async line => {

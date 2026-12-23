@@ -6,10 +6,37 @@ version_info = (8, 30, 0, "")
 
 
 class _Events:
-    def register(self, event, function):
-        pass
+    """Functions that run before or after every cell."""
+    names = ("pre_execute", "pre_run_cell", "post_execute", "post_run_cell", "shell_initialized")
 
-    unregister = register
+    def __init__(self):
+        self.callbacks = {n: [] for n in self.names}
+
+    def register(self, event, function):
+        if not callable(function):
+            raise TypeError(f"Need a callable, got {function!r}")
+        if function not in self.callbacks[event]:
+            self.callbacks[event].append(function)
+
+    def unregister(self, event, function):
+        if function not in self.callbacks[event]:
+            raise ValueError(f"Function {function!r} is not registered as a {event} callback")
+        self.callbacks[event].remove(function)
+
+    def trigger(self, event, *args):
+        for f in list(self.callbacks[event]):
+            try:
+                f(*args)
+            except Exception as e:
+                sys.stderr.write(f"Error in callback {f} (for {event}):\n{type(e).__name__}: {e}\n")
+
+
+class ExecutionResult:
+    """What the functions after a cell get."""
+
+    def __init__(self, error=None):
+        self.error_in_exec, self.error_before_exec, self.result, self.execution_count = error, None, None, 1
+        self.success = error is None
 
 
 class _Magics:

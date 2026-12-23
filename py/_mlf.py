@@ -138,17 +138,21 @@ def _requests(m):
     m.HTTPAdapter.send = send
 
 
-@after("httpx._transports.default")
+@after("httpx._transports.jsfetch")
 def _httpx(m):
-    send0 = m.HTTPTransport.handle_request
+    send0, wait0 = m.JavascriptFetchTransport.handle_request, m.AsyncJavascriptFetchTransport.handle_async_request
+
+    def answer(request, body):
+        import httpx
+        r = page(request.method, str(request.url), request.headers, body)
+        return None if r is None else httpx.Response(status_code=r[0], headers=r[1], content=r[2])
 
     def handle_request(self, request):
-        r = page(request.method, str(request.url), request.headers, request.read())
-        if r is None:
-            return send0(self, request)
-        import httpx
-        return httpx.Response(status_code=r[0], headers=r[1], content=r[2])
-    m.HTTPTransport.handle_request = handle_request
+        return answer(request, request.read()) or send0(self, request)
+
+    async def handle_async_request(self, request):
+        return answer(request, await request.aread()) or await wait0(self, request)
+    m.JavascriptFetchTransport.handle_request, m.AsyncJavascriptFetchTransport.handle_async_request = handle_request, handle_async_request
 
 
 # ---------- where MLflow runs ----------
