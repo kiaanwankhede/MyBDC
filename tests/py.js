@@ -35,7 +35,7 @@ const runCell = async ([id, i, ran]) => {
   const L = (DX.nb.rt(o).out[c.id] || []).filter(y => y.k !== 'perf').map(y => {
     if (y.k === 'text') return (y.s === 'err' ? '(stderr) ' : '') + y.t;
     if (y.k === 'table') return 'TABLE ' + y.cols.map(z => `${z.n}:${z.t}`).join(' | ') + y.rows.slice(0, 6).map(r => '\n' + r.map((v, j) => DX.cellText(v, y.cols[j].t)).join(' | ')).join('') + (y.rows.length > 6 ? `\n... ${y.rows.length} rows` : '');
-    if (y.k === 'err') return `ERROR ${y.n}: ${y.m}`; if (y.k === 'df') return 'VARIABLES ' + y.l.map(v => `${v.n}: ${v.c.split('.').pop()} [${(v.f || []).map(z => z.join(': ')).join(', ')}]`).join('; ');
+    if (y.k === 'runs') return `RUNS ${y.l.length}`; if (y.k === 'err') return `ERROR ${y.n}: ${y.m}`; if (y.k === 'df') return 'VARIABLES ' + y.l.map(v => `${v.n}: ${v.c.split('.').pop()} [${(v.f || []).map(z => z.join(': ')).join(', ')}]`).join('; ');
     if (y.k === 'img') return `IMAGE of ${y.w || '?'} pixels`; if (y.k === 'html') return 'HTML ' + y.h.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300); if (y.k === 'md') return 'MARKDOWN ' + y.t;
     return y.k.toUpperCase() + (y.t ? ' ' + y.t : ''); });
   return [(c.run || {}).st || '-', ...L].join('\n');

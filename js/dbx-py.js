@@ -75,7 +75,7 @@
     K.srv.handle(b).then(end, e => { if (e === STOP) { end(STOP); return; } if (!e || !e.sql) console.error(e); end({ err: K.srv.errOf(e) }); }); return p;
   };
   const statement = async (K, sql, x = {}) => {
-    const X = K.X; if (K.cut || K.late) throw STOP; const h = DX.query({ ws: K.w, wh: '', ses: K.ses, sql, text: x.own ? sql : x.ln || sql, params: x.params || {}, src: NB.src(K.o), by: K.o.ras, cli: 'Databricks Notebook', fast: !X || ++K.cnt > 3, quiet: !X }); if (X) { X.run.ids.push(h.h.id); X.head(); NB.say(); }
+    const X = K.X; if (K.cut || K.late) throw STOP; const h = DX.query({ ws: K.w, wh: '', ses: K.ses, sql, text: x.own ? sql : x.ln || sql, params: x.params || {}, src: NB.src(K.o), by: K.o.ras, cli: 'Databricks Notebook', fast: !X || ++K.cnt > 3, quiet: !X || !!K.o.hush }); if (X) { X.run.ids.push(h.h.id); X.head(); NB.say(); }
     K.query = h; const a = await h.p; if (K.query === h) K.query = null; if (a.canceled) throw STOP; if (a.err) throw a.e; return a.r;
   };
   const serve = K => DXDFX.serve(K.ses, { run: (sql, x) => statement(K, sql, x), data: f => DX.withData(f, K.ses), more: more(K), cache: () => DX.preview(K.w, 'dfcache'), fnDoc: n => { const d = DXDOC[n]; return d && `${n}(${d.a}) - ${d.d}`; } });
@@ -97,7 +97,7 @@
   const mlf = K => { const { w, o } = K; const J = (o && o.job) || {}; const nb = o ? OB.get(w, String(o.file || o.ghost || o.id)) : null; const g = nb && WF.git(w, nb); return { host: w.host, ws: String(w.id), user: (o && o.ras) || DX.me(w), token: token(K), repl: K.id, cell: K.X ? K.X.c.id : null, nb: nb ? { id: nb.id, path: OB.short(w, nb) } : null, job: J.id ? { id: String(J.id), run: String(J.run) } : null, git: g ? { url: g.git.url || null, provider: g.git.url ? DX.git.provider(g.git.url) : null, commit: (g.git.heads || {})[g.git.head] || null, path: OB.path(w, nb).slice(OB.path(w, g).length + 1), ref: g.git.head || null, kind: 'branch', status: null } : null }; };
   // files of runs and models
   const art = async (K, m) => { try { const r = await DX.ml.file(K.w, m.f, m.u, m.p, m.b === undefined ? undefined : ub64(m.b)); return r.d !== undefined ? { b: b64(DX.ml.bytes(r.d)) } : { v: r.v || [] }; } catch (e) { if (e && e.api) return { code: e.api.code, msg: e.message }; throw e; } };
-  const http = async (K, m) => { const U = new URL(m.u); if (!DX.wsAt(U.hostname) && !DX.srv.host(U.hostname)) return { no: 1 }; const r = await DX.http(m.u, { method: m.m, headers: m.h, ...(m.t !== undefined ? { body: m.t } : m.b !== undefined ? { body: ub64(m.b) } : {}), redirect: 'manual' }, { v: {}, tok: token(K), as: K.o && K.o.ras, get cut() { return K.cut; } }); return { s: r.status, h: Object.fromEntries(r.headers), b: b64(new Uint8Array(await r.arrayBuffer())) }; };
+  const http = async (K, m) => { const U = new URL(m.u); if (!DX.wsAt(U.hostname) && !DX.srv.host(U.hostname)) return { no: 1 }; const r = await DX.http(m.u, { method: m.m, headers: m.h, ...(m.t !== undefined ? { body: m.t } : m.b !== undefined ? { body: ub64(m.b) } : {}), redirect: 'manual' }, { v: {}, tok: token(K), as: K.o && K.o.ras, get cut() { return K.cut; } }); const B = new Uint8Array(await r.arrayBuffer()); if (r.status === 200 && m.m === 'POST' && K.o && !K.quiet && U.pathname.endsWith('/mlflow/runs/create')) NB.newRun(K.w, K.o, K.X, JSON.parse(new TextDecoder().decode(B)).run.info); return { s: r.status, h: Object.fromEntries(r.headers), b: b64(B) }; };
   // the libraries that the registered models of a workspace need
   const flavors = w => { const L = new Set(); if (w.ml) DX.ml.models(w).forEach(f => (f.o.ver || []).forEach(v => (v.libs || []).forEach(n => L.add(n)))); return [...L]; };
   const hide = (K, t) => { K.hide.forEach(v => { if (v.length > 3 && t.includes(v)) t = t.split(v).join('[REDACTED]'); }); return t; };
@@ -118,7 +118,7 @@
     secret: m => { const S0 = SEC.all(K.w); if (m.f === 'scopes') return { v: Object.keys(S0).sort() }; const s = m.cat ? `${m.cat}.${m.sch}` : m.scope; const x = S0[s]; if (m.f === 'list') { if (!x) fail('RESOURCE_DOES_NOT_EXIST', `Scope ${s} does not exist!`, '42704'); return { v: Object.keys(x.keys).sort() }; } if (!x || !x.keys[m.key]) fail('RESOURCE_DOES_NOT_EXIST', `Secret does not exist with scope: ${s} and key: ${m.key}`, '42704'); const v = SEC.value(K.w, s, m.key); K.hide.add(v); DX.audit(K.w, 'secrets', 'getSecret', { scope: s, key: m.key }); return { v }; },
     taskval: m => { const J = K.o.job; if (!J || !J.val) return { job: false }; if (m.f === 'set') { J.val.set(m.k, m.v); return {}; } return { job: true, ...J.val.get(m.t, m.k) }; },
     sh: async m => { const s = DX.shell(K.w, K.o, { cwd: m.cwd, env: m.env, py: K }); const X = K.X; const stop = X && X.run.stop; if (X) X.run.stop = () => { s.cut = true; stop(); }; const r = await DX.sh(s, m.c, { stdin: m.stdin }); if (X) X.run.stop = stop; return r; },
-    dbg: m => DX.dbg.ask(K, m), http: m => http(K, m), art: m => art(K, m), feat: m => DX.feat.look(K.w, m),
+    dbg: m => DX.dbg.ask(K, m), http: m => http(K, m), art: m => art(K, m), feat: m => DX.feat.look(K.w, m), automl: m => DX.fc.report(K.w, m),
     stdin: async m => { if (!K.tin) return { v: '' }; const v = await K.tin.line({ hidden: !!m.h }); if (K.sh.cut) { K.sh.cut = false; K.cut = false; return { cut: true }; } return { v }; },
     nbrun: async m => {
       const T = NB.other(K.w, K.o, m.p); if (!T) fail('RESOURCE_DOES_NOT_EXIST', `Unable to access the notebook "${m.p}". Either it does not exist, or the identity used to run this job lacks the required permissions.`, '42704'); if (OB.lvl(K.w, T, K.o.ras) < 2) fail('PERMISSION_DENIED', `You need the permission Can Run for the notebook "${m.p}".`, '42501');
@@ -130,7 +130,7 @@
 
   /* ---------- what a cell prints and shows ---------- */
   const out = (K, k) => {
-    const X = K.X; if (!X) { if (K.sink && k.k === 'text') K.sink(k.s, hide(K, k.t)); return; } const wipe = () => { for (let i = X.out.length - 1; i >= 0; i--) if (!/^(perf|df)$/.test(X.out[i].k)) X.out.splice(i, 1); }; // clear_output(wait=True) waits for the next result
+    const X = K.X; if (!X) { if (K.sink && k.k === 'text') K.sink(k.s, hide(K, k.t)); return; } const wipe = () => { for (let i = X.out.length - 1; i >= 0; i--) if (!/^(perf|df|runs)$/.test(X.out[i].k)) X.out.splice(i, 1); }; // clear_output(wait=True) waits for the next result
     if (k.k === 'clear') { if (k.wait) K.clear = true; else wipe(); NB.say(); return; } if (K.clear) { K.clear = false; wipe(); }
     if (k.k === 'text') X.add({ k: 'text', s: k.s, t: hide(K, k.t) }); else if (k.k === 'html') X.add({ k: 'html', id: uid(), h: hide(K, k.h) }); else X.add(k);
   };

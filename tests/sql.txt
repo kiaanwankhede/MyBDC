@@ -211,6 +211,9 @@
    0 | zero
    1 | one
    2 | many
+> SELECT datediff(day, DATE'2026-03-01') a, datediff(day, DATE'2026-03-01', day) b, dateadd(MONTH, 1, day) c FROM VALUES (DATE'2026-03-11') t(day)
+   a:int | b:bigint | c:timestamp
+   10 | 10 | 2026-04-11 00:00:00
 > SELECT date_format(current_date(),'yyyy') y, datediff(date'2026-03-01', date'2026-02-01') d, last_day('2026-02-10') l, add_months('2026-01-31',1) a
    y:string | d:int | l:date | a:date
    2026 | 28 | 2026-02-28 | 2026-02-28

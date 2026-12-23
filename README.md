@@ -35,7 +35,7 @@ saved only in your browser. To start again, open the profile menu (top right) an
 
 ### SAP Databricks (its own look, light and dark)
 
-The screens for forecasting and AI are being built now. These areas are ready:
+The screens for AI (Playground, Agents, AI Gateway, Genie Code, AI Search) are being built now. These areas are ready:
 
 | Area | What you can do |
 |---|---|
@@ -59,10 +59,11 @@ The screens for forecasting and AI are being built now. These areas are ready:
 | Jobs & Pipelines | Jobs with notebooks, Python files, queries, SQL files, alerts, other jobs, If/else and For each tasks that really run, on a graph that you draw with the mouse. Triggers by time, new files, changed tables, the end of another job or without a pause; parameters and dynamic values, retries, timeouts, environments, code from Git, messages, permissions. Run pages with graph, timeline, list, the output of each task and repair; backfill; a matrix of all runs. The same job as YAML, Python or JSON, with an editor that checks the YAML text |
 | Sample jobs | *Cash flow preparation* and *Weekly data checks* in `bestrun-ml`, *Cost plan refresh* in `bestrun-finance`, with 60 days of runs, some of them failed |
 | Notebook schedules | Run a notebook or a Python file every hour, day or week, see the results of its last run in the notebook and take them over |
-| Experiments | What the `mlflow` library logs in a notebook or a job, with or without autologging: runs with parameters, metrics, tags, data sets, files and system metrics. Search with filters, sort, group, hide and compare runs, seven kinds of charts, tables of evaluations, logged models. Open the notebook as it was at the time of a run, or repeat the run in a copy |
+| Experiments | What the `mlflow` library logs in a notebook or a job, with or without autologging: runs with parameters, metrics, tags, data sets, files and system metrics. Search with filters, sort, group, hide and compare runs, seven kinds of charts, tables of evaluations, logged models. Open the notebook as it was at the time of a run, or repeat the run in a copy. A notebook shows its own runs in a pane at the right |
 | Models | Registered models in Unity Catalog with versions, aliases, tags, signature, files, lineage and permissions. Copy a version to another model. A deployment job starts for each new version and can wait for an approval; other jobs start when a model gets a new version or alias |
 | Serving | Put a registered model behind an address: applications send a request and the real model answers. Several versions with split traffic, updates that you can cancel, stop and start, build and service logs, metrics, permissions, tags. The AI Gateway records the usage, writes requests and answers to a table and limits the requests per minute. Send requests from the page, with `curl`, with the Databricks SDK, as a service principal or for all rows of a table with the SQL function `ai_query` |
 | Features | All tables with a primary key, with search by table, feature, comment and tag. In notebooks the Feature Engineering client creates and fills feature tables, builds training sets with the right values for a moment in time, logs models that look up their features by themselves, scores new rows and publishes tables to an online store. A serving endpoint of such a model needs only the keys |
+| Forecasting | *Train forecasting model* finds the best forecast for a time series in a table: it cleans the data, tries several settings of three kinds of algorithms, compares them and trains the best one. Several series, holidays, own splits and weights are possible. Afterwards look at the predictions, open a generated notebook for more forecasts, or put the model behind an address |
 | Python environments | Base environments, dependencies from the package index, from files and from project folders, pip logs, usage policies with tags for the cost |
 | SQL editor | Write SQL with suggestions from the catalog, run all, one or the marked statements, use parameters, two files side by side, versions with a comparison, comments, sharing, formatting, a command palette and keyboard shortcuts |
 | Results and charts | Sort, filter, profile, search and download results. 20 chart types (bars, lines, heatmap, pivot table, maps, Sankey and more) with an editor for axes, series, colours and labels |

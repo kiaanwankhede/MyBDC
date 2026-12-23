@@ -642,6 +642,7 @@ print([f.path for f in mlflow.MlflowClient().list_artifacts(run.info.run_id)], m
 --- result
 ok
 VARIABLES X: DataFrame [weeks: float64, stock: float64]
+RUNS 1
 (stderr) <time> INFO mlflow.tracking.fluent: Experiment with name '/Users/alex.archer@bestrun.example/Prices' does not exist. Creating a new experiment.
 🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
 Successfully registered model 'bestrun_ml.default.price'.
@@ -693,6 +694,7 @@ mlflow.autolog(disable=True)
 print(mlflow.search_runs(filter_string="params.kind = 'linear' and metrics.loss < 0.2")[["tags.mlflow.runName", "status", "metrics.loss", "params.rows"]])
 --- result
 ok
+RUNS 1
 (stderr) <time> INFO mlflow.tracking.fluent: Autologging successfully enabled for sklearn.
 <time> INFO mlflow.utils.autologging_utils: Created MLflow autologging run with ID '<run>', which will track hyperparameters, performance metrics, model artifacts, and lineage information for the current sklearn workflow
 
@@ -739,6 +741,7 @@ for bias in (True, False):
 --- result
 ok
 VARIABLES X: DataFrame [price: float64, week: int64]
+RUNS 2
 (stderr) <time> INFO mlflow.tracking.fluent: Experiment with name '/Users/alex.archer@bestrun.example/Price' does not exist. Creating a new experiment.
 🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
 Successfully registered model 'bestrun_ml.default.price'.
@@ -954,6 +957,57 @@ VARIABLES before: DataFrame [TSNE_X: object, TSNE_Y: object, labels: int64, Comp
 bestrun_ml.cash_flow.prepared_cash_flow_time_series 36 rows, the same as before, in version 1
 bestrun_ml.clustering.company_code_clusters 38 rows, the same as before, in version 1
 
+=== forecasting
+--- cell
+from databricks.sdk import WorkspaceClient
+from pyspark.sql import functions as F
+spark.sql("CREATE OR REPLACE TABLE bestrun_ml.default.sales AS SELECT s.id + 1 AS store, date_add(DATE'2026-03-02', CAST(d.id AS INT)) AS day, round(100D * (s.id + 1) + 0.5 * d.id + CASE WHEN d.id % 7 >= 5 THEN 40 ELSE 0 END + (d.id * 37 + s.id * 11) % 5, 2) AS sales FROM range(2) s CROSS JOIN range(98) d WHERE NOT (s.id = 1 AND d.id IN (20, 21))")
+w = WorkspaceClient()
+e = w.forecasting.create_experiment(train_data_path="bestrun_ml.default.sales", target_column="sales", time_column="day", forecast_granularity="Daily", forecast_horizon=7, timeseries_identifier_columns=["store"], prediction_data_path="bestrun_ml.default.sales_forecast", register_to="bestrun_ml.default.sales_model", training_frameworks=["Prophet", "ARIMA"])
+print(e.result().state)
+--- result
+ok
+ForecastingExperimentState.SUCCEEDED
+--- cell
+import mlflow
+def runs(text=""):
+    return mlflow.search_runs([e.experiment_id], filter_string=text, output_format="list")
+print(sorted(r.info.run_name for r in runs()), {r.info.status for r in runs()})
+best = runs("attributes.run_name LIKE 'best_%'")[0]
+print(best.data.params["algorithm"], best.data.params["horizon"], best.data.metrics["test_smape"] < 0.02, best.inputs.dataset_inputs[0].dataset.name)
+display(spark.table("bestrun_ml.default.sales_forecast").where("store = 1").select("store", "day", F.expr("abs(sales - (149 + 0.5 * datediff(day, DATE'2026-06-08') + CASE WHEN weekday(day) >= 5 THEN 40 ELSE 0 END + 2)) < 4 AS near"), F.expr("sales BETWEEN sales_lower AND sales_upper AS inside")).orderBy("day"))
+--- result
+ok
+['arima_1', 'arima_2', 'best_prophet', 'prophet_1', 'prophet_2', 'prophet_3', 'prophet_4'] {'FINISHED'}
+Prophet 7 True bestrun_ml.default.sales
+
+TABLE store:bigint | day:date | near:boolean | inside:boolean
+1 | 2026-06-08 | true | true
+1 | 2026-06-09 | true | true
+1 | 2026-06-10 | true | true
+1 | 2026-06-11 | true | true
+1 | 2026-06-12 | true | true
+1 | 2026-06-13 | true | true
+... 7 rows
+--- cell
+import pandas as pd
+mlflow.set_registry_uri("databricks-uc")
+model = mlflow.pyfunc.load_model("models:/bestrun_ml.default.sales_model/1")
+print(model.metadata.signature)
+print(model.predict(pd.DataFrame({"store": ["2", "1"], "day": pd.to_datetime(["2026-06-10", "2026-06-13"])})).round(-1))
+--- result
+ok
+inputs:
+  ['store': string (required), 'day': datetime (required)]
+outputs:
+  ['sales': double (required), 'sales_lower': double (required), 'sales_upper': double (required)]
+params:
+  None
+
+   sales  sales_lower  sales_upper
+0  250.0        250.0        260.0
+1  190.0        190.0        200.0
+
 === feature engineering
 --- cell
 %pip install databricks-feature-engineering>=0.13.0
@@ -1019,6 +1073,7 @@ print([(r.customer_id, r.per_visit, round(r.prediction, 6)) for r in fe.score_ba
 --- result
 ok
 VARIABLES data: DataFrame [customer_id: integer, items: double, amount: double]; pdf: DataFrame [items: float64, revenue: float64, visits: float64, per_visit: float64, amount: float64]; X: DataFrame [items: float64, revenue: float64, visits: float64, per_visit: float64]; new: DataFrame [customer_id: integer, items: double]
+RUNS 1
 ['items', 'revenue', 'visits', 'per_visit', 'amount'] 60
 
 (stderr) 🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
