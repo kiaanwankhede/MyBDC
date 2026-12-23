@@ -28,6 +28,9 @@ Machine Learning:
 Real-time Serving:
   serving-endpoints          Endpoints that answer requests with a model
 
+AI:
+  supervisor-agents          Supervisor agents: their tools, examples with guidelines and permissions
+
 AI Search:
   ai-search                  AI Search endpoints and indexes with their full resource names
 
@@ -889,6 +892,7 @@ Error: No API found for 'GET /2.0/clusters/list'
       "full_name": "bestrun_ml.clustering",
       "full_name": "bestrun_ml.default",
       "full_name": "bestrun_ml.information_schema",
+      "full_name": "bestrun_ml.invoices",
       "full_name": "bestrun_ml.policies",
       "full_name": "bestrun_ml.procurement",
 
@@ -1230,8 +1234,9 @@ Error: Node named 'Rates' already exists
 [exit code 1]
 > E=$(databricks experiments get-by-name "/Users/alex.archer@bestrun.example/Rates" | grep '"experiment_id"' | tr -dc 0-9)
 > databricks experiments list-experiments | cut -d' ' -f3-
-              Name                                      Location
-/Users/alex.archer@bestrun.example/Rates  dbfs:/databricks/mlflow-tracking/<id>
+              Name                                                            Location
+/Users/alex.archer@bestrun.example/Rates                        dbfs:/databricks/mlflow-tracking/<id>
+/Users/alex.archer@bestrun.example/mas-7c41f0d2-dev-experiment  dbfs:/databricks/mlflow-tracking/<id>
 > R=$(databricks experiments create-run --experiment-id $E --run-name one | grep '"run_id"' | cut -d'"' -f4)
 > databricks experiments log-param depth 4 --run-id $R
 > databricks experiments log-param depth 5 --run-id $R
@@ -1307,7 +1312,8 @@ Global Flags:
 Use "databricks model-versions [command] --help" for more information about a command.
 > databricks experiments delete-experiment $E
 > databricks experiments list-experiments
-ID  Name  Location
+ID                Name                                                            Location
+<id>  /Users/alex.archer@bestrun.example/mas-7c41f0d2-dev-experiment  dbfs:/databricks/mlflow-tracking/<id>
 
 === AI Search
 > databricks vector-search-endpoints list-endpoints
@@ -1478,3 +1484,108 @@ policy-search  STANDARD  ONLINE
 > databricks vector-search-indexes delete-index bestrun_ml.policies.policy_index
 > databricks vector-search-indexes list-indexes policy-search
 Name  Type  Creator
+
+=== supervisor agents and AI functions
+> databricks supervisor-agents list-supervisor-agents
+Name                                                    Display name    Endpoint
+supervisor-agents/<uuid>  finance-helper  mas-7c41f0d2-endpoint
+> databricks supervisor-agents list-tools supervisor-agents/d41f6a70-3e2b-4c19-a8f5-6b0c9e7d2135
+ID                 Type                 Description
+policy-search      vector_search_index  Company rules for travel and expenses, dunning of customers, treasury and new suppliers
+to-eur             uc_function          Converts an amount in another currency to EUR
+supplier-contacts  table                Contact person, email, phone and address of each supplier
+cash-flow          table                Cash flow per month in EUR since January 2024
+files              volume               Invoices of suppliers as PDF, company rules as text, exchange rates
+> databricks supervisor-agents get-example supervisor-agents/d41f6a70-3e2b-4c19-a8f5-6b0c9e7d2135/examples/5f0c8a52-1b7e-4a30-9d64-2e8f7c1a9b03
+{
+  "example_id": "<uuid>",
+  "guidelines": [
+    "Convert the amount to EUR first, then compare it with the limit in the travel policy."
+  ],
+  "name": "supervisor-agents/<uuid>/examples/<uuid>",
+  "question": "Is a hotel for 180 USD per night allowed in Germany?"
+}
+> databricks supervisor-agents create-supervisor-agent cli-helper --description "Answers questions about policies" --instructions "Be brief." | grep -v endpoint_name
+{
+  "create_time": "<time>",
+  "creator": "alex.archer@bestrun.example",
+  "description": "Answers questions about policies",
+  "display_name": "cli-helper",
+  "experiment_id": "<id>",
+  "id": "<uuid>",
+  "instructions": "Be brief.",
+  "name": "supervisor-agents/<uuid>",
+  "supervisor_agent_id": "<uuid>"
+}
+> databricks supervisor-agents create-tool supervisor-agents/d41f6a70-3e2b-4c19-a8f5-6b0c9e7d2135 python-exec uc_function --description "Runs Python" --json '{"uc_function":{"name":"system.ai.python_exec"}}'
+{
+  "description": "Runs Python",
+  "id": "python-exec",
+  "name": "supervisor-agents/<uuid>/tools/python-exec",
+  "tool_id": "python-exec",
+  "tool_type": "uc_function",
+  "uc_function": {
+    "name": "system.ai.python_exec"
+  }
+}
+> databricks supervisor-agents update-tool supervisor-agents/d41f6a70-3e2b-4c19-a8f5-6b0c9e7d2135/tools/python-exec description uc_function --description "Runs Python code"
+{
+  "description": "Runs Python code",
+  "id": "python-exec",
+  "name": "supervisor-agents/<uuid>/tools/python-exec",
+  "tool_id": "python-exec",
+  "tool_type": "uc_function",
+  "uc_function": {
+    "name": "system.ai.python_exec"
+  }
+}
+> databricks supervisor-agents delete-tool supervisor-agents/d41f6a70-3e2b-4c19-a8f5-6b0c9e7d2135/tools/python-exec
+> databricks supervisor-agents get-tool supervisor-agents/d41f6a70-3e2b-4c19-a8f5-6b0c9e7d2135/tools/python-exec
+Error: Tool python-exec does not exist.
+[exit code 1]
+> databricks supervisor-agents get-permission-levels d41f6a70-3e2b-4c19-a8f5-6b0c9e7d2135
+{
+  "permission_levels": [
+    {
+      "description": "Can ask the supervisor agent through its endpoint and in the Playground",
+      "permission_level": "CAN_QUERY"
+    },
+    {
+      "description": "Can change the supervisor agent, its tools, examples and permissions",
+      "permission_level": "CAN_MANAGE"
+    }
+  ]
+}
+> databricks api post /api/2.0/ai-functions/ai-classify --json '{"content":"The parcel never arrived","labels":{"delivery":"Late or lost parcels","billing":"Payment questions"}}'
+{
+  "response": [
+    {
+      "value": "delivery"
+    }
+  ],
+  "error_message": null,
+  "metadata": {
+    "version": "2.1"
+  }
+}
+> databricks api post /api/2.0/ai-functions/ai-extract --json '{"content":"Invoice INV-77 of Nordic Tools over 1,250.00 EUR","schema":{"supplier":{"type":"string"},"total":{"type":"number"}}}'
+{
+  "response": {
+    "supplier": {
+      "value": "Nordic Tools"
+    },
+    "total": {
+      "value": 1250
+    }
+  },
+  "error_message": null,
+  "metadata": {
+    "version": "2.1"
+  }
+}
+> databricks api post /api/2.0/ai-functions/ai-extract --json '{"content":"x","schema":{}}'
+Error: schema is missing. Give a list of field names, or an object that maps each field to its type and description.
+[exit code 1]
+> databricks api get /api/2.0/ai-functions/batches
+Error: The AI Functions Asynchronous API is not turned on in this workspace. A workspace admin can turn it on on the page Previews.
+[exit code 1]

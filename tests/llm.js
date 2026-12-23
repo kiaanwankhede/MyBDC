@@ -78,4 +78,13 @@ test('the SQL agent', () => {
   [x] = agent(['Run: SELECT 1 AS result']); same(x, [['SELECT 1 AS result'], 'The result is **1**.']); [x] = agent(['Select everything from no.such.table']); has(x[1], /could not find \*\*no\.such\.table\*\*/); [x] = agent(['How many unicorns live in the castle per month?']); has(x[1], /none of them/);
 });
 
+test('fields and dates of a document', () => {
+  const inv = 'Alpine Bearings GmbH\n\nIndustriestrasse 14\n70565 Stuttgart, Germany\nVAT ID: DE811234567\n\nInvoice INV-2026-1001\n\nBill to:\nBestRun AG\n69190 Walldorf\n\nInvoice date | 12.11.2026\nPayment due | 12.12.2026\nTerms | 30 days net\n\nNet amount | 2,640.00 EUR\nVAT 19 % | 501.60 EUR\nTotal | 3,141.60 EUR'; const S = (type, description) => ({ type, description }); const take = (t, p, ask) => L.plain(L.take(t, L.schemaOf({ type: 'object', properties: p }), '', { used: new Set(), ask: ask || '' }));
+  const f = take(inv, { invoice_number: S('string'), supplier: S('string'), due_date: S('string', 'Look for "Payment due". Format DD.MM.YYYY'), days: S('integer', 'Look for the label "Terms"'), customer: S('string', 'The company below "Bill to:"'), total: S('number') }); same(f, { invoice_number: 'INV-2026-1001', supplier: 'Alpine Bearings GmbH', due_date: '12.12.2026', days: 30, customer: 'BestRun AG', total: 3141.6 });
+  same(take('Invoice INV-77 of Nordic Tools from 3 May 2026', { supplier: S('string') }), { supplier: 'Nordic Tools' }, 'a name without GmbH or Ltd'); same(take(inv, { due_date: S('string') }, 'Write dates like 4 December 2026'), { due_date: '12 December 2026' }, 'a date like the example');
+});
+test('questions in other languages', () => {
+  same(['Wie hoch war der Cashflow im November 2025?', 'Gibt es eine Regel für Hotels?', '¿Cuánto cuesta el hotel?', 'Quels fournisseurs sont en Inde ?', 'Which suppliers are in India?'].map(t => L.lang(t)), ['de', 'de', 'es', 'fr', 'en']); has(L.translate('Welche Lieferanten sind in Deutschland?', 'en', 'de'), /suppliers.*Germany/i); has(L.translate('Wie hoch war der Cashflow im November 2025?', 'en', 'de'), /cash flow.*November 2025/i);
+});
+
 const only = process.argv[2]; let bad = 0; for (const [n, f] of tests) if (!only || n.includes(only)) { try { f(); console.log('ok   ' + n); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + e.message.split('\n')[0]); } } console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
