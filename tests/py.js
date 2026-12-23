@@ -2,6 +2,7 @@
 // tests/py.txt holds notebooks (=== name), their cells (--- cell) and the expected output of each cell (--- result).
 // A cell with a part --- debug <lines> runs in the debugger with breakpoints at these lines. Then comes one step per line: go, over, in, out and
 // stop are the buttons, + 5 and - 5 set and remove a breakpoint, ? code goes to the debug console, error clicks Debug below the error.
+// A part --- job in place of a cell runs a job: files {name: text of a file or cells of a notebook}, prm (values for this run) and the settings.
 // Every notebook runs in a fresh copy of the app, cell by cell, also after an error. After an intended change:
 // node tests/py.js --write, then read the diff in git. Needs Playwright.
 // Python is loaded from the CDN that the app uses; MYBDC_PY=<address of a folder with Pyodide 0.27.7> uses a local copy.
@@ -19,7 +20,7 @@ const books = []; let part = null;
 fs.readFileSync(FILE, 'utf8').split('\n').forEach(l => {
   if (l.startsWith('=== ')) { books.push({ name: l.slice(4), cells: [] }); part = null; return; }
   const b = books[books.length - 1]; if (!b) return;
-  if (l === '--- cell') { b.cells.push({ src: [], want: [] }); part = 'src'; return; } if (l === '--- result') { part = 'want'; return; }
+  if (l === '--- cell' || l === '--- job') { b.cells.push({ src: [], want: [], job: l === '--- job' }); part = 'src'; return; } if (l === '--- result') { part = 'want'; return; }
   const c = b.cells[b.cells.length - 1]; if (l.startsWith('--- debug')) { c.at = l.slice(9).trim(); c.steps = []; part = 'steps'; return; }
   if (part) c[part].push(l);
 });
@@ -38,6 +39,19 @@ const runCell = async ([id, i, ran]) => {
     if (y.k === 'img') return `IMAGE of ${y.w || '?'} pixels`; if (y.k === 'html') return 'HTML ' + y.h.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300); if (y.k === 'md') return 'MARKDOWN ' + y.t;
     return y.k.toUpperCase() + (y.t ? ' ' + y.t : ''); });
   return [(c.run || {}).st || '-', ...L].join('\n');
+};
+
+// runs a job in the page and gives its task runs with what they printed
+const runJob = async src => {
+  const w = DX.ctx().ws; const home = DX.ob.home(w); const { files, prm, ...set } = JSON.parse(src.replace(/~\//g, DX.ob.path(w, home) + '/')); const L = [];
+  Object.entries(files).forEach(([n, v]) => Array.isArray(v) ? DX.nb.make(w, { p: home.id, n, lang: 'python', cells: v.map(t => DX.nb.cell(t)) }) : DX.wf.make(w, home.id, n, v));
+  const J = DX.jobs.make(w, { name: 'Test', ...set }); const R = DX.jobs.start(w, J, { k: 'ONE_TIME', prm }); await DX.jobs.wait(R); L.push(R.res);
+  for (const T of [...R.tasks].sort((a, b) => a.k.localeCompare(b.k) || (a.i || 0) - (b.i || 0) || a.a - b.a)) {
+    L.push(`${T.k}${T.i === undefined ? '' : ' ' + T.i}, attempt ${T.a}: ${T.res}${T.c ? ' ' + T.x : ''}`); const O = await DX.store.load('jo:' + T.id); if (!O) continue; const text = [];
+    for (const c of O.cells || (O.cell ? [O.cell] : [])) for (const y of (await DX.store.load(`nb:run${T.id}/${c.id}`) || [])) if (y.k === 'text' || y.k === 'err') text.push(y.k === 'err' ? `${y.n}: ${y.m}` : y.t.replace(/\n+$/, ''));
+    if (O.exit !== undefined) text.push('exit: ' + O.exit); text.join('\n').trim().split('\n').forEach(l => L.push('   ' + l));
+  }
+  return L.join('\n');
 };
 
 /* ---------- the debugger, used with the mouse and the keyboard ---------- */
@@ -77,8 +91,8 @@ async function book(browser, b, base) {
   try {
     if (process.env.MYBDC_PY) await p.addInitScript(u => { window.MYBDC_PY = u; }, process.env.MYBDC_PY);
     await p.goto(base + '#/dbx'); await p.click('#dUseMe'); await p.click('#dCont'); await p.click('#dSso'); await p.click('text=bestrun-ml'); await p.waitForTimeout(300);
-    const id = await p.evaluate(([cells, n]) => { const o = DX.nb.fresh(DX.ctx(), 0, '', { lang: 'python', n, cells: cells.map(t => DX.nb.cell(t)) }); return o.id; }, [b.cells.map(c => c.src), b.name]); await p.waitForTimeout(300);
-    const run = async (c, i) => { const log = c.steps ? await debug(p, id, i, c) : ''; return log + steady(await p.evaluate(runCell, [id, i, !!c.steps])); };
+    const id = await p.evaluate(([cells, n]) => { const o = DX.nb.fresh(DX.ctx(), 0, '', { lang: 'python', n, cells: cells.map(t => DX.nb.cell(t)) }); return o.id; }, [b.cells.map(c => c.job ? '' : c.src), b.name]); await p.waitForTimeout(300);
+    const run = async (c, i) => { if (c.job) return steady(await p.evaluate(runJob, c.src)); const log = c.steps ? await debug(p, id, i, c) : ''; return log + steady(await p.evaluate(runCell, [id, i, !!c.steps])); };
     for (let i = 0; i < b.cells.length; i++) b.cells[i].got = await Promise.race([run(b.cells[i], i), new Promise((ok, no) => setTimeout(() => no(new Error(`cell ${i + 1} did not finish in 90 seconds`)), 90000))]);
     if (bad.length) throw new Error('page error: ' + bad[0]);
   } catch (e) { b.err = e.message.split('\n')[0]; } finally { await ctx.close(); }
@@ -91,6 +105,6 @@ async function book(browser, b, base) {
     if (b.err) { bad++; console.log(`FAIL [${b.name}] ${b.err}`); }
     b.cells.forEach((c, i) => { cells++; if (c.got === undefined) return; if (write) { c.want = c.got; return; } if (c.got === c.want) return; bad++; const w = c.want.split('\n'); const g = c.got.split('\n'); const k = Math.max(0, g.findIndex((x, j) => x !== w[j])); console.log(`FAIL [${b.name}] cell ${i + 1}: ${c.src.split('\n')[0].slice(0, 100)}\n   expected: ${String(w[k]).slice(0, 220)}\n   result:   ${String(g[k]).slice(0, 220)}`); });
   });
-  if (write) { fs.writeFileSync(FILE, books.map(b => `=== ${b.name}\n` + b.cells.map(c => `--- cell\n${c.src}\n${c.steps ? ['--- debug' + (c.at ? ' ' + c.at : ''), ...c.steps].join('\n') + '\n' : ''}--- result\n${c.want}`).join('\n')).join('\n\n') + '\n'); console.log(`${cells} cells written`); process.exit(bad ? 1 : 0); }
+  if (write) { fs.writeFileSync(FILE, books.map(b => `=== ${b.name}\n` + b.cells.map(c => `--- ${c.job ? 'job' : 'cell'}\n${c.src}\n${c.steps ? ['--- debug' + (c.at ? ' ' + c.at : ''), ...c.steps].join('\n') + '\n' : ''}--- result\n${c.want}`).join('\n')).join('\n\n') + '\n'); console.log(`${cells} cells written`); process.exit(bad ? 1 : 0); }
   console.log(`${L.length} notebooks with ${cells} cells: ${bad ? bad + ' differences' : 'as expected'}`); process.exit(bad ? 1 : 0);
 })();

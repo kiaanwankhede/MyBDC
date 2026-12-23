@@ -23,6 +23,17 @@ const post = m => { seq++; self.postMessage({ ...m, seq }); };
 const flush = () => { if (!text) return; const t = text; text = ''; at = performance.now(); post({ t: 'out', k: { k: 'text', s: kind, t } }); };
 const say = (k, t) => { if (logs !== null) { logs += t; return; } if (k !== kind) { flush(); kind = k; } text += t; if (text.length > 16384 || performance.now() - at > 90) flush(); };
 
+/* ---------- downloads ---------- */
+// Two sessions that read the same file at the same moment can break each other's download in the cache of the browser, and Pyodide waits forever when its
+// program breaks off. So a file has a lock, it is there completely before the next session may have it, and a broken download starts again.
+const net = self.fetch.bind(self); const GONE = 'Python could not be loaded. Check the internet connection and run the cell again.'; let PYO = ''; let lost = null; const broken = new Promise((ok, no) => { lost = no; }); broken.catch(() => {});
+const whole = async (url, f) => { for (let i = 1; ; i++) { try { return await (self.navigator.locks ? navigator.locks.request('mybdc-py ' + url, f) : f()); } catch (e) { if (i === 4) throw e; await new Promise(r => setTimeout(r, 300 * i * i)); } } };
+self.fetch = (a, o) => {
+  const url = String((a && a.url) || a); if (!PYO || (o && o.method && o.method !== 'GET') || !(url.startsWith(PYO) || url.startsWith(BASE) || /\.whl($|[?#])/.test(url))) return net(a, o);
+  return whole(url, async () => { const r = await net(a, o); await r.clone().arrayBuffer(); return r; }).catch(e => { if (url.startsWith(PYO)) lost(new Error(GONE)); throw e; });
+};
+const script = url => whole(url, () => { importScripts(url); }).catch(() => { throw new Error(GONE); });
+
 /* ---------- a question to the page: the worker waits until the answer is there ---------- */
 const ask = body => {
   flush(); const n = ++no; let b = body; let late = 0; // a tab in the background is slow to answer
@@ -109,9 +120,9 @@ const pip = async line => {
 
 /* ---------- start and work ---------- */
 const init = async m => {
-  ID = m.id; BASE = m.base; importScripts(m.py + 'pyodide.js');
+  ID = m.id; BASE = m.base; PYO = m.py; await script(PYO + 'pyodide.js'); await script(PYO + 'pyodide.asm.js');
   const files = Promise.all(FILES.map(f => fetch(`${BASE}py/${f}?v=${m.v}`).then(r => { if (!r.ok) throw new Error(`${f} is missing (${r.status})`); return r.text(); })));
-  P = await loadPyodide({ indexURL: m.py, stdout: t => say('out', t + '\n'), stderr: t => say('err', t + '\n'), env: { HOME: '/home/spark', MPLBACKEND: 'module://dbruntime.mpl', PLOTLY_RENDERER: 'databricks', DATABRICKS_RUNTIME_VERSION: 'client.5.7', IS_SERVERLESS: 'TRUE', PYTHONDONTWRITEBYTECODE: '1', TZ: 'UTC' } });
+  P = await Promise.race([broken, loadPyodide({ indexURL: PYO, stdout: t => say('out', t + '\n'), stderr: t => say('err', t + '\n'), env: { HOME: '/home/spark', MPLBACKEND: 'module://dbruntime.mpl', PLOTLY_RENDERER: 'databricks', DATABRICKS_RUNTIME_VERSION: 'client.5.7', IS_SERVERLESS: 'TRUE', PYTHONDONTWRITEBYTECODE: '1', TZ: 'UTC' } })]);
   (await files).forEach((t, i) => { const p = '/mybdc/' + FILES[i]; P.FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); P.FS.writeFile(p, t); });
   ['/Volumes', '/Workspace', '/tmp', '/home/spark', '/root', '/local_disk0'].forEach(fileSystem);
   P.runPython("import sys\nsys.path.insert(0, '/mybdc')\nsys.dont_write_bytecode = True"); extra = [...(m.pkgs || [])];
@@ -120,7 +131,7 @@ const init = async m => {
   const args = L => L.map(x => (x[0] === '-' ? x : `"${x}"`)).join(' ');
   if ((m.deps || []).length) { logs = ''; let ok = false; try { ok = await pip('pip install ' + args(m.deps)); } catch (e) { logs += `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`; } const log = logs; logs = null; post({ t: 'env', ok, log, got: [...added.values()] }); added.clear(); extra = [...(m.pkgs || [])]; }
   if (extra.length) { logs = ''; try { await pip('pip install -q ' + args(extra)); } finally { logs = null; } }
-  KER = P.pyimport('_mybdc'); P.setInterruptBuffer(stopper); KER.boot(ask, say, t => { flush(); post({ t: 'out', k: JSON.parse(t) }); }, JSON.stringify({ cwd: m.cwd, root: m.root, env: m.env, tops: Object.keys(LIBS) })); post({ t: 'ready' });
+  KER = P.pyimport('_mybdc'); P.setInterruptBuffer(stopper); KER.boot(ask, say, t => { flush(); post({ t: 'out', k: JSON.parse(t) }); }, JSON.stringify({ cwd: m.cwd, root: m.root, env: m.env, argv: m.argv, tops: Object.keys(LIBS) })); post({ t: 'ready' });
   load(['numpy', 'pandas']).catch(() => {});
 };
 const cell = async m => {

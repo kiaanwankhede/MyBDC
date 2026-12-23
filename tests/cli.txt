@@ -19,6 +19,9 @@ Databricks Workspace:
 Compute:
   environments               Base environments with the libraries that many notebooks share
 
+Jobs:
+  jobs                       Jobs and their runs: create, change, start, repair and cancel them
+
 Identity and Access Management:
   current-user               The person who is signed in
   groups                     Groups of the workspace and their members
@@ -990,3 +993,216 @@ s.sh: line 2: nope: command not found
 {"error_code":401,"message":"Credential was not sent or was of an unsupported type for this API."}
 > curl -s -H "Authorization: Bearer $DATABRICKS_TOKEN" $DATABRICKS_HOST/api/2.0/secrets/scopes/list; echo
 {"scopes":[{"backend_type":"DATABRICKS","name":"sap-connections"}]}
+
+=== jobs
+> databricks jobs -h
+Jobs and their runs: create, change, start, repair and cancel them.
+
+Usage:
+  databricks jobs [command]
+
+Available Commands:
+  cancel-all-runs        Cancel all active runs of a job
+  cancel-run             Cancel the run of a job or of one task
+  create                 Create a job; its settings come with --json
+  delete                 Delete a job
+  delete-run             Delete a run that has finished
+  export-run             Get the notebook of a task run with its results, as HTML
+  get                    Show one job
+  get-permission-levels  List the permission levels that this kind of object has
+  get-permissions        Show who has which permission
+  get-run                Show one run with its tasks
+  get-run-output         Show what one task run gave: exit value, log or statements
+  list                   List jobs
+  list-runs              List runs, the newest first
+  repair-run             Run failed or chosen tasks of a finished run again
+  reset                  Replace all settings of a job; use update to change only some of them
+  run-now                Start a job and wait until the run has finished
+  set-permissions        Replace all permissions
+  submit                 Run tasks once without a job; they come with --json
+  update                 Add, change or remove single settings of a job
+  update-permissions     Add or change single permissions
+
+Flags:
+  -h, --help   help for jobs
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+
+Use "databricks jobs [command] --help" for more information about a command.
+> databricks jobs list
+<id>  Weekly data checks
+<id>  Cash flow preparation
+> databricks jobs list --name "weekly data checks" -o json | grep '"name"\|creator\|quartz\|pause'
+    "creator_user_name": "alex.archer@bestrun.example",
+      "name": "Weekly data checks",
+        "pause_status": "UNPAUSED",
+        "quartz_cron_expression": "0 0 4 ? * MON",
+> databricks jobs get 602718394455018 | grep 'task_key\|quartz\|timeout\|run_as\|performance'
+  "run_as_user_name": "sam.ito@bestrun.example",
+    "performance_target": "PERFORMANCE_OPTIMIZED",
+      "quartz_cron_expression": "0 0 5 * * ?",
+        "retry_on_timeout": false,
+        "task_key": "prepare_time_series",
+        "timeout_seconds": 0,
+        "task_key": "cluster_companies",
+        "timeout_seconds": 600,
+            "task_key": "prepare_time_series"
+        "task_key": "net_per_company",
+        "timeout_seconds": 0,
+            "task_key": "prepare_time_series"
+        "task_key": "check_net_cash_flow",
+        "timeout_seconds": 0,
+    "timeout_seconds": 3600,
+> databricks jobs get 1
+Error: Job 1 does not exist.
+[exit code 1]
+> databricks jobs create --json '{"name":"Counts","parameters":[{"name":"table","default":"samples.bakehouse.sales_franchises"}],"tasks":[{"task_key":"count","sql_task":{"warehouse_id":"50062d16c02d62e7","query":{"query_id":"91c4e7da-6b02-4f38-9d7e-35a0b8f1c264"},"parameters":{"table":"{{job.parameters.table}}"}}},{"task_key":"enough","depends_on":[{"task_key":"count"}],"condition_task":{"op":"GREATER_THAN","left":"{{tasks.count.output.first_row.row_count}}","right":"10"}},{"task_key":"again","depends_on":[{"task_key":"enough","outcome":"true"}],"run_job_task":{"job_id":1}}]}'
+Error: Job 1 does not exist.
+[exit code 1]
+> databricks jobs create --json '{"name":"Counts","tasks":[{"task_key":"count","sql_task":{"warehouse_id":"50062d16c02d62e7"}}]}'
+Error: The sql_task of "count" needs exactly one of query, file, alert.
+[exit code 1]
+> databricks jobs create --json '{"name":"Counts","tasks":[{"task_key":"a","depends_on":[{"task_key":"b"}],"condition_task":{"op":"EQUAL_TO","left":"1","right":"1"}}]}'
+Error: The task "a" depends on "b", but the job has no task with this key.
+[exit code 1]
+> JOB=$(databricks jobs create --json '{"name":"Counts","parameters":[{"name":"table","default":"no_such_table"}],"tasks":[{"task_key":"count","sql_task":{"warehouse_id":"50062d16c02d62e7","query":{"query_id":"91c4e7da-6b02-4f38-9d7e-35a0b8f1c264"},"parameters":{"table":"{{job.parameters.table}}"}}},{"task_key":"enough","depends_on":[{"task_key":"count"}],"condition_task":{"op":"GREATER_THAN","left":"{{tasks.count.output.first_row.row_count}}","right":"10"}}]}' | grep -o '[0-9]\{10,\}'); databricks jobs get $JOB | grep -v time
+{
+  "creator_user_name": "alex.archer@bestrun.example",
+  "job_id": <id>,
+  "run_as_user_name": "alex.archer@bestrun.example",
+  "settings": {
+    "email_notifications": {},
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "Counts",
+    "parameters": [
+      {
+        "default": "no_such_table",
+        "name": "table"
+      }
+    ],
+    "performance_target": "PERFORMANCE_OPTIMIZED",
+    "queue": {
+      "enabled": true
+    },
+    "tasks": [
+      {
+        "email_notifications": {},
+        "run_if": "ALL_SUCCESS",
+        "sql_task": {
+          "parameters": {
+            "table": "{{job.parameters.table}}"
+          },
+          "query": {
+            "query_id": "<uuid>"
+          },
+          "warehouse_id": "<hex>"
+        },
+        "task_key": "count",
+        "webhook_notifications": {}
+      },
+      {
+        "condition_task": {
+          "left": "{{tasks.count.output.first_row.row_count}}",
+          "op": "GREATER_THAN",
+          "right": "10"
+        },
+        "depends_on": [
+          {
+            "task_key": "count"
+          }
+        ],
+        "email_notifications": {},
+        "run_if": "ALL_SUCCESS",
+        "task_key": "enough",
+        "webhook_notifications": {}
+      }
+    ],
+    "webhook_notifications": {}
+  }
+}
+> databricks jobs run-now $JOB > out.txt; echo $?; grep 'result_state\|state_message\|task_key' out.txt
+0
+    "result_state": "FAILED",
+    "state_message": "Task count failed: [TABLE_OR_VIEW_NOT_FOUND] The table or view `no_such_table` cannot be found. Verify the spelling and correctness of the schema and catalog.",
+        "result_state": "FAILED",
+        "state_message": "Workload failed, see run output for details",
+      "task_key": "count",
+          "task_key": "count"
+        "result_state": "UPSTREAM_FAILED",
+        "state_message": "The task did not run, because a task before it failed.",
+      "task_key": "enough",
+> RUN=$(databricks jobs list-runs --job-id $JOB -o json | grep '"run_id"' | head -1 | grep -o '[0-9]\{10,\}'); databricks jobs get-run $RUN | grep 'result_state\|"code"\|run_type\|run_name\|trigger"'
+  "run_name": "Counts",
+  "run_type": "JOB_RUN",
+    "result_state": "FAILED",
+      "code": "RUN_EXECUTION_ERROR",
+        "result_state": "FAILED",
+          "code": "RUN_EXECUTION_ERROR",
+        "result_state": "UPSTREAM_FAILED",
+          "code": "SKIPPED",
+  "trigger": "ONE_TIME"
+> databricks jobs repair-run --json "{\"run_id\":$RUN,\"rerun_all_failed_tasks\":true,\"job_parameters\":{\"table\":\"samples.bakehouse.sales_franchises\"}}" > /dev/null; databricks jobs get-run $RUN | grep 'result_state"\|attempt_number\|outcome'
+    "result_state": "SUCCESS",
+      "attempt_number": 1,
+        "result_state": "SUCCESS",
+      "attempt_number": 1,
+        "outcome": "true",
+        "result_state": "SUCCESS",
+> databricks jobs list-runs --job-id $JOB
+Job ID           Run ID           Result State  URL
+<id>  <id>  SUCCESS       https://dbc-ec594ced-c4db.cloud.databricks.example/jobs/<id>/runs/<id>?o=<id>
+> databricks jobs update --json "{\"job_id\":$JOB,\"new_settings\":{\"name\":\"Counts of a table\",\"max_concurrent_runs\":2,\"tags\":{\"team\":\"cash\"}}}"; databricks jobs get $JOB | grep '"name"\|max_conc\|team'
+    "max_concurrent_runs": 2,
+    "name": "Counts of a table",
+        "name": "table"
+      "team": "cash"
+> databricks jobs reset --json "{\"job_id\":$JOB,\"new_settings\":{\"name\":\"Only a check\",\"tasks\":[{\"task_key\":\"one\",\"condition_task\":{\"op\":\"EQUAL_TO\",\"left\":\"1\",\"right\":\"1\"}}]}}"; databricks jobs get $JOB | grep '"name"\|max_conc\|task_key'
+    "max_concurrent_runs": 1,
+    "name": "Only a check",
+        "task_key": "one",
+> databricks jobs submit --json '{"run_name":"Once","tasks":[{"task_key":"one","condition_task":{"op":"LESS_THAN","left":"2","right":"10"}}]}' | grep 'run_name\|run_type\|result_state"\|outcome'
+  "run_name": "Once",
+  "run_type": "SUBMIT_RUN",
+    "result_state": "SUCCESS",
+        "outcome": "true",
+        "result_state": "SUCCESS",
+> databricks jobs update-permissions $JOB --json '{"access_control_list":[{"group_name":"data-scientists","permission_level":"CAN_MANAGE_RUN"}]}' | grep '_name\|permission_level'
+          "permission_level": "IS_OWNER"
+      "display_name": "Alex Archer",
+      "user_name": "alex.archer@bestrun.example"
+          "permission_level": "CAN_MANAGE_RUN"
+      "group_name": "data-scientists"
+          "permission_level": "CAN_MANAGE"
+      "group_name": "admins"
+> databricks jobs get-permission-levels $JOB
+{
+  "permission_levels": [
+    {
+      "description": "Can view",
+      "permission_level": "CAN_VIEW"
+    },
+    {
+      "description": "Can start and stop runs",
+      "permission_level": "CAN_MANAGE_RUN"
+    },
+    {
+      "description": "Can manage, also the permissions",
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "description": "Is the owner",
+      "permission_level": "IS_OWNER"
+    }
+  ]
+}
+> databricks jobs delete $JOB; databricks jobs get $JOB
+Error: Job <id> does not exist.
+[exit code 1]
+> databricks jobs delete-run 1
+Error: Run 1 does not exist.
+[exit code 1]

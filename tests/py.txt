@@ -467,6 +467,47 @@ except NameError as e:
 ok
 name 'X' is not defined
 
+=== a job with notebooks and scripts
+--- job
+{
+  "files": {
+    "load": ["dbutils.widgets.text('country', 'US')\nn = spark.sql('SELECT count(*) AS n FROM samples.bakehouse.sales_franchises WHERE country = :c', args={'c': dbutils.widgets.get('country')}).first().n\nprint(dbutils.widgets.get('country'), n)", "dbutils.jobs.taskValues.set('rows', n)\ndbutils.notebook.exit(f'{n} rows')"],
+    "flaky": ["import os\nmark = '/Volumes/bestrun_ml/default/files/once.txt'\nif not os.path.exists(mark):\n    open(mark, 'w').write('x')\n    raise ValueError('only the first time')\nprint('fine now')"],
+    "parent": ["print(dbutils.notebook.run('./load', 60, {'country': 'Japan'}))", "print(dbutils.jobs.taskValues.get(taskKey='load', key='rows'), dbutils.jobs.taskValues.get('load', 'nothing', default='-'))"],
+    "report.py": "import argparse, os, sys\np = argparse.ArgumentParser()\np.add_argument('--item')\np.add_argument('--rows', type=int)\na = p.parse_args()\nprint(a.item, a.rows + 1, os.environ.get('APP_ENV'))\nif a.item == 'b':\n    print('no such item', file=sys.stderr)\n    sys.exit(3)\n"
+  },
+  "prm": { "country": "Japan" },
+  "parameters": [{ "name": "country", "default": "US" }],
+  "environment_variables": [{ "environment_variables_key": "test", "spec": { "variables": { "APP_ENV": "test" } } }],
+  "tasks": [
+    { "task_key": "load", "notebook_task": { "notebook_path": "~/load" } },
+    { "task_key": "enough", "depends_on": [{ "task_key": "load" }], "condition_task": { "op": "GREATER_THAN_OR_EQUAL", "left": "{{tasks.load.values.rows}}", "right": "1" } },
+    { "task_key": "each", "depends_on": [{ "task_key": "enough", "outcome": "true" }], "for_each_task": { "inputs": "[\"a\", \"b\"]", "concurrency": 1, "task": { "task_key": "report", "environment_variables_key": "test", "spark_python_task": { "python_file": "~/report.py", "parameters": ["--item", "{{input}}", "--rows", "{{tasks.load.values.rows}}"] } } } },
+    { "task_key": "flaky", "max_retries": 1, "notebook_task": { "notebook_path": "~/flaky" } },
+    { "task_key": "parent", "depends_on": [{ "task_key": "load" }, { "task_key": "flaky" }], "notebook_task": { "notebook_path": "~/parent" } }
+  ]
+}
+--- result
+FAILED
+each, attempt 0: FAILED
+enough, attempt 0: SUCCESS true
+flaky, attempt 0: FAILED
+   ValueError: only the first time
+flaky, attempt 1: SUCCESS
+   fine now
+load, attempt 0: SUCCESS
+   Japan 8
+   exit: 8 rows
+parent, attempt 0: SUCCESS
+   8 rows
+   8 -
+report 0, attempt 0: SUCCESS
+   a 9 test
+report 1, attempt 0: FAILED
+   b 9 test
+   no such item
+   SystemExit: 3
+
 === the debugger
 --- cell
 def add(a, b):
@@ -636,8 +677,8 @@ TABLE date:date | value:double
 2024-06-01 | 2.75329235E7
 ... 36 rows
 TABLE version:bigint | timestamp:timestamp | userName:string | operation:string | operationMetrics:map<string,string>
-1 | 2026-12-22T23:14:38.698+00:00 | alex.archer@bestrun.example | CREATE OR REPLACE TABLE AS SELECT | {"numFiles":"1","numOutputRows":"36","numOutputBytes":"1301","executionTimeMs":"424"}
-0 | 2026-10-06T09:12:00.000+00:00 | alex.archer@bestrun.example | CREATE OR REPLACE TABLE AS SELECT | {"numFiles":"1","numOutputRows":"36","numOutputBytes":"3468"}
+1 | <time> | alex.archer@bestrun.example | CREATE OR REPLACE TABLE AS SELECT | {"numFiles":"1","numOutputRows":"36","numOutputBytes":"1301","executionTimeMs":"<ms>"}
+0 | <time> | alex.archer@bestrun.example | CREATE OR REPLACE TABLE AS SELECT | {"numFiles":"1","numOutputRows":"36","numOutputBytes":"3468"}
 IMAGE of 848 pixels
 --- cell
 %run "/Workspace/Project_Artifacts/Company Code Clustering"

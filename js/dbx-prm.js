@@ -48,6 +48,8 @@
     const y = x[0] === '$' ? dynOne(x.slice(1), t === 'TIMESTAMP') : okD(x, t === 'TIMESTAMP'); if (!y) return { err: t === 'DATE' ? 'Use the format YYYY-MM-DD.' : 'Use the format YYYY-MM-DD HH:MM:SS.' }; return t === 'DATE' ? { v: F.parseD(y), t: 'date' } : { v: F.parseT(y), t: 'timestamp' }; };
   const one = p => { const v = val(p); if (p.w === 'range') { const r = typeof v === 'string' && v[0] === '$' ? dynTwo(v.slice(1), p.t === 'TIMESTAMP') : v; if (!r || !r.a || !r.b) return { err: 'Choose the first and the last day.' }; const a = conv(r.a, p.t); const b = conv(r.b, p.t); return a.err || b.err ? { err: a.err || b.err } : { v: { min: a.v, max: b.v }, t: `struct<min:${a.t},max:${b.t}>` }; } if (p.w === 'multi') return { v: Array.isArray(v) ? v.join(',') : String(v ?? ''), t: 'string' }; return conv(v, p.t); };
   PM.values = q => { const out = {}; const err = {}; (q.prm || []).forEach(p => { const x = one(p); if (x.err) err[p.n] = x.err; else out[p.n] = { v: x.v, t: x.t }; }); return { p: out, err }; };
+  // the value of a parameter that comes as a text, for example from a job
+  PM.fromText = (p, s) => { if (p.w === 'multi') return s.split(','); if (p.w !== 'range') return s; const m = /^\s*(\S.*?)\s*(?:,|\.\.| to )\s*(\S.*?)\s*$/.exec(s); return m ? { a: m[1], b: m[2] } : p.v; };
   PM.shown = p => { const v = val(p); return p.w === 'range' ? typeof v === 'string' ? dynName(v) : v ? `${v.a} to ${v.b}` : '' : typeof v === 'string' && v[0] === '$' && isD(p.t) ? dynName(v) : Array.isArray(v) ? v.join(', ') : String(v ?? ''); };
   PM.dynamic = q => (q.prm || []).some(p => { const v = val(p); return isD(p.t) && typeof v === 'string' && v[0] === '$'; });
 

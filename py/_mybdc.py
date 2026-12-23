@@ -278,9 +278,12 @@ def run(cell, src, opts):
             reload()
         if dbg:
             dbg.on()
-        src = _cell_magic(src)
-        if src is not None:
-            _exec(read(src, name), name)
+        if state.get("script"):
+            _exec(ast.parse(src, name), name)
+        else:
+            src = _cell_magic(src)
+            if src is not None:
+                _exec(read(src, name), name)
         if dbg:
             dbg.off()
         figures()
@@ -295,6 +298,8 @@ def run(cell, src, opts):
             dbg.off()
         if (type(e).__module__, type(e).__name__) in (("pyspark._rt", "Stop"), ("_dbg", "Quit")):
             res = {"st": "stop"}
+        elif state.get("script") and isinstance(e, SystemExit) and e.code in (None, 0):
+            res = {"st": "ok"}
         else:
             res = {"st": "err", **error(e)}
             _close()
@@ -339,13 +344,13 @@ def after(cell, opts):
 
 def _exec(tree, name):
     last = None
-    if tree.body and isinstance(tree.body[-1], ast.Expr):
+    if tree.body and isinstance(tree.body[-1], ast.Expr) and not state.get("script"):
         last = tree.body.pop()
         text = linecache.getlines(name)
         if text and "".join(text[last.lineno - 1:last.end_lineno]).split("#")[0].rstrip().endswith(";"):
             tree.body.append(last)
             last = None
-    flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
+    flags = 0 if state.get("script") else ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
     if tree.body:
         _go(compile(tree, name, "exec", flags))
     if last is not None:
@@ -991,7 +996,10 @@ def boot(ask_, out_, show_, info):
     state["tops"] = o.get("tops") or []
     state["cwd"] = o.get("cwd") or "/"
     os.environ.update({k: str(v) for k, v in (o.get("env") or {}).items()})
-    sys.argv = ["db_ipykernel_launcher.py"]
+    sys.argv = list(o.get("argv") or ["db_ipykernel_launcher.py"])
+    state["script"] = bool(o.get("argv"))  # a Python file as the task of a job: no magic commands, no value of the last line
+    if state["script"]:
+        ns["__file__"] = sys.argv[0]
     sys.version = "3.12.3 (main, Nov  6 2025, 13:44:16) [GCC 13.3.0]"
     _proc.install()
     _tune.install()

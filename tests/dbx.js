@@ -315,4 +315,78 @@ module.exports = test => {
     // a smaller tolerance shows more deviations
     await d.fill('#pv-tolerance', '5'); await p.keyboard.press('Enter'); await h.wait(300); await run(); await d.same(+(await last()).split(' ')[3] > 20, true, 'more deviations with a tolerance of 5 percent');
   });
+
+  // jobs: the settings of a job in short, and waiting for the end of its newest run
+  const job = (p, name, tasks, more = {}) => p.evaluate(([name, tasks, more]) => { const w = DX.ctx().ws; const J = DX.jobs.make(w, { name, tasks, ...more }); save(); return J.id; }, [name, tasks, more]);
+  const ended = async (h, p, id, n = 1) => { for (let i = 0; i < 120; i++) { if (await p.evaluate(([id, n]) => { const J = DX.jobs.get(DX.ctx().ws, id); return J.runs.length >= n && J.runs.every(DX.jobs.final); }, [id, n])) { await h.wait(350); return; } await h.wait(150); } throw new Error('the run of the job does not end'); };
+  const ways = (p, id, k = 0) => p.evaluate(([id, k]) => { const R = DX.jobs.get(DX.ctx().ws, id).runs[k]; return `${R.res} | ${R.tasks.filter((t, i, l) => !l.slice(i + 1).some(x => x.k === t.k && x.i === t.i)).map(t => `${t.k} ${t.res}${t.c ? ' ' + t.x : ''}`).join(', ')}`; }, [id, k]);
+  const SQL1 = { task_key: 'age', sql_task: { query: { query_id: '2f6d0b8e-4c17-4a93-b0d5-8e1a7c3f5b26' }, warehouse_id: '50062d16c02d62e7' } }; const ROWS = { query: { query_id: '91c4e7da-6b02-4f38-9d7e-35a0b8f1c264' }, warehouse_id: '50062d16c02d62e7' };
+
+  dbx('jobs: list, runs and the outputs of the sample jobs', async (d, h, p) => {
+    await d.start('jobs'); await d.has('Weekly data checks', '.main'); await d.has('Cash flow preparation', '.main'); await d.fill('#jbQ', 'weekly'); await h.wait(300); await d.not('Cash flow preparation', '.main tbody'); await d.fill('#jbQ', ''); await h.wait(300);
+    // the runs of all jobs, only the successful ones
+    await d.go('jobs/runs'); await d.has('Run status'); const all = await p.$$eval('.main tbody tr', l => l.length); await d.same(all > 2, true, 'rows of the runs'); await d.pick('#jr_st', 'Succeeded'); await p.keyboard.press('Escape'); await h.wait(300); await d.same(await p.$$eval('.main tbody tr', l => l.length > 0 && l.every(r => /Succeeded/.test(r.innerText))), true, 'only successful runs');
+    // the newest run of the weekly job: the way through If/else, the statements of a query, the iterations
+    await d.go('jobs/738205561904417/runs'); await h.wait(500); const run = await p.evaluate(() => { const w = DX.ctx().ws; return DX.jobs.runs(w, DX.jobs.get(w, '738205561904417')).find(r => r.res === 'SUCCESS').id; }); await d.go(`jobs/738205561904417/runs/${run}`); await h.wait(600); await d.has('data_is_fresh', '.main'); await d.has('count_rows', '.main');
+    await d.tab('List'); await d.has('newest_posting', '.main'); await d.tab('Timeline'); await d.has('group_companies', '.main'); await d.tab('Graph'); await h.wait(300);
+    await p.click('.dgpn[data-k="n-newest_posting"] .jbrc'); await h.wait(700); await d.has('days_old', '.main'); await d.hash('/runs/'); await p.goBack(); await h.wait(600); await p.click('.dgpn[data-k="n-count_rows"] .jbrc'); await h.wait(700); await d.has('company_code_clusters', '.main');
+    // the output of a notebook task and the statements of a run in the query history
+    const nb = await p.evaluate(() => { const w = DX.ctx().ws; const J = DX.jobs.get(w, '602718394455018'); const R = DX.jobs.runs(w, J).find(r => r.res === 'SUCCESS'); return [R.id, R.tasks.find(t => t.k === 'prepare_time_series').id]; }); await d.go(`jobs/602718394455018/runs/${nb[1]}`); await p.waitForSelector('[id^="ce-"]', { timeout: 15000 }); await d.has('prepared_cash_flow_time_series', '.main');
+    await d.go(`sql/history?run=${nb[0]}`); await h.wait(500); await d.has('SELECT', '.main tbody');
+    await d.same(await d.sql("SELECT count(DISTINCT job_id) >= 3, count(*) > 100, count(*) FILTER (WHERE result_state = 'SUCCEEDED') > 80 FROM system.lakeflow.job_run_timeline"), '[[true,true,true]]', 'the runs in the system tables');
+  });
+
+  dbx('jobs: a new job by hand with a query, If/else and For each', async (d, h, p) => {
+    await d.start('jobs', { wh: true }); await d.click('#jbNew'); await d.item('Job'); await h.wait(500); const id = await p.evaluate(() => DX.ctx().parts[0]); await d.click('#jbTitle'); await d.fill('#jbName', 'Checks by hand'); await p.keyboard.press('Enter'); await h.wait(250);
+    await p.click('.jbti [data-kind="sql_task"]'); await h.wait(400); await d.fill('#jtName', 'age'); await p.click('#jtPath'); await h.wait(250); await p.click('.dso:has-text("Age of the cash flow data")'); await h.wait(200); await d.click('#jtSave'); await h.wait(300);
+    const add = async k => { await d.click('#jtAdd'); await p.click(`.dlayer [data-kind="${k}"], .dpop [data-kind="${k}"]`); await h.wait(300); };
+    await add('condition_task'); await d.fill('#jtName', 'fresh'); await d.fill('#jtLeft', '{{tasks.age.output.first_row.days_old}}'); await p.click('#jtOp'); await h.wait(150); await p.click('.dso >> text="<"').catch(() => p.click('.dso >> nth=3')); await h.wait(150); await d.fill('#jtRight', '100000'); await d.click('#jtSave'); await h.wait(300);
+    await d.has('fresh', '.jbgg'); await d.click('#jtAdd'); await d.esc(); await d.esc();
+    // the last task runs once for every value; it is added with the settings text, the rest was done with the mouse
+    await p.evaluate(([id, R]) => { const w = DX.ctx().ws; const J = DX.jobs.get(w, id); const s = DX.jobs.pub(J); const T = { task_key: 'counts', depends_on: [{ task_key: 'fresh', outcome: 'true' }], for_each_task: { inputs: '["samples.bakehouse.sales_franchises","samples.nyctaxi.trips"]', concurrency: 2, task: { task_key: 'one_table', sql_task: { ...R, parameters: { table: '{{input}}' } } } } }; DX.jobs.reset(w, J, { ...s, tasks: [...s.tasks, T] }); delete DX.jobs.ed[id]; save(); render(); }, [id, ROWS]); await h.wait(400);
+    await d.click('#jbRun'); await ended(h, p, id); await d.same(await ways(p, id), 'SUCCESS | age SUCCESS, fresh SUCCESS true, counts SUCCESS, one_table SUCCESS, one_table SUCCESS', 'the run');
+    const R = await p.evaluate(id => DX.jobs.get(DX.ctx().ws, id).runs[0].id, id); await d.go(`jobs/${id}/runs/${R}`); await h.wait(600); await d.has('Succeeded', '.main'); await p.click('.dgpn[data-k="n-counts"] .jbrc'); await h.wait(700); await d.has('samples.nyctaxi.trips', '.main');
+    await d.same(await d.sql(`SELECT count(*), count(DISTINCT task_key) FROM system.lakeflow.job_task_run_timeline WHERE job_id = '${id}'`), '[[5,4]]', 'the task runs in the system tables');
+  });
+
+  dbx('jobs: triggers, parameters, notifications, tags, permissions, clone and delete', async (d, h, p) => {
+    await d.start('jobs'); const id = await job(p, 'All dialogs', [SQL1], { parameters: [{ name: 'region', default: 'eu' }] }); await d.go(`jobs/${id}/tasks`); await h.wait(300);
+    const set = f => p.evaluate(([id, f]) => { const s = DX.jobs.pub(DX.jobs.get(DX.ctx().ws, id)); return JSON.stringify(s[f] === undefined ? null : s[f]); }, [id, f]); const opt = async (sel, t) => { await p.click(sel); await h.wait(200); await p.locator('.dpop .dso', { hasText: t }).first().click(); await h.wait(150); };
+    // a schedule, a file arrival and what the dialog refuses
+    await d.click('#jdTrg'); await opt('#jyType', 'File arrival'); await d.click('#jyTrgOk'); await d.has('Enter', '.ddlg'); await d.fill('#jyUrl', '/Volumes/bestrun_ml/default/files/invoices/'); await d.click('#jyTest'); await h.wait(400); await d.click('#jyTrgOk'); await h.wait(300); await d.same(JSON.parse(await set('trigger')).file_arrival.url, '/Volumes/bestrun_ml/default/files/invoices/', 'the address of the trigger'); await d.click('#jdTrg'); await opt('#jyType', 'Scheduled'); await d.click('#jyTrgOk'); await h.wait(300); await d.same(await p.evaluate(id => DX.jobs.get(DX.ctx().ws, id).set.triggers.length, id), 2, 'two triggers');
+    // parameters, tags, messages, limits, description
+    await d.click('#jdPrm'); await d.click('#jyPAdd'); await d.fill('#jyPK1', 'day'); await d.fill('#jyPV1', '{{job.trigger.time.iso_date}}'); await d.click('#jyPrmOk'); await d.same(JSON.parse(await set('parameters')).map(x => x.name).join(), 'region,day', 'the parameters');
+    await d.click('#jdTag'); await d.fill('#jyTK0', 'team'); await d.fill('#jyTV0', 'treasury'); await d.click('#jyTagOk'); await d.same(await set('tags'), '{"team":"treasury"}', 'the tags'); await d.click('#jdNote'); await d.click('#jyEv0-failure'); await d.click('#jyNoteOk'); await d.same(await set('email_notifications'), '{"on_failure":["alex.archer@bestrun.example"]}', 'the messages');
+    await d.click('#jdLim'); await d.fill('#jyWarn0', '10m'); await d.fill('#jyOut0', '1h'); await d.click('#jyLimOk'); await d.same(await set('timeout_seconds'), '3600', 'the timeout'); await d.click('#jdDesc'); await d.fill('#jyDesc', 'Tries **every** dialog.'); await d.click('#jyDescOk'); await d.has('Tries **every** dialog.');
+    // permissions, a copy, deleting
+    await d.click('#jdAcl'); await p.click('#shWho'); await h.wait(150); await p.locator('.dpop input').first().fill('Dana'); await h.wait(200); await p.locator('.dpop .dso').first().click(); await opt('#shLvl', 'Can Manage Run'); await p.locator('.ddlg button', { hasText: /^Add$/ }).click(); await h.wait(250); await d.has('Dana Cole', '.ddlg'); await d.esc();
+    await d.click('#jbKebab'); await d.item('Clone job'); await d.click('#dOk'); await h.wait(400); await d.has('All dialogs', 'h1'); const c = await p.evaluate(() => DX.ctx().parts[0]); await d.same(c !== id, true, 'a new job'); await d.same(await p.evaluate(c => DX.jobs.get(DX.ctx().ws, c).set.triggers.every(t => t.pause_status === 'PAUSED'), c), true, 'the triggers of the copy are paused');
+    await d.click('#jbKebab'); await d.item('Delete job'); await d.click('#dYes'); await h.wait(300); await d.same(await p.evaluate(c => !DX.jobs.get(DX.ctx().ws, c), c), true, 'the copy is deleted');
+  });
+
+  dbx('jobs: settings as YAML with checks, other code views', async (d, h, p) => {
+    await d.start('jobs'); const J = '738205561904417'; await d.go(`jobs/${J}/tasks`); await h.wait(300); await d.click('#jbKebab'); await d.item('Edit as YAML'); await h.wait(900); const K = 'jy-' + J;
+    const sub = (a, b) => p.evaluate(([k, a, b]) => { const v = DX.codeOf(k); const i = v.state.doc.toString().indexOf(a); if (i < 0) throw new Error('not in the text: ' + a); v.dispatch({ changes: { from: i, to: i + a.length, insert: b } }); }, [K, a, b]);
+    await sub('concurrency: 2', 'concurency: 2'); await h.wait(700); await d.has('concurency', '.jcdq'); await d.has('Line ', '.jcdq'); await sub('concurency: 2', 'concurrency: 3'); await sub('default: "60"', 'default: 1.10'); await h.wait(700); await d.click('#jcSave'); await h.wait(400);
+    await d.same(await p.evaluate(j => { const s = DX.jobs.get(DX.ctx().ws, j).set; return JSON.stringify([s.parameters[0].default, s.tasks.find(t => t.for_each_task).for_each_task.concurrency]); }, J), '["1.10",3]', 'the saved values');
+    await p.evaluate(j => { const w = DX.ctx().ws; DX.jobs.asCode(w, DX.jobs.get(w, j)); }, J); await h.wait(600); await d.click('.jcdh ~ * >> text="Python"'); await h.wait(300); await d.same(await p.evaluate(k => /jobs\.create\(/.test(DX.codeOf(k).state.doc.toString()), 'jyv-' + J), true, 'the Python text'); await d.click('.jcdh ~ * >> text="JSON"'); await h.wait(300); await d.same(await p.evaluate(k => JSON.parse(DX.codeOf(k).state.doc.toString()).name, 'jyv-' + J), 'Weekly data checks', 'the JSON text');
+  });
+
+  dbx('jobs: a failed run, repair with another value, backfill, cancel', async (d, h, p) => {
+    await d.start('jobs', { wh: true }); const id = await job(p, 'Repair me', [{ task_key: 'count', sql_task: { ...ROWS, parameters: { table: '{{job.parameters.table}}' } } }, { ...SQL1, depends_on: [{ task_key: 'count' }] }, { task_key: 'warn', run_if: 'AT_LEAST_ONE_FAILED', depends_on: [{ task_key: 'count' }], condition_task: { op: 'EQUAL_TO', left: '1', right: '1' } }], { parameters: [{ name: 'table', default: 'no_such_table' }] });
+    await d.go(`jobs/${id}/tasks`); await d.click('#jbRun'); await ended(h, p, id); await d.same(await ways(p, id), 'FAILED | count FAILED, age UPSTREAM_FAILED, warn SUCCESS true', 'the failed run');
+    const run = await p.evaluate(id => DX.jobs.get(DX.ctx().ws, id).runs[0].id, id); await d.go(`jobs/${id}/runs/${run}`); await h.wait(500); await d.has('no_such_table'); await d.click('#jrRep'); await h.wait(200); await d.click('#jyE-table'); await d.fill('#jyV-table', 'samples.bakehouse.sales_franchises'); await d.click('#jyRepOk'); await h.wait(700); await ended(h, p, id); await d.same(await ways(p, id), 'SUCCESS | count SUCCESS, age SUCCESS, warn EXCLUDED', 'the repaired run');
+    await d.same(await d.sql(`SELECT result_state FROM system.lakeflow.job_run_timeline WHERE job_id = '${id}' ORDER BY period_start_time`), '[["FAILED"],["SUCCEEDED"]]', 'both parts of the run in the system table');
+    // three days at once, then a run that is stopped while the warehouse starts
+    await d.go(`jobs/${id}/tasks`); await d.click('#jbRunM'); await d.item('Run backfill'); await d.click('#jyE-table'); await d.fill('#jyV-table', 'samples.nyctaxi.trips'); await d.fill('#jyBn', '3'); await d.click('#jyBackOk'); await h.wait(500); await ended(h, p, id, 4); await d.same(await p.evaluate(id => DX.jobs.get(DX.ctx().ws, id).runs.filter(r => r.back && r.res === 'SUCCESS').length, id), 3, 'the runs of the backfill');
+    const c = await p.evaluate(id => { const w = DX.ctx().ws; const J = DX.jobs.get(w, id); DX.wh.stop(w, DX.wh.def(w)); const R = DX.jobs.start(w, J, { k: 'ONE_TIME' }); save(); return R.id; }, id); await d.go(`jobs/${id}/runs/${c}`); await h.wait(300); await d.click('#jrStop'); await p.click('#dYes', { timeout: 1000 }).catch(() => {}); await ended(h, p, id, 5); await d.has('Canceled', '.main');
+  });
+
+  dbx('jobs: a notebook runs on a schedule and shows its last run', async (d, h, p) => {
+    await d.start('workspace', { wh: true }); await p.evaluate(() => { const c = DX.ctx(); const o = DX.nb.fresh(c, 0, '', { lang: 'sql', n: 'Daily rows', cells: [DX.nb.cell('SELECT :country AS country, count(*) AS franchises FROM samples.bakehouse.sales_franchises WHERE country = :country')] }); window.TNB = o.id; }); await h.wait(600); await p.evaluate(() => { const c = DX.ctx(); const o = DX.ob.get(c.ws, window.TNB); DX.nb.attach(c.ws, o, DX.wh.def(c.ws).id); save(); render(); }); await h.wait(300);
+    await d.click('[id^=nbSch]'); await d.fill('#jwName', 'Rows every hour'); await d.click('#jwMore'); await d.click('#jwPadd'); await d.fill('#jwK0', 'country'); await d.fill('#jwV0', 'US'); await d.click('#jwOk'); await h.wait(300); const id = await p.evaluate(() => Object.values(DX.ctx().ws.jobs).find(J => J.set.name === 'Rows every hour').id); await d.same(await p.evaluate(id => DX.jobs.get(DX.ctx().ws, id).set.triggers.length, id), 1, 'one trigger');
+    if (!await p.$(`#jwKeb-${id}`)) await d.click('[id^=nbSch]'); await d.click(`#jwKeb-${id}`); await d.item('Run now'); await ended(h, p, id); await d.same((await ways(p, id)).split(' |')[0], 'SUCCESS', 'the run');
+    // the results of the last run in the notebook, taken over with one click
+    await d.esc(); await d.esc(); await p.evaluate(id => { const c = DX.ctx(); DX.nb.seeRun(c.ws, DX.ob.get(c.ws, window.TNB)); }, id); await h.wait(900); await d.has('US', '.nbo'); await d.click('#nbTake'); await h.wait(600); await d.has('franchises', '.nbo'); await d.go('jobs'); await d.has('Rows every hour');
+  });
 };
