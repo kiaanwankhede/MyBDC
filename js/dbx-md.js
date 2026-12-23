@@ -7,7 +7,9 @@
   const TAGS = 'a b blockquote br code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img kbd li mark ol p pre s small span strong sub summary sup table tbody td tfoot th thead tr u ul'.split(' ');
   const ATTRS = { a: ['href', 'title'], img: ['src', 'alt', 'title', 'width', 'height'], ol: ['start'], td: ['colspan', 'rowspan', 'align'], th: ['colspan', 'rowspan', 'align'] };
   const VOID = ['br', 'hr', 'img']; const GONE = ['script', 'style', 'iframe', 'object', 'embed', 'template', 'noscript', 'svg', 'math', 'form', 'link', 'meta', 'title'];
-  const href = u => { const s = String(u || '').trim(); return /^(https?:|mailto:|#)/i.test(s) ? s : /^[a-z][\w+.-]*:/i.test(s) ? '' : s; }; const pict = u => /^(https:|data:image\/(png|jpeg|gif|webp);)/i.test(String(u || '').trim()) ? String(u).trim() : '';
+  // an address of a workspace leads to its page here; other hosts that end with .example do not exist, so they stay text
+  const here = u => { try { const x = new URL(u); if (!x.hostname.endsWith('.example')) return u; const w = DX.wsAt(x.hostname); return w ? (DX.urlOf && DX.urlOf(w, x)) || DX.href('home', w) : ''; } catch (e) { return ''; } };
+  const href = u => { const s = String(u || '').trim(); return /^https?:/i.test(s) ? here(s) : /^(mailto:|#)/i.test(s) ? s : /^[a-z][\w+.-]*:/i.test(s) ? '' : s; }; const pict = u => /^(https:|data:image\/(png|jpeg|gif|webp);)/i.test(String(u || '').trim()) ? String(u).trim() : '';
   const out = u => /^https?:/i.test(u) ? ' target="_blank" rel="noopener noreferrer"' : '';
 
   DX.clean = (html, o = {}) => {
@@ -44,7 +46,7 @@
       if (RULE.test(l)) { H.push('<hr>'); i++; continue; }
       if (/^\s{0,3}>/.test(l)) { const B = []; while (i < L.length && L[i].trim() && (/^\s{0,3}>/.test(L[i]) || !starts(L, i))) B.push(L[i++].replace(/^\s{0,3}> ?/, '')); H.push(`<blockquote>${blocks(B, o)}</blockquote>`); continue; }
       if (HTML.test(l)) { const B = []; while (i < L.length && L[i].trim()) B.push(L[i++]); H.push(DX.clean(B.join('\n'))); continue; }
-      if (isTab(L, i)) { const h = cells(L[i]); const al = cells(L[i + 1]).map(x => /^:.*:$/.test(x) ? 'center' : /:$/.test(x) ? 'right' : ''); i += 2; const R = []; while (i < L.length && L[i].trim() && L[i].includes('|')) R.push(cells(L[i++])); const c = (t, x, k) => `<${t}${al[k] ? ` align="${al[k]}"` : ''}>${line(x || '', o)}</${t}>`; H.push(`<table><thead><tr>${h.map((x, k) => c('th', x, k)).join('')}</tr></thead><tbody>${R.map(r => `<tr>${h.map((_, k) => c('td', r[k], k)).join('')}</tr>`).join('')}</tbody></table>`); continue; }
+      if (isTab(L, i)) { const h = cells(L[i]); const al = cells(L[i + 1]).map(x => /^:.*:$/.test(x) ? 'center' : /:$/.test(x) ? 'right' : ''); i += 2; const R = []; while (i < L.length && L[i].trim() && L[i].includes('|')) R.push(cells(L[i++])); /* a date or a number with dashes stays in one line */ const c = (t, x, k) => `<${t}${al[k] ? ` align="${al[k]}"` : ''}${t === 'td' && /^[\w.:+]+(?:-[\w.:+]+)+$/.test(x || '') && x.length < 17 ? ' class="nw"' : ''}>${line(x || '', o)}</${t}>`; H.push(`<table><thead><tr>${h.map((x, k) => c('th', x, k)).join('')}</tr></thead><tbody>${R.map(r => `<tr>${h.map((_, k) => c('td', r[k], k)).join('')}</tr>`).join('')}</tbody></table>`); continue; }
       if ((m = ITEM.exec(l))) { const [h, n] = list(L, i, o); H.push(h); i = n; continue; }
       if (/^ {4,}\S/.test(l)) { const B = []; while (i < L.length && (!L[i].trim() || /^ {4}/.test(L[i]))) B.push(L[i++].slice(4)); while (B.length && !B[B.length - 1].trim()) B.pop(); H.push(`<pre><code>${esc(B.join('\n'))}</code></pre>`); continue; }
       const P = [l]; i++; while (i < L.length && L[i].trim() && !/^\s{0,3}(=+|-{2,})\s*$/.test(L[i]) && !starts(L, i)) P.push(L[i++]); const u = i < L.length && /^\s{0,3}(=+|-{2,})\s*$/.exec(L[i]); if (u) i++;

@@ -5,7 +5,7 @@
 
   // the address after /mcp/ -> { s: server, x: its object (catalog.schema), one: a single function or index }
   const serverOf = (x, path) => {
-    const P = path.split('/').filter(Boolean); const k = P[0] === 'vector-search' ? 'ai-search' : P[0]; const [s] = TL.server(k || ''); if (!s) stop(404, 'RESOURCE_DOES_NOT_EXIST', `There is no MCP server at /api/2.0/mcp${path}.`);
+    const P = path.split('/').filter(Boolean); const k = P[0] === 'vector-search' ? 'ai-search' : P[0]; const [s] = TL.server(k || ''); if (!s || s.gw) stop(404, 'RESOURCE_DOES_NOT_EXIST', `There is no MCP server at /api/2.0/mcp${path}.`);
     if (!s.needs) { if (P.length > 1) stop(404, 'RESOURCE_DOES_NOT_EXIST', `There is no MCP server at /api/2.0/mcp${path}.`); return { s, x: '', one: '' }; }
     if (P.length < 3 || P.length > 4) stop(400, 'INVALID_PARAMETER_VALUE', `The address needs a catalog and a schema: /api/2.0/mcp/${k}/<catalog>/<schema>.`); const u = x.u; const S = u.sch(P[1], P[2]); if (!S) stop(404, 'SCHEMA_DOES_NOT_EXIST', `Schema '${P[1]}.${P[2]}' does not exist.`); return { s, x: `${P[1]}.${P[2]}`, one: P[3] || '' };
   };

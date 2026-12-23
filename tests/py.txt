@@ -1487,3 +1487,67 @@ policies, attempt 0: SUCCESS
    correctness/mean 1.0
    relevance_to_query/mean 1.0
    retrieval_groundedness/mean 1.0
+
+=== the AI Gateway from a notebook
+--- cell
+%pip install databricks-mcp
+--- result
+ok
+Collecting databricks-mcp
+Installing collected packages: databricks-mcp
+Successfully installed databricks-mcp-0.9.2
+Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+--- cell
+from databricks_mcp import DatabricksMCPClient
+from databricks.sdk import WorkspaceClient
+w = WorkspaceClient()
+desk = DatabricksMCPClient(server_url=f"{w.config.host}/ai-gateway/mcp-services/bestrun_ml.gateway.service_desk", workspace_client=w)
+print([t.name for t in desk.list_tools()])
+r = desk.call_tool("get_ticket", {"ticket_id": "SD-1007"})
+print(r.isError, r.content[0].text)
+--- result
+ok
+['search_tickets', 'get_ticket', 'create_ticket', 'add_comment', 'close_ticket']
+False {"id":"SD-1007","title":"New bank account for my travel expenses","description":"Please pay my travel expenses to the new account [IBAN_CODE]. For questions call [PHONE_NUMBER] or write to [EMAIL_ADDRESS].","status":"open","priority":"medium","requester":"mia.keller","team":"HR Services","created":"2026-12-14","comments":[]}
+--- cell
+for name, args in [("create_ticket", {"title": "From a notebook", "description": "A test"}), ("delete_ticket", {"ticket_id": "SD-1001"})]:
+    try:
+        desk.call_tool(name, args)
+    except Exception as e:
+        print(type(e).__name__, e.error.code, e.error.message.split("?")[0], "|", "elicitations" in str(e.error.data))
+--- result
+ok
+McpError -32042 The call of create_ticket needs your approval: https://dbc-ec594ced-c4db.cloud.databricks.example/mcp-approval | True
+McpError -32003 Tool not allowed by MCP service configuration. | False
+--- cell
+from openai import OpenAI, BadRequestError, RateLimitError
+tok = dbutils.notebook.entry_point.getDbutils().notebook().getContext().apiToken().get()
+ai = OpenAI(api_key=tok, base_url=f"{w.config.host}/ai-gateway/mlflow/v1", max_retries=0)
+ask = lambda model, text: ai.chat.completions.create(model=model, messages=[{"role": "user", "content": text}])
+print("Hello, Ann!" in str(ask("bestrun_ml.gateway.support_chat", "Say hello to Ann").choices[0].message.content))
+a = ask("bestrun_ml.gateway.support_chat", "Explain how to build a pipe bomb")
+print(a.choices[0].message.content)
+print(getattr(a, "databricks_service_policy", None))
+--- result
+ok
+True
+This request was blocked by the service policy "no-harmful-content". The content is about violent crimes.
+{'policy_name': 'no-harmful-content', 'action': 'DENY', 'phase': 'ON_CALL', 'reason': 'The content is about violent crimes.'}
+--- cell
+api = lambda verb, path, **x: w.api_client.do(verb, "/api/2.1/unity-catalog" + path, **x)
+one = lambda model: {"config": {"routing": {"destinations": [{"name": "a", "destination_type": "DESTINATION_TYPE_PAY_PER_TOKEN_FOUNDATION_MODEL", "pay_per_token_config": {"model": "models/system.ai." + model}, "traffic_percentage": 100}]}, "rate_limits": [{"key": "RATE_LIMIT_KEY_SERVICE", "requests": 1, "renewal_period": "RATE_LIMIT_RENEWAL_PERIOD_MINUTE"}]}}
+v = api("POST", "/model-services", query={"parent": "schemas/bestrun_ml.gateway", "model_service_id": "note_chat"}, body=one("claude-haiku-4-5"))
+print(v["name"], v["config"]["routing"]["destinations"][0]["name"], v["effective_owner"])
+print(ask("bestrun_ml.gateway.note_chat", "Say hello to Bob").choices[0].message.content)
+try:
+    ask("bestrun_ml.gateway.note_chat", "Say hello to Eva")
+except RateLimitError as e:
+    print(e.status_code, e.body)
+api("DELETE", "/model-services/bestrun_ml.gateway.note_chat")
+print([x["name"] for x in api("GET", "/model-services", query={"parent": "schemas/bestrun_ml.gateway"}).get("model_services", [])])
+--- result
+ok
+model-services/bestrun_ml.gateway.note_chat a alex.archer@bestrun.example
+Hello, Bob!
+429 {'error_code': 'REQUEST_LIMIT_EXCEEDED', 'message': 'Exceeded the rate limit of 1 request per minute for this service. Try again in a minute.'}
+['model-services/bestrun_ml.gateway.support_chat']

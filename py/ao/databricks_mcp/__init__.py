@@ -7,7 +7,15 @@ from urllib.parse import urlsplit
 import _wks
 
 __version__ = "0.9.0"
-__all__ = ["DatabricksMCPClient"]
+__all__ = ["DatabricksMCPClient", "McpError"]
+
+
+class McpError(Exception):
+    """An error that the MCP server reports. error["data"] can have the address where the user signs in or approves the call."""
+
+    def __init__(self, error):
+        super().__init__(error.get("message"))
+        self.error = SimpleNamespace(code=error.get("code"), message=error.get("message"), data=error.get("data"))
 
 
 class DatabricksMCPClient:
@@ -19,9 +27,11 @@ class DatabricksMCPClient:
         self._path = urlsplit(server_url).path
 
     def _rpc(self, method, params=None):
-        r = _wks.call("POST", self._path, {"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params or {}}, self.client)
-        if "error" in r:
-            raise RuntimeError(f"MCP error {r['error'].get('code')}: {r['error'].get('message')}")
+        status, r = _wks.send("POST", self._path, {"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params or {}}, self.client)
+        if isinstance(r.get("error"), dict):
+            raise McpError(r["error"])
+        if status >= 400:
+            raise _wks.RestError(status, r.get("error_code"), r.get("message") or str(r))
         return r["result"]
 
     def list_tools(self):

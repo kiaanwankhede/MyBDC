@@ -16,7 +16,7 @@
     tab: { l: 'UC Table', t: 'table', icon: 'table', add: 'Add a UC table', d: 'Answers questions about the rows with SQL in the sandbox' },
     vol: { l: 'UC Volume', t: 'volume', icon: 'folder', add: 'Add a UC volume', d: 'Reads the files of a volume in the sandbox' },
     ep: { l: 'Serving Endpoint', t: 'serving_endpoint', icon: 'bot', add: 'Add a serving endpoint', d: 'An own agent or model that answers messages' },
-    mcp: { l: 'MCP Server', t: 'uc_mcp', icon: 'network', add: 'Add an MCP server', d: 'All tools of an MCP server of the workspace' },
+    mcp: { l: 'MCP Server', t: 'uc_mcp', icon: 'network', add: 'Add an MCP server', d: 'All tools of an MCP server of the workspace, or of an MCP service of the AI Gateway' },
     sup: { l: 'Supervisor Agent', t: 'supervisor_agent', icon: 'agents', add: 'Add another supervisor', d: 'Another supervisor with its own tools' }
   };
   const isChat = E => /^(agent\/|llm\/v1\/chat)/.test(SV.task(E)); const p3 = p => String(p).split('.'); const try1 = (f, v) => { try { return f(); } catch (e) { return v; } };
@@ -29,11 +29,13 @@
     if (t.k === 'ix') { const r = inUc('TABLE', 'SELECT', 'The index'); return r.ok && !r.o.vs ? no(`${t.p} is not an index any more.`, true) : r; }
     if (t.k === 'ep') { const E = SV.get(w, t.p); if (!E) return no(`The endpoint ${t.p} does not exist any more.`, true); F.o = E; return SV.lvl(w, E, me) < 2 ? no(`${me} needs Can Query on the endpoint ${t.p}.`) : F; }
     if (t.k === 'sup') { const B = AG.get(w, t.p); if (!B) return no('This supervisor does not exist any more.', true); F.o = B; return AG.lvl(w, B, me) < 2 ? no(`${me} needs Can Query on the supervisor ${B.n}.`) : F; }
-    if (t.k === 'mcp') { const [s] = TL.server(t.p) || []; if (!s) return no(`The MCP server ${t.p} does not exist.`, true); F.o = s; F.l = SP.mcpName(t.p); F.full = F.l; return F; } return no('Unknown kind of tool.');
+    if (t.k === 'mcp') { const [s, x] = TL.server(t.p) || []; if (!s) return no(`The MCP server ${t.p} does not exist.`, true); F.o = s; F.l = SP.mcpName(t.p); F.full = F.l; if (!s.gw) return F;
+      // an MCP service of the AI Gateway: the person who asks needs EXECUTE on it
+      const V = DX.gw.get(w, x); if (!V) return no(`The MCP service ${x} does not exist any more.`, true); F.l = V.n; F.o = { d: V.cmt || `Tools of the MCP service ${x}.` }; const miss = DX.gw.miss(w, 'EXECUTE', 'SERVICE', p3(x), me); return miss ? no(`${me} needs ${miss}.`) : V.sus ? no(`The MCP service ${x} is suspended.`) : s.say(w, x) === 'login' ? { ...no('Sign in at this server first.'), login: x } : F; } return no('Unknown kind of tool.');
   };
-  SP.mcpName = id => { const [s, x] = TL.server(id) || []; return s ? `${s.l}${x ? ` (${x})` : ''}` : id; };
+  SP.mcpName = id => { const [s, x] = TL.server(id) || []; return !s ? id : s.gw ? x : `${s.l}${x ? ` (${x})` : ''}`; };
   // where the tool can be seen and its permissions changed
-  SP.href = (w, t) => { const C = DX.cat; const p = p3(t.p); return t.k === 'fn' ? C.href('FUNCTION', p, '', w) : t.k === 'ix' || t.k === 'tab' ? C.href('TABLE', p, '', w) : t.k === 'vol' ? C.href('VOLUME', p, '', w) : t.k === 'ep' ? SV.href(w, { n: t.p }) : t.k === 'sup' ? DX.href(`ml/agents/${t.p}`, w) : ''; };
+  SP.href = (w, t) => { const C = DX.cat; const p = p3(t.p); return t.k === 'fn' ? C.href('FUNCTION', p, '', w) : t.k === 'ix' || t.k === 'tab' ? C.href('TABLE', p, '', w) : t.k === 'vol' ? C.href('VOLUME', p, '', w) : t.k === 'ep' ? SV.href(w, { n: t.p }) : t.k === 'sup' ? DX.href(`ml/agents/${t.p}`, w) : /^gateway\//.test(t.p) && DX.gw.get(w, t.p.slice(8)) ? DX.gw.href(w, DX.gw.get(w, t.p.slice(8)), t.p.slice(8)) : ''; };
   // the first description of a tool: what its owner wrote about it, or what it holds
   SP.about = (w, k, p) => {
     const f = SP.facts(w, { k, p }); const o = f.o || {}; const cols = L => L.slice(0, 8).map(c => c.n).join(', ');
@@ -98,6 +100,7 @@
   /* ---------- picking a tool ---------- */
   const nameWords = s => String(s).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const fit = (LM, q, text) => LM.similar(q, text) * .55 + LM.overlap(LM.stems(q), text) * .6; const named = (t, F) => { const s = lc(t); return [F.l, F.full, nameWords(F.l)].some(n => n && n.length > 3 && s.includes(lc(n))); };
+  const near1 = (LM, q, x) => fit(LM, q, `${nameWords(x.f.l)}. ${x.t.d || ''}`);
   const chat = (LM, M, o) => LM.chat({ model: MODEL, temperature: 0, messages: M, ...o });
   const useOf = (w, t) => t.k === 'fn' ? TL.kinds.uc.list(w, { k: 'uc', p: t.p }) : t.k === 'ix' ? TL.kinds.vs.list(w, { k: 'vs', p: t.p }) : t.k === 'mcp' ? TL.kinds.mcp.list(w, { k: 'mcp', id: t.p }) : [];
   const withD = (L, d) => L.map(x => d && L.length === 1 ? { ...x, spec: { ...x.spec, function: { ...x.spec.function, description: d } } } : x);
@@ -135,6 +138,7 @@
   };
   const call = (S, name, args, cid) => { S.out.push({ type: 'function_call', id: id('fc_'), call_id: cid, name, arguments: args, status: 'completed' }); }; const back = (S, cid, text) => { S.out.push({ type: 'function_call_output', id: id('fco_'), call_id: cid, output: text, status: 'completed' }); };
   const sysOf = (S, R) => [{ role: 'system', content: line(`${S.A.d ? `${S.A.d.replace(/([^.!?])$/, '$1.')} ` : ''}${R}`) }].filter(x => x.content);
+  const signIn = (w, f) => `The MCP server behind **${f}** wants to know who you are. [Sign in](${DX.gw.mcp.loginUrl(w, f)}) and ask again.`;
   // a tool that runs at once: a function, an index, the tools of an MCP server
   const direct = async (S, q, L, R, force) => {
     const by = new Map(L.map(t => [t.name, t])); const M = [...sysOf(S, R), ...S.hist.slice(-6), { role: 'user', content: q }]; const D = []; let last = null; let bad = '';
@@ -143,7 +147,10 @@
       for (const k of r.calls) {
         const X = by.get(k.function.name); const a = k.function.arguments; const was = S.past.find(z => z.n === k.function.name && z.out !== undefined && !z.used && same(z.a, a)); let text;
         if (was) { was.used = true; text = was.out; if (X && X.docs) { const y = await X.run(try1(() => JSON.parse(a), {}), { ses: 'sup:' + S.A.id }).catch(() => ({})); D.push(...(y.docs || [])); } } else {
-          const cid = id('call_'); call(S, k.function.name, a, cid); const s = TR.span(S.T, S.root, X ? X.label : k.function.name, X && X.docs ? 'RETRIEVER' : 'TOOL', try1(() => JSON.parse(a), { arguments: a }), { a: S.clock }); const t0 = performance.now(); let y; if (!X) y = { err: `The tool ${k.function.name} does not exist.` }; else { try { y = await X.run(try1(() => JSON.parse(a), {}), { ses: 'sup:' + S.A.id, as: S.as }); } catch (e) { y = { err: e.message }; } } S.clock += performance.now() - t0;
+          // a service policy of the AI Gateway can ask the user first: then the call waits like code does, and the next request has the answer
+          const said = S.past.find(z => z.n === k.function.name && z.req && z.out === undefined && z.yes !== undefined && !z.used && same(z.a, a)); if (said) { said.used = true; await DX.gw.mcp.decide(S.w, said.id, said.yes); } const cid = said ? said.id : id('call_'); const at = S.out.length; if (!said) call(S, k.function.name, a, cid); const s = TR.span(S.T, S.root, X ? X.label : k.function.name, X && X.docs ? 'RETRIEVER' : 'TOOL', try1(() => JSON.parse(a), { arguments: a }), { a: S.clock }); const t0 = performance.now(); let y; if (!X) y = { err: `The tool ${k.function.name} does not exist.` }; else { try { y = await X.run(try1(() => JSON.parse(a), {}), { ses: 'sup:' + S.A.id, as: S.as }); } catch (e) { y = { err: e.message }; } } S.clock += performance.now() - t0;
+          if (y.ask && !(said && said.yes === false)) { S.out.splice(at); S.out.push({ type: 'mcp_approval_request', id: y.ask.id, name: k.function.name, server_label: y.ask.f, arguments: a, status: 'completed' }); TR.end(S.T, s, 'Waiting for the approval of the user', { b: S.clock }); return { wait: true }; }
+          if (y.login) { back(S, cid, `Error: ${y.err}`); TR.end(S.T, s, undefined, { b: S.clock, err: y.err }); return { text: signIn(S.w, y.login), bad: 'sign-in' }; } if (said && said.yes === false) y = { err: 'The user declined this call.' };
           text = y.err ? `Error: ${y.err}` : y.text; if (y.err) bad = y.err; if (y.docs) D.push(...y.docs); TR.end(S.T, s, y.err ? undefined : y.docs || y.text, { b: S.clock, err: y.err }); back(S, cid, text);
         } const n = String(text).trim(); if (/^-?\d+(?:\.\d+)?$/.test(n)) last = { n: +n, cur: (/_to_([a-z]{3})$/i.exec(k.function.name) || /(?:^|_)to_([a-z]{3})\b/i.exec(k.function.name) || [])[1] }; M.push({ role: 'tool', tool_call_id: k.id, content: String(text) });
       }
@@ -241,17 +248,18 @@
     const hist = I.slice(0, Math.max(0, li)).filter(x => msg(x) && ['user', 'assistant'].includes(x.role) && TR.textOf(x.content)).map(x => ({ role: x.role, content: TR.textOf(x.content) })); const T = TR.start(A.n, 'AGENT', { input: I }, { by: me, at: { 'mlflow.supervisorAgentId': A.id } }); const all = A.tools.map(t => ({ t, f: SP.facts(w, t, me) })); const S = { LM, w, A, me, as: o.as, nest: o.nest || 0, deep: 0, T, root: T.sp[0], clock: T.at, out: [], past: past(I.slice(li + 1)), hist, q: q0, tools: all.filter(x => x.f.ok), peek: new Map(), it: 0, ot: 0 };
     const end = text => { if (text) S.out.push({ type: 'message', id: id('msg_'), role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: used(S, text).slice(0, 8).map(d => ({ type: 'url_citation', title: d.t, url: d.u })) }] }); TR.end(T, T.sp[0], { output: S.out }, { b: S.clock }); return { out: S.out, T, ms: S.clock - T.at, it: S.it, ot: S.ot, wait: S.out.some(x => x.type === 'mcp_approval_request') }; };
     const { near, text: R } = rules(LM, A, q0); S.near = near; const sys = sysOf(S, R); const from = LM.lang(q0); const lang = t => inLang(LM, t, LM.wishes(`${R} ${q0}`).lang || (LM.LN.includes(from) ? from : ''));
-    if (!q0) return end('What can I do for you?'); if (A.tools.length && !S.tools.length) { await step(S, 400); return end(`You do not have access to any of the tools and sub-agents of ${A.n}, so I cannot help you here. Please ask ${DX.userName(A.by) || A.by} for access.`); }
+    if (!q0) return end('What can I do for you?'); if (A.tools.length && !S.tools.length) { await step(S, 400); const L = all.find(x => x.f.login); return end(L ? signIn(w, L.f.login) : `You do not have access to any of the tools and sub-agents of ${A.n}, so I cannot help you here. Please ask ${DX.userName(A.by) || A.by} for access.`); }
     if (HELP.test(q0) || (HI.test(q0) && !hist.length)) { const t = lang(HELP.test(q0) ? `${A.d ? `${A.d.replace(/([^.!?])$/, '$1.')} ` : ''}I coordinate these tools and sub-agents:\n\n${can(S)}` : `Hello! ${A.d ? A.d.replace(/([^.!?])$/, '$1.') : `I am ${A.n}.`} What would you like to know?`); await think(S, [...sys, { role: 'user', content: q0 }], { say: t }); return end(t); }
     const P = convertFirst(S, R, cut(from !== 'en' && LM.LN.includes(from) && !/\b(?:translate|übersetze)\b/i.test(q0) ? LM.translate(q0, 'en', from) : q0)); const D = []; const say = []; let prev = null; let miss = 0; const before = [...hist].reverse().find(x => x.role === 'user');
     for (const part of P) {
       let q = part.ctx ? `${part.ctx} ${part.q}` : part.q; const short = part.q.split(/\s+/).length < 8; if (part.fill && prev && prev.val) q = part.q.replace(part.fill, spell(prev.val)); else if (prev && prev.val && REF.test(part.q)) q = `${P[0].ctx ? `${P[0].ctx} ` : ''}${part.q.replace(REF, spell(prev.val))}`; else if (!prev && before && short && (FOLLOW.test(part.q) || REF.test(part.q))) q = `${before.content.replace(/[?.!]+$/, '')}, ${part.q.replace(FOLLOW, '').trim()}`; else if (prev && REF.test(part.q) && short) q = `${prev.q.replace(/[?.!]+$/, '')}, ${part.q}`;
-      const back = prev && prev.val && (part.fill || REF.test(part.q)); const K = (await rank(S, q, R)).filter(k => !(back && k.x.t.k === 'fn' && prev.fn === k.x.t.p)); const best = K[0]; const sum = /\b(?:python|simulat\w*|plot|histogram|standard deviation|regression|prime|fibonacci|factorial)\b/i.test(q); let y;
-      if (best && best.s >= NEED) {
+      const back = prev && prev.val && (part.fill || REF.test(part.q)); const K = (await rank(S, q, R)).filter(k => !(back && k.x.t.k === 'fn' && prev.fn === k.x.t.p)); const best = K[0]; const far = all.filter(x => x.f.login).map(x => ({ x, s: near1(LM, q, x) })).sort((a, b) => b.s - a.s)[0]; const sum = /\b(?:python|simulat\w*|plot|histogram|standard deviation|regression|prime|fibonacci|factorial)\b/i.test(q); let y;
+      if (far && far.s >= .3 && far.s > (best ? near1(LM, q, best.x) : 0)) y = { text: signIn(w, far.x.f.login), bad: 'sign-in' };
+      else if (best && best.s >= NEED) {
         const { t, f } = best.x; const run = t.k === 'fn' || t.k === 'ix' || t.k === 'mcp' ? () => direct(S, q, withD(useOf(w, t), t.d), R, t.k !== 'mcp') : t.k === 'tab' ? () => rows(S, q, best.P, best.T) : t.k === 'vol' ? () => files(S, q, t, best.L, best.hit) : () => agent(S, q, best.x); y = await run(); y.x = best.x; void f; if (t.k === 'ix' || t.k === 'vol') limit(LM, q, prev && prev.val, y);
       } else if (sum && LM.pyFor) y = await python(S, q, LM.pyFor(q), R); else {
         // a tool that would fit is closed for this user
-        const shut = all.filter(x => !x.f.ok && !x.f.gone); const s1 = shut.map(x => ({ x, s: fit(LM, q, `${nameWords(x.f.l)}. ${x.t.d || ''}`) })).sort((a, b) => b.s - a.s)[0]; if (s1 && s1.s >= .42) y = { text: `This is a question for **${s1.x.f.l}**, and you do not have access to it. I can help you with the other topics:\n\n${can(S)}` }; else { const r = await think(S, [...sys, ...hist.slice(-6), { role: 'user', content: q }], {}); const lost = r.kind === 'gen'; if (lost) miss++; y = { text: lost ? `None of my tools can answer ${P.length > 1 ? `"${part.q.replace(/[?.!]+$/, '')}"` : 'this question'}.` : r.text, lost }; }
+        const shut = all.filter(x => !x.f.ok && !x.f.gone); const s1 = shut.map(x => ({ x, s: fit(LM, q, `${nameWords(x.f.l)}. ${x.t.d || ''}`) })).sort((a, b) => b.s - a.s)[0]; if (s1 && s1.s >= .42) y = { text: s1.x.f.login ? signIn(w, s1.x.f.login) : `This is a question for **${s1.x.f.l}**, and you do not have access to it. I can help you with the other topics:\n\n${can(S)}` }; else { const r = await think(S, [...sys, ...hist.slice(-6), { role: 'user', content: q }], {}); const lost = r.kind === 'gen'; if (lost) miss++; y = { text: lost ? `None of my tools can answer ${P.length > 1 ? `"${part.q.replace(/[?.!]+$/, '')}"` : 'this question'}.` : r.text, lost }; }
       }
       if (y.wait) return end(''); if (y.docs) D.push(...y.docs); say.push(y); prev = { q, val: y.val || null, fn: y.x && y.x.t.k === 'fn' ? y.x.t.p : '' };
     }

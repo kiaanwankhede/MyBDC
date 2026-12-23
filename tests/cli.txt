@@ -29,6 +29,7 @@ Real-time Serving:
   serving-endpoints          Endpoints that answer requests with a model
 
 AI:
+  ai-gateway                 Services that give access to models and tools, with permissions, limits and guardrails
   supervisor-agents          Supervisor agents: their tools, examples with guidelines and permissions
 
 AI Search:
@@ -54,6 +55,7 @@ Databricks SQL:
 
 Unity Catalog:
   catalogs                   Catalogs, the top level for schemas, tables, volumes and models
+  connections                HTTP connections to servers outside, for example MCP servers
   credentials                Credentials for cloud storage and cloud services
   entity-tag-assignments     Tags on catalogs, schemas, tables, columns and volumes
   external-locations         Paths in cloud storage together with the credential that opens them
@@ -61,7 +63,7 @@ Unity Catalog:
   grants                     Privileges on the objects of Unity Catalog
   metastores                 The metastore, the top container of Unity Catalog
   model-versions             Versions of the models in Unity Catalog
-  policies                   Row filters and column masks that work through tags
+  policies                   Policies of Unity Catalog: guardrails of services, row filters and column masks
   registered-models          Machine learning models in Unity Catalog
   schemas                    Schemas, the second level of the names, inside a catalog
   storage-credentials        Credentials that open cloud storage
@@ -891,6 +893,7 @@ Error: No API found for 'GET /2.0/clusters/list'
       "full_name": "bestrun_ml.cash_flow",
       "full_name": "bestrun_ml.clustering",
       "full_name": "bestrun_ml.default",
+      "full_name": "bestrun_ml.gateway",
       "full_name": "bestrun_ml.information_schema",
       "full_name": "bestrun_ml.invoices",
       "full_name": "bestrun_ml.policies",
@@ -1589,3 +1592,191 @@ Error: schema is missing. Give a list of field names, or an object that maps eac
 > databricks api get /api/2.0/ai-functions/batches
 Error: The AI Functions Asynchronous API is not turned on in this workspace. A workspace admin can turn it on on the page Previews.
 [exit code 1]
+
+=== services of the AI Gateway, connections and policies
+> databricks ai-gateway list-model-services --parent schemas/bestrun_ml.gateway
+Name                             Comment                                   Suspended
+bestrun_ml.gateway.support_chat  Chat model of the service desk assistant  false
+> databricks ai-gateway get-model-service model-services/bestrun_ml.gateway.support_chat
+{
+  "comment": "Chat model of the service desk assistant",
+  "config": {
+    "inference_table": {
+      "parent": "schemas/bestrun_ml.gateway",
+      "table": "bestrun_ml.gateway.support_chat_payload",
+      "table_name_prefix": "support_chat"
+    },
+    "rate_limits": [
+      {
+        "key": "RATE_LIMIT_KEY_SERVICE",
+        "renewal_period": "RATE_LIMIT_RENEWAL_PERIOD_MINUTE",
+        "requests": 60
+      },
+      {
+        "key": "RATE_LIMIT_KEY_USER_DEFAULT",
+        "renewal_period": "RATE_LIMIT_RENEWAL_PERIOD_MINUTE",
+        "requests": 20
+      }
+    ],
+    "routing": {
+      "destinations": [
+        {
+          "destination_type": "DESTINATION_TYPE_PAY_PER_TOKEN_FOUNDATION_MODEL",
+          "name": "claude-sonnet-4-6",
+          "pay_per_token_config": {
+            "model": "models/system.ai.claude-sonnet-4-6"
+          },
+          "traffic_percentage": 80
+        },
+        {
+          "destination_type": "DESTINATION_TYPE_PAY_PER_TOKEN_FOUNDATION_MODEL",
+          "name": "gpt-oss-120b",
+          "pay_per_token_config": {
+            "model": "models/system.ai.gpt-oss-120b"
+          },
+          "traffic_percentage": 20
+        }
+      ],
+      "fallback": {
+        "destinations": [
+          {
+            "destination_type": "DESTINATION_TYPE_PAY_PER_TOKEN_FOUNDATION_MODEL",
+            "name": "meta-llama-3-3-70b-instruct",
+            "pay_per_token_config": {
+              "model": "models/system.ai.meta-llama-3-3-70b-instruct"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "create_time": "<time>",
+  "creator": "alex.archer@bestrun.example",
+  "effective_owner": "alex.archer@bestrun.example",
+  "etag": "MTc5NTE2NjEwMDAwMC4w",
+  "id": "<uuid>",
+  "name": "model-services/bestrun_ml.gateway.support_chat",
+  "suspended": false,
+  "update_time": "<time>"
+}
+> databricks ai-gateway list-mcp-services --parent schemas/system.ai
+Name               Comment                                                                     Suspended
+system.ai.dbsql    Runs SQL statements on a SQL warehouse with the permissions of the caller.  false
+system.ai.sandbox  Runs Python or shell code in an environment of its own.                     false
+> databricks ai-gateway create-model-provider-service schemas/bestrun_ml.gateway openai_eu --json '{"config":{"provider_type":"EXTERNAL_MODEL_PROVIDER_TYPE_OPENAI","openai":{"direct":{"api_key":{"plaintext":"practice-value"}}},"targets":[{"model":"gpt-5.4","native_api_types":["openai/v1/chat/completions"]}]}}' | grep -v '_time\|"id"\|etag'
+{
+  "config": {
+    "openai": {
+      "direct": {
+        "api_key": {}
+      }
+    },
+    "provider_type": "EXTERNAL_MODEL_PROVIDER_TYPE_OPENAI",
+    "targets": [
+      {
+        "model": "gpt-5.4",
+        "native_api_types": [
+          "openai/v1/chat/completions"
+        ]
+      }
+    ]
+  },
+  "creator": "alex.archer@bestrun.example",
+  "effective_owner": "alex.archer@bestrun.example",
+  "name": "model-provider-services/bestrun_ml.gateway.openai_eu",
+  "suspended": false,
+}
+> databricks ai-gateway create-model-service schemas/bestrun_ml.gateway cli_chat --json '{"comment":"From the terminal","config":{"routing":{"destinations":[{"name":"gpt","destination_type":"DESTINATION_TYPE_EXTERNAL_FOUNDATION_MODEL","external_model_config":{"model_provider_service":"model-provider-services/bestrun_ml.gateway.openai_eu","target":{"model":"gpt-5.4","native_api_types":["openai/v1/chat/completions"]}},"traffic_percentage":100}]}}}' | grep -v '_time\|"id"\|etag'
+{
+  "comment": "From the terminal",
+  "config": {
+    "routing": {
+      "destinations": [
+        {
+          "destination_type": "DESTINATION_TYPE_EXTERNAL_FOUNDATION_MODEL",
+          "external_model_config": {
+            "model_provider_service": "model-provider-services/bestrun_ml.gateway.openai_eu",
+            "target": {
+              "model": "gpt-5.4",
+              "native_api_types": [
+                "openai/v1/chat/completions"
+              ]
+            }
+          },
+          "name": "gpt",
+          "traffic_percentage": 100
+        }
+      ]
+    }
+  },
+  "creator": "alex.archer@bestrun.example",
+  "effective_owner": "alex.archer@bestrun.example",
+  "name": "model-services/bestrun_ml.gateway.cli_chat",
+  "suspended": false,
+}
+> databricks api post /ai-gateway/mlflow/v1/chat/completions --json '{"model":"bestrun_ml.gateway.cli_chat","messages":[{"role":"user","content":"Say hello to Ann"}]}' | grep -o 'Hello, Ann!' | head -1
+Hello, Ann!
+> databricks ai-gateway delete-model-provider-service model-provider-services/bestrun_ml.gateway.openai_eu
+> databricks ai-gateway update-model-service model-services/bestrun_ml.gateway.cli_chat suspended --json '{"suspended":true}' | grep suspended
+  "suspended": true,
+> databricks api post /ai-gateway/mlflow/v1/chat/completions --json '{"model":"bestrun_ml.gateway.cli_chat","messages":[{"role":"user","content":"Hi"}]}'
+Error: The model service is administratively suspended.
+[exit code 1]
+> databricks ai-gateway delete-model-service model-services/bestrun_ml.gateway.cli_chat
+> databricks ai-gateway get-model-service model-services/bestrun_ml.gateway.cli_chat
+Error: Model service 'bestrun_ml.gateway.cli_chat' does not exist.
+[exit code 1]
+> databricks connections list
+Name                                        Type  URL
+bestrun_ml.gateway.service_desk_connection  HTTP  https://mcp.bestrun.example/servicedesk
+> databricks policies list-policies MCP_SERVICE bestrun_ml.gateway.service_desk
+Name                 Type     On
+confirm-new-tickets  SERVICE  MCP_SERVICE bestrun_ml.gateway.service_desk
+hide-personal-data   SERVICE  MCP_SERVICE bestrun_ml.gateway.service_desk
+> databricks policies create-policy --json '{"name":"no-shell","on_securable_type":"MCP_SERVICE","on_securable_fullname":"system.ai.sandbox","to_principals":["account users"],"policy_type":"POLICY_TYPE_SERVICE","service":{"builtin":{"llm_judge":{"guardrail":"UNSAFE_CONTENT","model_service_name":"model-services/system.ai.claude-haiku-4-5"}},"phases":["PRE_CALL"]}}' | grep -v '_at\|"id"'
+{
+  "created_by": "alex.archer@bestrun.example",
+  "for_securable_type": "MCP_SERVICE",
+  "name": "no-shell",
+  "on_securable_fullname": "system.ai.sandbox",
+  "on_securable_type": "MCP_SERVICE",
+  "policy_type": "POLICY_TYPE_SERVICE",
+  "service": {
+    "builtin": {
+      "llm_judge": {
+        "guardrail": "UNSAFE_CONTENT",
+        "model_service_name": "model-services/system.ai.claude-haiku-4-5"
+      }
+    },
+    "mode": "ENFORCE",
+    "phases": [
+      "PRE_CALL"
+    ],
+    "stream_mode": "FULLY_BUFFERED"
+  },
+  "to_principals": [
+    "account users"
+  ],
+  "updated_by": "alex.archer@bestrun.example"
+}
+> databricks policies delete-policy MCP_SERVICE system.ai.sandbox no-shell
+> databricks policies get-policy MCP_SERVICE system.ai.sandbox no-shell
+Error: Policy 'no-shell' does not exist on system.ai.sandbox.
+[exit code 1]
+> databricks grants get-effective mcp_service bestrun_ml.gateway.service_desk
+{
+  "privilege_assignments": [
+    {
+      "principal": "data-scientists",
+      "privileges": [
+        {
+          "inherited_from_name": "bestrun_ml.gateway",
+          "inherited_from_type": "SCHEMA",
+          "privilege": "EXECUTE"
+        }
+      ]
+    }
+  ]
+}
+> curl -s -X POST -H "Authorization: Bearer $DATABRICKS_TOKEN" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_ticket","arguments":{"ticket_id":"SD-1007"}}}' $DATABRICKS_HOST/ai-gateway/mcp-services/bestrun_ml.gateway.service_desk
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"id\":\"SD-1007\",\"title\":\"New bank account for my travel expenses\",\"description\":\"Please pay my travel expenses to the new account [IBAN_CODE]. For questions call [PHONE_NUMBER] or write to [EMAIL_ADDRESS].\",\"status\":\"open\",\"priority\":\"medium\",\"requester\":\"mia.keller\",\"team\":\"HR Services\",\"created\":\"2026-12-14\",\"comments\":[]}"}],"isError":false}}

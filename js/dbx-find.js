@@ -8,10 +8,10 @@
   const { on, svg, btn, link, sel, box, empty, note } = DX; const CAT = DX.cat; const lc = s => String(s || '').toLowerCase();
   const CERT = 'system.certification_status'; const UC = ['table', 'model', 'volume', 'function', 'schema', 'catalog']; const TAGGED = ['table', 'model', 'volume', 'function', 'notebook'];
   const ORDER = ['table', 'notebook', 'query', 'alert', 'job', 'pipeline', 'experiment', 'model', 'endpoint', 'agent', 'function', 'volume', 'file', 'folder', 'schema', 'catalog'];
-  const types = () => Object.values(DX.types).sort((a, b) => (ORDER.indexOf(a.t) + 99) % 99 - (ORDER.indexOf(b.t) + 99) % 99);
+  const types = () => Object.values(DX.types).filter(d => !d.hid).sort((a, b) => (ORDER.indexOf(a.t) + 99) % 99 - (ORDER.indexOf(b.t) + 99) % 99);
 
   /* ---------- the query text ---------- */
-  const TW = {}; const typeWord = w => { if (!Object.keys(TW).length || TW.$ !== Object.keys(DX.types).length) { TW.$ = Object.keys(DX.types).length; Object.values(DX.types).forEach(d => { TW[lc(d.t)] = d.t; TW[lc(d.l)] = d.t; TW[lc(d.pl)] = d.t; }); TW.view = TW.views = 'table'; } return TW[lc(w)]; };
+  const TW = {}; const typeWord = w => { if (!Object.keys(TW).length || TW.$ !== Object.keys(DX.types).length) { TW.$ = Object.keys(DX.types).length; Object.values(DX.types).filter(d => !d.hid).forEach(d => { TW[lc(d.t)] = d.t; TW[lc(d.l)] = d.t; TW[lc(d.pl)] = d.t; }); TW.view = TW.views = 'table'; } return TW[lc(w)]; };
   const STOP = new Set('show me find list all about with for from the a an of in on which what should i use my our data some any that contain contains containing have has please can you get where is are there to and or need want look looking search give us we do does by per each'.split(' '));
   const parse = q => {
     const f = { type: '', bad: '', owner: '', tag: '', cert: '', trashed: false, loc: '', mod: '', words: [], exact: '', nl: false };

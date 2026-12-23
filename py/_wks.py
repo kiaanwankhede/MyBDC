@@ -21,11 +21,16 @@ def login(client=None):
     return client.config.host.rstrip("/"), head.get("Authorization", "").removeprefix("Bearer ").strip()
 
 
-def call(verb, path, body=None, client=None):
+def send(verb, path, body=None, client=None):
+    """The status and the JSON of the answer, also when the request failed."""
     host, token = login(client)
     data = None if body is None else json.dumps(body).encode()
     status, _, raw = page(verb, host + path, {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, data)
-    r = json.loads(raw or b"{}")
+    return status, json.loads(raw or b"{}")
+
+
+def call(verb, path, body=None, client=None):
+    status, r = send(verb, path, body, client)
     if status >= 400:
         raise RestError(status, r.get("error_code"), r.get("message") or str(r))
     return r
