@@ -72,7 +72,7 @@ const fileSystem = root => {
       mknod(parent, name, mode, dev) { const p = `${real(parent)}/${name}`; F(FS.isDir(mode) ? 'mkdir' : 'write', p, ''); return T.node(parent, name, FS.isDir(mode) ? DIR : FILE, dev); },
       rename(n, dir, name) { F('mv', real(n), `${real(dir)}/${name}`); n.name = name; n.parent = dir; }, // a file that is still open lives on without its name
       unlink(parent, name) { const n = FS.lookupNode(parent, name); F('rm', `${real(parent)}/${name}`); n.gone = true; }, rmdir(parent, name) { F('rmdir', `${real(parent)}/${name}`); },
-      readdir(n) { return ['.', '..', ...F('list', real(n)).v]; }, symlink() { throw new FS.ErrnoError(ERR.EPERM); }, readlink() { throw new FS.ErrnoError(ERR.EPERM); },
+      readdir(n) { return ['.', '..', ...F('list', real(n)).v]; }, symlink() { throw new FS.ErrnoError(ERR.EPERM); }, readlink() { throw new FS.ErrnoError(ERR.EINVAL); },
     },
     streams: {
       open(s) { const n = s.node; if (FS.isDir(n.mode)) return; n.open = (n.open || 0) + 1; if (n.data && n.open > 1) return; n.dirty = false; n.data = s.flags & 512 ? new Uint8Array(0) : ub64(F('read', real(n)).b); if (s.flags & 512) n.dirty = true; },

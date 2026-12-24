@@ -115,7 +115,8 @@ class ToolAgent(ResponsesAgent):
         self.instructions = instructions
         self.client = DatabricksOpenAI()
 
-    def _ask_model(self, messages):
+    def _ask_model(self, messages, calls):
+        """Gives the text of the answer piece by piece and puts the tool calls together: a model can want several at once."""
         options = dict(LLM_PARAMETERS)
         if TOOLS:
             options["tools"] = [spec for spec, _ in TOOLS.values()]
@@ -123,7 +124,14 @@ class ToolAgent(ResponsesAgent):
             model=self.endpoint, messages=to_chat_completions_input(messages), stream=True, **options
         )
         for chunk in stream:
-            yield chunk.to_dict()
+            chunk = chunk.to_dict()
+            for choice in chunk["choices"]:
+                for part in choice["delta"].pop("tool_calls", None) or []:
+                    call = calls.setdefault(part["index"], {"id": "", "name": "", "arguments": ""})
+                    call["id"] = part.get("id") or call["id"]
+                    call["name"] += part["function"].get("name") or ""
+                    call["arguments"] += part["function"].get("arguments") or ""
+            yield chunk
 
     def _run_tool(self, name, arguments):
         with mlflow.start_span(name=name, span_type=SpanType.TOOL) as span:
@@ -144,15 +152,18 @@ class ToolAgent(ResponsesAgent):
         messages = [{"role": "system", "content": self.instructions}]
         messages += [item.model_dump() for item in request.input]
         for _ in range(MAX_ROUNDS):
-            new = []
-            yield from output_to_responses_items_stream(self._ask_model(messages), new)
+            new, calls = [], {}
+            yield from output_to_responses_items_stream(self._ask_model(messages, calls), new)
+            for call in calls.values():
+                item = self.create_function_call_item(str(uuid4()), call["id"], call["name"], call["arguments"])
+                new.append(item)
+                yield ResponsesAgentStreamEvent(type="response.output_item.done", item=item)
             messages += new
-            calls = [item for item in new if item["type"] == "function_call"]
             if not calls:
                 return
-            for call in calls:
+            for call in calls.values():
                 text = self._run_tool(call["name"], call["arguments"])
-                item = self.create_function_call_output_item(call["call_id"], text)
+                item = self.create_function_call_output_item(call["id"], text)
                 messages.append(item)
                 yield ResponsesAgentStreamEvent(type="response.output_item.done", item=item)
         text = f"I stopped after {MAX_ROUNDS} rounds without a final answer."
@@ -166,11 +177,13 @@ AGENT = ToolAgent(LLM_ENDPOINT_NAME, SYSTEM_PROMPT)
 mlflow.models.set_model(AGENT)
 `; };
 
+  // agent.py and what the logging needs: { t: the file, imp, from, res, log }. Genie Code writes agents with it too
+  PG.agentParts = (w, P) => { const T = (P.tools || []).filter(t => !t.off && TL.kinds[t.k] && TL.kinds[t.k].agent); const K = [...new Set(T.map(t => t.k))].map(k => TL.kinds[k].agent(T.filter(t => t.k === k), w, P)); return { t: code(w, P, K), res: [...new Set(['DatabricksServingEndpoint', ...K.flatMap(k => k.res || [])])].sort(), from: ['LLM_ENDPOINT_NAME', ...K.flatMap(k => k.from || [])], imp: [...new Set(K.flatMap(k => k.imp2 || []))], log: K.map(k => k.log || '').join('') }; };
+
   /* ---------- the notebook ---------- */
   PG.agentCells = (w, P) => {
-    const E = SV.get(w, P.ep); const m = FM.get(P.ep); const T = (P.tools || []).filter(t => !t.off && TL.kinds[t.k] && TL.kinds[t.k].agent); const K = [...new Set(T.map(t => t.k))].map(k => TL.kinds[k].agent(T.filter(t => t.k === k), w, P)); const n = E ? TL.all(w, P.tools).length : 0;
+    const E = SV.get(w, P.ep); const m = FM.get(P.ep); const T = (P.tools || []).filter(t => !t.off && TL.kinds[t.k] && TL.kinds[t.k].agent); const Q = PG.agentParts(w, P); const n = E ? TL.all(w, P.tools).length : 0;
     const first = P.msgs.find(x => x.r === 'user' && x.t && x.t.trim()); const ask = first ? first.t.trim().replace(/\s+/g, ' ').slice(0, 400) : T.some(t => t.k === 'uc' && /python_exec$|^system\.ai$/.test(t.p)) ? 'What is the sum of the first 20 prime numbers? Calculate it with Python.' : 'What can you help me with?'; const msg = `[{"role": "user", "content": ${JSON.stringify(ask)}}]`;
-    const res = [...new Set(['DatabricksServingEndpoint', ...K.flatMap(k => k.res || [])])].sort(); const from = ['LLM_ENDPOINT_NAME', ...K.flatMap(k => k.from || [])]; const imp = [...new Set(K.flatMap(k => k.imp2 || []))];
     const md = t => ({ t: '%md\n' + t }); const cell = (t, ti) => ({ t, ...(ti ? { ti } : {}) });
     return [
       md(`# Agent from the Playground
@@ -194,7 +207,7 @@ dbutils.library.restartPython()`),
 The next cell writes the file \`agent.py\` next to this notebook. MLflow logs this file later instead of an object in memory (*models from code*), so everything that the agent needs has to be in it.
 
 The class \`ResponsesAgent\` of MLflow gives the agent an interface that the Playground, the evaluation and Model Serving understand.`),
-      cell('%%writefile agent.py\n' + code(w, P, K)),
+      cell('%%writefile agent.py\n' + Q.t),
       md(`## 2. Test the agent
 Restart Python after each change of \`agent.py\`. Otherwise the notebook goes on with the old code.
 
@@ -210,11 +223,11 @@ for event in AGENT.predict_stream({"input": ${msg}}):
       md(`## 3. Log the agent with MLflow
 On an endpoint the agent does not run with your permissions. It gets short-lived credentials for the **resources** in this list and for nothing else. A resource that is missing here is the usual reason why an agent works in the notebook and fails on its endpoint.`),
       cell(`import mlflow
-from agent import ${from.join(', ')}
-${imp.length ? imp.join('\n') + '\n' : ''}from mlflow.models.resources import ${res.join(', ')}
+from agent import ${Q.from.join(', ')}
+${Q.imp.length ? Q.imp.join('\n') + '\n' : ''}from mlflow.models.resources import ${Q.res.join(', ')}
 
 resources = [DatabricksServingEndpoint(endpoint_name=LLM_ENDPOINT_NAME)]
-${K.map(k => k.log || '').join('')}
+${Q.log}
 with mlflow.start_run(run_name="agent"):
     logged_agent = mlflow.pyfunc.log_model(
         name="agent",

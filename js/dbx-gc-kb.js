@@ -18,6 +18,14 @@ Run a notebook or a cell
 - **Everything**: click **Run all**. The run stops at the first error.
 - **A part**: the menu next to the run button has *Run all above*, *Run all below* and *Run selected text*.
 - **Stop**: click **Interrupt**. Variables stay in memory. *Run > Clear state and run all* starts with an empty session.
+# nb-cell | a:notebooks/notebooks-code, s:notebooks | | cell cells add insert new create delete remove move split merge order text title below above
+Add, move and delete the cells of a notebook
+- **Add**: move the mouse between two cells and click **+ Code**, **+ Text** or **Genie Code**. Keys: press **Esc**, then **A** for a cell above or **B** for a cell below.
+- **Move**: choose the cell and press **Ctrl+Alt+↑** or **Ctrl+Alt+↓**. The menu of the cell has copy, cut and paste.
+- **Merge or split**: **Shift+M** merges a cell with the next one, the menu of the cell splits it at the cursor.
+- **Delete**: click the bin at the cell, or press **Esc** and then **D** twice. **Ctrl+Z** brings it back.
+
+**Keyboard shortcuts** in the *Help* menu lists all keys. You can also ask me: *Add a cell that shows the first 10 rows of @trips*.
 # nb-lang | a:notebooks/notebooks-code, s:notebooks | | language languages mix sql python markdown magic command cell %sql %python %md change default
 Use several languages in one notebook
 Every notebook has a default language. In a single cell you can use another one:
@@ -317,7 +325,7 @@ ALTER TABLE bestrun_ml.default.targets CLUSTER BY (region);
 OPTIMIZE bestrun_ml.default.targets;
 \`\`\`
 \`CLUSTER BY AUTO\` lets the platform choose the columns. Partitions are only worth it for tables above one terabyte. **Predictive optimization** runs OPTIMIZE and VACUUM on managed tables by itself.
-# merge | a:delta/merge | | merge upsert update insert table changes delta
+# merge | a:delta/merge | | merge upsert update insert table changes delta statement write
 Merge changes: update and insert in one step
 \`\`\`sql
 MERGE INTO bestrun_ml.default.targets AS t

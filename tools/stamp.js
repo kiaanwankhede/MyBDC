@@ -5,7 +5,7 @@ const fs = require('fs'); const path = require('path'); const crypto = require('
 
 const ROOT = path.resolve(__dirname, '..'); const PAGE = path.join(ROOT, 'index.html');
 // what the app loads when it needs it, with the function hashed() of js/core.js. A folder counts as one file
-const LATER = ['vendor/cm.js', 'vendor/term.js', 'vendor/doc.js', 'js/dbx-job-out.js', 'js/dbx-maps.js', 'js/dbx-pyw.js', 'js/dbx-llm.js', 'js/dbx-llm-kb.js', 'js/dbx-llm-tr.js', 'js/dbx-llm-chat.js', 'js/dbx-llm-sql.js', 'js/dbx-llm-judge.js', 'js/dbx-gc-kb.js', 'js/dbx-gc-fix.js', 'js/dbx-gc-fixpy.js', 'js/dbx-gc-conv.js', 'js/dbx-gc-code.js', 'js/dbx-gc-doc.js', 'js/dbx-gc-lib.js', 'js/dbx-gc-next.js', 'js/dbx-gc-nextpy.js', 'py', 'vendor/py-mlflow.zip', 'vendor/py-dbsdk.zip'];
+const LATER = ['vendor/cm.js', 'vendor/term.js', 'vendor/doc.js', 'js/dbx-job-out.js', 'js/dbx-maps.js', 'js/dbx-pyw.js', 'js/dbx-llm.js', 'js/dbx-llm-kb.js', 'js/dbx-llm-tr.js', 'js/dbx-llm-chat.js', 'js/dbx-llm-sql.js', 'js/dbx-llm-judge.js', 'js/dbx-gc-kb.js', 'js/dbx-gc-fix.js', 'js/dbx-gc-fixpy.js', 'js/dbx-gc-conv.js', 'js/dbx-gc-code.js', 'js/dbx-gc-doc.js', 'js/dbx-gc-lib.js', 'js/dbx-gc-next.js', 'js/dbx-gc-nextpy.js', 'js/dbx-gc-ds.js', 'js/dbx-gc-ds2.js', 'js/dbx-gc-ds3.js', 'py', 'vendor/py-mlflow.zip', 'vendor/py-dbsdk.zip'];
 
 const files = p => fs.statSync(p).isDirectory() ? fs.readdirSync(p).filter(n => n !== '__pycache__').sort().flatMap(n => files(path.join(p, n))) : [p];
 const print = p => {

@@ -1793,3 +1793,638 @@ An example call stands below the function.
 > Give this notebook a relevant name
 (Renaming the notebook: ok)
 The notebook is now called **Sales Transactions Analysis**. Before it was "Genie Code in a Python notebook".
+
+=== an analysis of a file with mixed formats, by Genie Code
+--- genie
+Analyze the open invoices in /Volumes/bestrun_ml/default/files/open_invoices_export.csv
+accept
+--- result
+> Analyze the open invoices in /Volumes/bestrun_ml/default/files/open_invoices_export.csv
+Some texts are not what they look like:
+
+- `Amount` holds numbers as text: 34 of 60 are written with a decimal comma.
+- `Invoice Date` holds dates as text in two formats (`2026-07-03` and `01.08.2026`).
+- `Currency` writes the same value in different ways: 2 spellings for 1 value.
+- `Status` writes the same value in different ways: 5 spellings for 3 values.
+
+I repair this while I load the file. The file itself stays as it is.
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+**64 rows** and 7 columns.
+
+Values are missing in 2 columns: `Invoice Date` (14, 22%) and `Amount` (4, 6.3%). 4 rows are exact copies of other rows.
+
+`Currency` has the same value in every row (EUR). That says nothing about the rows, so I leave it out from here on.
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+- `Amount`: 281 to 47,508, median 24,424, mean 24,419.
+(Run 1 cell: ok)
+- `Status` has 3 values. **open** is the most frequent one with 71.9%, disputed the rarest with 12.5%.
+(Run 1 cell: ok)
+The data runs from 29 June 2026 to 16 November 2026 (18 weeks). The last week has much less data and is probably incomplete, so I compare the others. The total amount was highest in the week of **26 October 2026** with 143,698 and lowest in the week of 3 August 2026 with 3,564. The average is 68,926. The total amount grows: the last third is 90% above the first third.
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+**open** has the highest total amount with 1.18 million, followed by **paid** with 191,771.
+
+No number lies far away from the rest.
+**The analysis is ready.** What stands out in `open_invoices_export.csv`:
+
+- Values are missing in `Invoice Date` (22%) and `Amount` (6.3%), and 4 rows are copies.
+- The total amount grows: the last third is 90% above the first third. The highest week was the week of 26 October 2026 (143,698).
+- `Invoice Date`, `Amount`, `Currency` and `Status` were repaired while loading: dates as text, numbers with a decimal comma and several spellings of the same value.
+- **open** is the most frequent value of `Status` (71.9% of the rows).
+- **open** has the highest total amount with 1.18 million, followed by **paid** with 191,771.
+- `Amount` lies between 281 and 47,508, with a median of 24,424 and a mean of 24,419.
+[cell 1, edit]
+   %md
+   # Exploration of open invoices export
+
+   Source: file `/Volumes/bestrun_ml/default/files/open_invoices_export.csv`
+[cell 2, new]
+   %md
+   ## Quality of the data
+
+   Some texts are not what they look like:
+
+   - `Amount` holds numbers as text: 34 of 60 are written with a decimal comma.
+   - `Invoice Date` holds dates as text in two formats (`2026-07-03` and `01.08.2026`).
+   - `Currency` writes the same value in different ways: 2 spellings for 1 value.
+   - `Status` writes the same value in different ways: 5 spellings for 3 values.
+
+   I repair this while I load the file. The file itself stays as it is.
+
+   **64 rows** and 7 columns.
+
+   Values are missing in 2 columns: `Invoice Date` (14, 22%) and `Amount` (4, 6.3%). 4 rows are exact copies of other rows.
+
+   `Currency` has the same value in every row (EUR). That says nothing about the rows, so I leave it out from here on.
+[cell 3, Load the data, new, ok]
+   from pyspark.sql import functions as F
+
+   df = (
+       spark.read.csv("/Volumes/bestrun_ml/default/files/open_invoices_export.csv", header=True, inferSchema=True, sep=";")
+       .withColumn("Invoice Date", F.coalesce(F.try_to_date("Invoice Date", "yyyy-MM-dd"), F.try_to_date("Invoice Date", "dd.MM.yyyy")))
+       .withColumn("Amount", F.regexp_replace("Amount", ",", ".").try_cast("double"))
+       .withColumn("Currency", F.upper(F.trim("Currency")))
+       .withColumn("Status", F.lower(F.trim("Status")))
+   )
+   rows = df.count()
+
+   print(f"{rows:,} rows and {len(df.columns)} columns")
+   display(df.limit(10))
+   = 64 rows and 7 columns
+   = TABLE Invoice:int | Customer:string | Invoice Date:date | Due Date:date | Amount:double | Currency:string | Status:string
+   = 901200 | Clearview Motors Pvt Ltd | 2026-07-10 | 2026-08-09 | null | EUR | open
+   = 901201 | Summit Machinery KK | null | 2026-11-17 | 22569.56 | EUR | paid
+   = 901202 | Lakeside Paper Sp. z o.o. | null | 2026-09-14 | 40324.69 | EUR | paid
+   = 901203 | Falcon Logistics BV | 2026-08-22 | 2026-09-21 | 47507.79 | EUR | open
+   = 901204 | Clearview Logistics AG | 2026-10-23 | 2026-11-22 | 12803.78 | EUR | open
+   = 901205 | Horizon Motors SL | 2026-10-27 | 2026-11-26 | 46424.34 | EUR | open
+   = ... 10 rows
+[cell 4, Missing and distinct values, new, ok]
+   from pyspark.sql import functions as F
+
+   checks = {"filled": F.count, "distinct": F.countDistinct, "lowest": F.min, "highest": F.max}
+   found = df.agg(*[f(c).alias(f"{c}|{name}") for c in df.columns for name, f in checks.items()]).first()
+
+   quality = spark.createDataFrame(
+       [
+           (c, t, rows - found[f"{c}|filled"], found[f"{c}|distinct"], str(found[f"{c}|lowest"]), str(found[f"{c}|highest"]))
+           for c, t in df.dtypes
+       ],
+       "column string, type string, missing long, distinct_values long, lowest string, highest string",
+   )
+   display(quality)
+   print(f"{rows - df.distinct().count():,} rows are copies of other rows")
+   = TABLE column:string | type:string | missing:bigint | distinct_values:bigint | lowest:string | highest:string
+   = Invoice | int | 0 | 60 | 901200 | 901259
+   = Customer | string | 0 | 36 |  Falcon Motors Pvt Ltd  | Sunrise Paper GmbH
+   = Invoice Date | date | 14 | 40 | 2026-07-02 | 2026-11-16
+   = Due Date | date | 0 | 49 | 2026-08-01 | 2026-12-16
+   = Amount | double | 4 | 56 | 281.38 | 47507.79
+   = Currency | string | 0 | 1 | EUR | EUR
+   = ... 7 rows
+   = 4 rows are copies of other rows
+[cell 5, new]
+   %md
+   ## The numbers
+
+   - `Amount`: 281 to 47,508, median 24,424, mean 24,419.
+[cell 6, Statistics of the numbers, new, ok]
+   numbers = ["Amount"]
+   display(df.select(numbers).summary("mean", "stddev", "min", "25%", "50%", "75%", "max"))
+   = TABLE summary:string | Amount:string
+   = mean | 24419.407499999994
+   = stddev | 13862.13664244742
+   = min | 281.38
+   = 25% | 12803.78
+   = 50% | 24424.26
+   = 75% | 34396.44
+   = ... 7 rows
+[cell 7, How the values are distributed, new, ok]
+   import matplotlib.pyplot as plt
+
+   pdf = df.select(numbers).toPandas()
+   fig, axes = plt.subplots(1, len(numbers), figsize=(8, 3.4), squeeze=False)
+   for ax, name in zip(axes[0], numbers):
+       values = pdf[name].dropna()
+       ax.hist(values, bins=min(30, values.nunique()), color="#077a9d", edgecolor="white")
+       ax.set_title(name)
+       ax.spines[["top", "right"]].set_visible(False)
+   axes[0][0].set_ylabel("Rows")
+   plt.tight_layout()
+   plt.show()
+   = IMAGE of 789 pixels
+[cell 8, new]
+   %md
+   ## The categories
+
+   - `Status` has 3 values. **open** is the most frequent one with 71.9%, disputed the rarest with 12.5%.
+[cell 9, The most frequent values, new, ok]
+   import matplotlib.pyplot as plt
+
+   categories = ["Status"]
+   fig, axes = plt.subplots(1, len(categories), figsize=(8, 3.6), squeeze=False)
+   for ax, name in zip(axes[0], categories):
+       top = df.groupBy(name).count().orderBy(F.desc("count"), name).toPandas()
+       first = top.head(10)[::-1]
+       ax.barh(first[name].astype(str), first["count"], color="#077a9d")
+       ax.set_title(name)
+       ax.spines[["top", "right"]].set_visible(False)
+       share, last = top["count"].iloc[0] / rows, top["count"].iloc[-1] / rows
+       print(f"{name}: {len(top)} values, from {top[name].iloc[0]} ({share:.1%}) to {top[name].iloc[-1]} ({last:.1%})")
+   plt.tight_layout()
+   plt.show()
+   = Status: 3 values, from open (71.9%) to disputed (12.5%)
+   = IMAGE of 790 pixels
+[cell 10, new]
+   %md
+   ## Development over time
+
+   The data runs from 29 June 2026 to 16 November 2026 (18 weeks). The last week has much less data and is probably incomplete, so I compare the others. The total amount was highest in the week of **26 October 2026** with 143,698 and lowest in the week of 3 August 2026 with 3,564. The average is 68,926. The total amount grows: the last third is 90% above the first third.
+[cell 11, Development by week, new, ok]
+   by_week = (
+       df.where(F.col("Invoice Date").isNotNull())
+       .groupBy(F.to_date(F.date_trunc("week", "Invoice Date")).alias("week"))
+       .agg(F.count("*").alias("rows"), F.round(F.sum("Amount"), 2).alias("total_amount"))
+       .orderBy("week")
+   )
+   display(by_week)
+   = TABLE week:date | rows:bigint | total_amount:double
+   = 2026-06-29 | 2 | 46819.89
+   = 2026-07-06 | 2 | 28809.02
+   = 2026-07-13 | 4 | 137819.15
+   = 2026-07-27 | 1 | 20186.14
+   = 2026-08-03 | 2 | 3563.78
+   = 2026-08-10 | 5 | 136858.4
+   = ... 18 rows
+[cell 12, new]
+   %md
+   ## Relations and unusual values
+
+   **open** has the highest total amount with 1.18 million, followed by **paid** with 191,771.
+
+   No number lies far away from the rest.
+[cell 13, Total amount by status, new, ok]
+   display(
+       df.groupBy("Status")
+       .agg(F.count("*").alias("rows"), F.round(F.sum("Amount"), 2).alias("total_amount"), F.round(F.avg("Amount"), 2).alias("average_amount"))
+       .orderBy(F.desc("total_amount"))
+       .limit(10)
+   )
+   = TABLE Status:string | rows:bigint | total_amount:double | average_amount:double
+   = open | 46 | 1177791.38 | 28042.65
+   = paid | 10 | 191771.25 | 19177.13
+   = disputed | 8 | 95601.82 | 11950.23
+[cell 14, Values far away from the rest, new, ok]
+   unusual = []
+   for name in numbers:
+       q1, q3 = df.approxQuantile(name, [0.25, 0.75], 0.001)
+       low, high = q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1)
+       count = df.where((F.col(name) < low) | (F.col(name) > high)).count()
+       unusual.append((name, low, high, count, round(100 * count / rows, 1)))
+
+   display(spark.createDataFrame(unusual, "column string, usual_from double, usual_to double, unusual_rows long, percent double"))
+   = TABLE column:string | usual_from:double | usual_to:double | unusual_rows:bigint | percent:double
+   = Amount | -19585.210000000006 | 66785.43000000001 | 0 | 0.0
+[cell 15, new]
+   %md
+   ## Findings
+
+   - Values are missing in `Invoice Date` (22%) and `Amount` (6.3%), and 4 rows are copies.
+   - The total amount grows: the last third is 90% above the first third. The highest week was the week of 26 October 2026 (143,698).
+   - `Invoice Date`, `Amount`, `Currency` and `Status` were repaired while loading: dates as text, numbers with a decimal comma and several spellings of the same value.
+   - **open** is the most frequent value of `Status` (71.9% of the rows).
+   - **open** has the highest total amount with 1.18 million, followed by **paid** with 191,771.
+   - `Amount` lies between 281 and 47,508, with a median of 24,424 and a mean of 24,419.
+   - No number lies far away from the rest.
+
+   **What you can do next**
+
+   - Save the data as a table in Unity Catalog, so that other people and other tools can use it.
+   - Train a model that predicts `Amount` from the other columns.
+   - Find groups of similar rows with a clustering model.
+> accept
+[cell 1]
+[cell 2]
+[cell 3, Load the data, ok]
+[cell 4, Missing and distinct values, ok]
+[cell 5]
+[cell 6, Statistics of the numbers, ok]
+[cell 7, How the values are distributed, ok]
+[cell 8]
+[cell 9, The most frequent values, ok]
+[cell 10]
+[cell 11, Development by week, ok]
+[cell 12]
+[cell 13, Total amount by status, ok]
+[cell 14, Values far away from the rest, ok]
+[cell 15]
+--- genie
+Save the data as a table
+--- result
+> Save the data as a table
+(Run 1 cell: ok)
+Done. `bestrun_ml.default.open_invoices_export` has the repaired data now. Everyone with the right `SELECT` on the schema can use it, also in SQL.
+[cell 16, Save as a table, new, ok]
+   # column names of a table have no spaces
+   result = df.toDF(*[name.strip().lower().replace(" ", "_") for name in df.columns])
+   result.write.mode("overwrite").saveAsTable("bestrun_ml.default.open_invoices_export")
+   display(spark.table("bestrun_ml.default.open_invoices_export").limit(10))
+   = TABLE invoice:int | customer:string | invoice_date:date | due_date:date | amount:double | currency:string | status:string
+   = 901200 | Clearview Motors Pvt Ltd | 2026-07-10 | 2026-08-09 | null | EUR | open
+   = 901201 | Summit Machinery KK | null | 2026-11-17 | 22569.56 | EUR | paid
+   = 901202 | Lakeside Paper Sp. z o.o. | null | 2026-09-14 | 40324.69 | EUR | paid
+   = 901203 | Falcon Logistics BV | 2026-08-22 | 2026-09-21 | 47507.79 | EUR | open
+   = 901204 | Clearview Logistics AG | 2026-10-23 | 2026-11-22 | 12803.78 | EUR | open
+   = 901205 | Horizon Motors SL | 2026-10-27 | 2026-11-26 | 46424.34 | EUR | open
+   = ... 10 rows
+
+=== a model for a table, by Genie Code
+--- genie
+Train a model with LightGBM that predicts the fare amount in samples.nyctaxi.trips
+--- result
+> Train a model with LightGBM that predicts the fare amount in samples.nyctaxi.trips
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+`fare_amount` lies between 4 and 72, with a mean of 12.
+
+The strongest relation has `trip_distance` (correlation 0.996).
+(Run 1 cell: ok)
+The model gets 4 columns: `trip_distance`, `month`, `weekday` and `hour`. Month, weekday and hour come from `tpep_pickup_datetime`.
+
+Left out: `tpep_dropoff_datetime` (is a second date); `pickup_zip` and `dropoff_zip` (are only names for something).
+
+2,400 rows are for the training. The other 600 rows stay aside for the test at the end.
+(Run 1 cell: ok)
+On 600 rows that the model has never seen, it is off by **0.54** on average (mean absolute error; RMSE 0.96). It explains 98% of the differences in `fare_amount`.
+(Run 1 cell: ok)
+`trip_distance` matters most: it does almost all of the work. 3 columns have no influence: without them the model is as good.
+**The model is trained.**
+
+- On 600 rows that the model has never seen, it is off by **0.54** on average (mean absolute error; RMSE 0.96). It explains 98% of the differences in `fare_amount`.
+- `trip_distance` matters most: it does almost all of the work. 3 columns have no influence: without them the model is as good.
+
+The run `lightgbm` with the model is in the experiment of the notebook, the pictures are in [Cell 12: Predictions and influence of the columns]. Test the model again with newer data before you use it: what it learned can get out of date. Register the model in Unity Catalog when you want to use it in SQL or behind an endpoint.
+[cell 1, edit]
+   %md
+   # Model for fare amount
+
+   A model that estimates the fare amount. Source: table `samples.nyctaxi.trips`.
+[cell 2, Install lightgbm, new, ok]
+   %pip install lightgbm
+   = Collecting lightgbm
+   = Installing collected packages: joblib, lightgbm, scikit-learn, scipy, threadpoolctl
+   = Successfully installed joblib-1.4.0 lightgbm-4.5.0 scikit-learn-1.6.1 scipy-1.14.1 threadpoolctl-3.5.0
+   = Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+[cell 3, new]
+   %md
+   ## The data
+
+   `fare_amount` lies between 4 and 72, with a mean of 12.
+
+   The strongest relation has `trip_distance` (correlation 0.996).
+[cell 4, Load the data, new, ok]
+   pdf = spark.table("samples.nyctaxi.trips").toPandas()
+   print(f"{len(pdf):,} rows and {pdf.shape[1]} columns")
+   display(pdf.head(10))
+   = 3,000 rows and 6 columns
+   = TABLE tpep_pickup_datetime:timestamp | tpep_dropoff_datetime:timestamp | trip_distance:double | fare_amount:double | pickup_zip:int | dropoff_zip:int
+   = <time> | <time> | 1.94 | 10.5 | 10021 | 11201
+   = <time> | <time> | 1.62 | 9.0 | 10065 | 10282
+   = <time> | <time> | 1.59 | 9.0 | 10021 | 10019
+   = <time> | <time> | 1.76 | 9.5 | 10110 | 10065
+   = <time> | <time> | 2.68 | 13.5 | 10003 | 10110
+   = <time> | <time> | 4.74 | 19.5 | 10282 | 10011
+   = ... 10 rows
+[cell 5, Distribution of fare_amount, new, ok]
+   import matplotlib.pyplot as plt
+
+   display(pdf["fare_amount"].describe().round(2).rename_axis("statistic").reset_index(name="value"))
+
+   fig, ax = plt.subplots(figsize=(8, 3.2))
+   ax.hist(pdf["fare_amount"].dropna(), bins=40, color="#077a9d")
+   ax.set(xlabel="fare_amount", ylabel="Rows")
+   ax.spines[["top", "right"]].set_visible(False)
+   plt.show()
+   = TABLE statistic:string | value:double
+   = count | 3000.0
+   = mean | 11.97
+   = std | 7.48
+   = min | 4.0
+   = 25% | 7.0
+   = 50% | 9.5
+   = ... 8 rows
+   = IMAGE of 695 pixels
+[cell 6, Relation of the numbers to fare_amount, new, ok]
+   numbers = ["trip_distance"]
+   related = pdf[numbers].astype(float).corrwith(pdf["fare_amount"].astype(float)).round(4)
+   display(related.rename_axis("column").reset_index(name="correlation"))
+   = TABLE column:string | correlation:double
+   = trip_distance | 0.9956
+[cell 7, new]
+   %md
+   ## Prepare the data
+
+   The model gets 4 columns: `trip_distance`, `month`, `weekday` and `hour`. Month, weekday and hour come from `tpep_pickup_datetime`.
+
+   Left out: `tpep_dropoff_datetime` (is a second date); `pickup_zip` and `dropoff_zip` (are only names for something).
+
+   2,400 rows are for the training. The other 600 rows stay aside for the test at the end.
+[cell 8, Features, training rows and test rows, new, ok]
+   import pandas as pd
+   from sklearn.model_selection import train_test_split
+
+   pdf = pdf.dropna(subset=["fare_amount"])
+   pdf["month"] = pd.to_datetime(pdf["tpep_pickup_datetime"]).dt.month
+   pdf["weekday"] = pd.to_datetime(pdf["tpep_pickup_datetime"]).dt.weekday
+   pdf["hour"] = pd.to_datetime(pdf["tpep_pickup_datetime"]).dt.hour
+
+   features = pdf[["trip_distance", "month", "weekday", "hour"]]
+   X = features.fillna(0).astype(float)
+   y = pdf["fare_amount"]
+   X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+   print(f"{len(X_train)} rows for the training, {len(X_test)} rows for the test")
+   = 2400 rows for the training, 600 rows for the test
+[cell 9, new]
+   %md
+   ## Train and test the model
+
+   On 600 rows that the model has never seen, it is off by **0.54** on average (mean absolute error; RMSE 0.96). It explains 98% of the differences in `fare_amount`.
+[cell 10, Train the model, new, ok]
+   import mlflow
+   from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
+   from lightgbm import LGBMRegressor
+
+   with mlflow.start_run(run_name="lightgbm"):
+       model = LGBMRegressor(n_estimators=200, learning_rate=0.05, num_leaves=31, random_state=42, verbose=-1)
+       model.fit(X_train, y_train)
+       prediction = model.predict(X_test)
+       metrics = {
+           "rmse": root_mean_squared_error(y_test, prediction),
+           "mae": mean_absolute_error(y_test, prediction),
+           "r2": r2_score(y_test, prediction),
+       }
+       mlflow.log_params({"n_estimators": 200, "learning_rate": 0.05, "num_leaves": 31})
+       mlflow.log_metrics(metrics)
+       mlflow.lightgbm.log_model(model, name="model", input_example=X_train.head(3))
+
+   print({name: round(value, 3) for name, value in metrics.items()})
+   = RUNS 1
+   = (stderr) 🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
+   = {'rmse': 0.955, 'mae': 0.537, 'r2': 0.984}
+[cell 11, new]
+   %md
+   ## Check the model
+
+   `trip_distance` matters most: it does almost all of the work. 3 columns have no influence: without them the model is as good.
+[cell 12, Predictions and influence of the columns, new, ok]
+   import matplotlib.pyplot as plt
+   from sklearn.inspection import permutation_importance
+
+   prediction = model.predict(X_test)
+   influence = permutation_importance(model, X_test, y_test, n_repeats=5, random_state=42)
+   important = pd.Series(influence.importances_mean, index=X.columns).sort_values(ascending=False)
+
+   fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4))
+   left.scatter(y_test, prediction, s=14, alpha=0.5, color="#077a9d")
+   ends = [y_test.min(), y_test.max()]
+   left.plot(ends, ends, color="#777777", linestyle="--")
+   left.set(title="Real value and prediction", xlabel="Real value", ylabel="Prediction")
+   right.barh(important.index[:8][::-1], important.values[:8][::-1], color="#077a9d")
+   right.set_title("Influence of the columns")
+   right.spines[["top", "right"]].set_visible(False)
+   plt.tight_layout()
+   plt.show()
+   display(important.round(4).rename_axis("column").reset_index(name="influence"))
+   = IMAGE of 1087 pixels
+   = TABLE column:string | influence:double
+   = trip_distance | 1.9481
+   = hour | 7.0E-4
+   = weekday | -1.0E-4
+   = month | -1.0E-4
+[cell 13, new]
+   %md
+   ## Result
+
+   - On 600 rows that the model has never seen, it is off by **0.54** on average (mean absolute error; RMSE 0.96). It explains 98% of the differences in `fare_amount`.
+   - `trip_distance` matters most: it does almost all of the work. 3 columns have no influence: without them the model is as good.
+   - The model is in the experiment of this notebook, run `lightgbm`.
+
+   **Next:** Test the model again with newer data before you use it: what it learned can get out of date. Register the model in Unity Catalog when you want to use it in SQL or behind an endpoint.
+--- genie
+Register the model as bestrun_ml.default.trip_fares
+--- result
+> Register the model as bestrun_ml.default.trip_fares
+(Run 1 cell: ok)
+`bestrun_ml.default.trip_fares` is registered, version 1. Now you can load it in other notebooks with `mlflow.pyfunc.load_model("models:/bestrun_ml.default.trip_fares/1")` or put it behind a serving endpoint.
+[cell 14, Register the model, new, ok]
+   import mlflow
+
+   mlflow.set_registry_uri("databricks-uc")
+   run = mlflow.last_active_run()
+   version = mlflow.register_model(f"runs:/{run.info.run_id}/model", "bestrun_ml.default.trip_fares")
+   print(f"{version.name}, version {version.version}")
+   = (stderr) Successfully registered model 'bestrun_ml.default.trip_fares'.
+   = <time> WARNING mlflow.tracking._model_registry.fluent: Run with id <run> has no artifacts at artifact path 'model', registering model based on models:/<model> instead
+   = 🔗 Created version '1' of model 'bestrun_ml.default.trip_fares': https://dbc-ec594ced-c4db.cloud.databricks.example/explore/data/models/bestrun_ml/default/trip_fares/version/1?o=2625772741951927
+   = bestrun_ml.default.trip_fares, version 1
+
+=== an assistant over documents, by Genie Code
+--- genie
+Build an assistant that answers questions about our policies
+--- result
+> Build an assistant that answers questions about our policies
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+The question "What does the dunning procedure for customer invoices say about second notice and delivery block?" finds 3 passages. The best one is from **Dunning procedure for customer invoices, Level 3: second notice and delivery block**.
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+**What does the dunning procedure for customer invoices say about second notice and delivery block?**
+
+35 days after the due date a second notice follows. Interest of 9 percentage points above the base rate is charged. Sales sets a delivery block.
+
+**Who won the football world cup in 2014?**
+
+I don't know. The text I was given does not answer this question.
+
+The rules in the system prompt keep the model from guessing. The trace below each cell shows what was searched and what the model got.
+(Run 1 cell: ok)
+The judges say that all answers are right, fit the question and are supported by the passages. That is a good start. Add questions that your users really ask.
+**The notebook answers questions from `bestrun_ml.policies.policy_index`.** The judges say that all answers are right, fit the question and are supported by the passages.
+
+The function `ask` is in [Cell 8: Search, then answer]. Ask me a question about the documents, and I run it for you.
+[cell 1, edit]
+   %md
+   # Answers from policies
+
+   A language model does not know these documents. So the notebook searches the passages that fit to a question, and the model writes the answer with them in front of it (*RAG*, retrieval-augmented generation).
+[cell 2, new]
+   %md
+   ## Preparation
+[cell 3, Install the libraries, new, ok]
+   %pip install -U -qqqq databricks-ai-search databricks-openai
+   %restart_python
+   = Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+[cell 4, Names that all steps use, new, ok]
+   INDEX = "bestrun_ml.policies.policy_index"
+   LLM = "databricks-claude-sonnet-4-6"
+[cell 5, new]
+   %md
+   ## Search
+
+   The question "What does the dunning procedure for customer invoices say about second notice and delivery block?" finds 3 passages. The best one is from **Dunning procedure for customer invoices, Level 3: second notice and delivery block**.
+[cell 6, Search for passages, new, ok]
+   import pandas as pd
+   from databricks.ai_search.client import AISearchClient
+
+   index = AISearchClient(disable_notice=True).get_index(index_name=INDEX)
+
+
+   def search(question, results=3):
+       found = index.similarity_search(query_text=question, columns=["title", "section", "chunk"], num_results=results)
+       return pd.DataFrame(found["result"]["data_array"], columns=[c["name"] for c in found["manifest"]["columns"]])
+
+
+   display(search("What does the dunning procedure for customer invoices say about second notice and delivery block?"))
+   = TABLE title:string | section:string | chunk:string | score:double
+   = Dunning procedure for customer invoices | Level 3: second notice and delivery block | Dunning procedure for customer invoices, Level 3: second notice and delivery block: 35 days after the due date a second notice follows. Interest of 9 percentage points above the base rate is charged. Sales sets a delivery block. New orders need the approval of the credit manager. | 0.005099
+   = Dunning procedure for customer invoices | Level 2: first notice | Dunning procedure for customer invoices, Level 2: first notice: 21 days after the due date the customer gets a first dunning notice. A fee of 15 EUR is added. The accounts receivable clerk calls customers with more than 20,000 EUR overdue before the notice goes out. | 0.00408398
+   = Dunning procedure for customer invoices | Disputes | Dunning procedure for customer invoices, Disputes: If a customer complains about price, quantity or quality, the invoice gets a dispute case and dunning stops for this invoice. The case owner answers within ten working days. | 0.00393153
+[cell 7, new]
+   %md
+   ## Answers
+
+   **What does the dunning procedure for customer invoices say about second notice and delivery block?**
+
+   35 days after the due date a second notice follows. Interest of 9 percentage points above the base rate is charged. Sales sets a delivery block.
+
+   **Who won the football world cup in 2014?**
+
+   I don't know. The text I was given does not answer this question.
+
+   The rules in the system prompt keep the model from guessing. The trace below each cell shows what was searched and what the model got.
+[cell 8, Search, then answer, new, ok]
+   import mlflow
+   from databricks_openai import DatabricksOpenAI, VectorSearchRetrieverTool
+
+   mlflow.openai.autolog()
+   llm = DatabricksOpenAI()
+   retriever = VectorSearchRetrieverTool(
+       index_name=INDEX,
+       num_results=3,
+       columns=["title", "section", "chunk"],
+       doc_uri="doc_uri",
+       tool_name="policy_search",
+       tool_description="Searches passages in the policies.",
+   )
+
+   RULES = """You answer questions about the policies of the company.
+   Use only the passages below. If they do not have the answer, say that you do not know it.
+   Answer in at most three sentences."""
+
+
+   @mlflow.trace
+   def ask(question):
+       passages = retriever.execute(question)
+       context = "\n\n".join(p["page_content"] for p in passages)
+       reply = llm.chat.completions.create(
+           model=LLM,
+           messages=[
+               {"role": "system", "content": f"{RULES}\n\nPassages:\n{context}"},
+               {"role": "user", "content": question},
+           ],
+       )
+       return reply.choices[0].message.content
+
+
+   print(ask("What does the dunning procedure for customer invoices say about second notice and delivery block?"))
+   = 35 days after the due date a second notice follows. Interest of 9 percentage points above the base rate is charged. Sales sets a delivery block.
+   = TRACES 1
+[cell 9, A question that the documents cannot answer, new, ok]
+   print(ask("Who won the football world cup in 2014?"))
+   = I don't know. The text I was given does not answer this question.
+   = TRACES 1
+[cell 10, new]
+   %md
+   ## Check
+
+   The judges say that all answers are right, fit the question and are supported by the passages. That is a good start. Add questions that your users really ask.
+[cell 11, Judges rate the answers, new, ok]
+   from mlflow.genai.scorers import Correctness, RelevanceToQuery, RetrievalGroundedness
+
+   # a question and the facts that a right answer has
+   questions = [
+       (
+           "What does the dunning procedure for customer invoices say about second notice and delivery block?",
+           ["35 days after the due date a second notice follows."],
+       ),
+       (
+           "What does the supplier onboarding guide say about contract?",
+           ["Standard payment terms are 30 days net."],
+       ),
+       (
+           "What does the travel and expense policy say about receipts?",
+           ["Every receipt above 10 EUR is photographed and uploaded within 30 days after the trip."],
+       ),
+       (
+           "What does the treasury and cash policy of BestRun Group say about cash pooling?",
+           ["Balances above 250,000 EUR go to the cash pool in Frankfurt every evening."],
+       ),
+   ]
+   result = mlflow.genai.evaluate(
+       data=[{"inputs": {"question": q}, "expectations": {"expected_facts": facts}} for q, facts in questions],
+       predict_fn=ask,
+       scorers=[Correctness(), RelevanceToQuery(), RetrievalGroundedness()],
+   )
+   for name, value in sorted(result.metrics.items()):
+       print(f"{name}: {value:.2f}")
+   = RUNS 1
+   = (stderr) <time> INFO mlflow.models.evaluation.utils.trace: Auto tracing is temporarily enabled during the model evaluation for computing some metrics and debugging. To disable tracing, call `mlflow.autolog(disable=True)`.
+   = <time> INFO mlflow.genai.utils.data_validation: Testing model prediction with the first sample in the dataset. To disable this check, set the MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION environment variable to True.
+   = HTML Evaluation output View evaluation results in MLflow
+   = correctness/mean: 1.00
+   = relevance_to_query/mean: 1.00
+   = retrieval_groundedness/mean: 1.00
+[cell 12, new]
+   %md
+   ## Result
+
+   The function `ask` answers questions with the index `bestrun_ml.policies.policy_index`. The judges say that all answers are right, fit the question and are supported by the passages.
+
+   **Next:** Collect questions of real users and add them to the check. Then turn the function into an agent, so that applications can use it.
+--- genie
+Ask it: What may a hotel in London cost?
+--- result
+> Ask it: What may a hotel in London cost?
+(Run 1 cell: ok)
+[Cell 13] has the answer:
+
+The limit per night is 150 EUR in Germany, **180 GBP** in London, 220 USD in New York and 6,500 INR in Indian cities.
+[cell 13, new, ok]
+   print(ask("What may a hotel in London cost?"))
+   = The limit per night is 150 EUR in Germany, **180 GBP** in London, 220 USD in New York and 6,500 INR in Indian cities.
+   = TRACES 1

@@ -22,12 +22,14 @@
   const TALK = /^(?:sure|of course|certainly|hello|hi|hey|dear|great question|good question|thanks|thank you|here(?:'s| is| are)|let me|i hope|i can|feel free|if you|would you|is there|in summary|best regards|kind regards|please let)\b/i;
   const claims = t => sentences(plain(t)).filter(s => words(s).length > 2 && !/\?\s*$/.test(s) && !TALK.test(s));
   const nums = t => (String(t).match(/\d[\d.,]*\d|\d/g) || []).map(x => /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(x) ? +x.replace(/,/g, '') : /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(x) && !/^\d{1,3}\.\d{3}$/.test(x) ? +x.replace(/\./g, '').replace(',', '.') : +x.replace(',', '.')).filter(Number.isFinite);
-  const NOT = /\b(?:not|no|never|cannot|without|neither|nor|nicht|kein\w*|ohne)\b|n['’]t\b/i; const LOST = /\b(?:i(?:'m| am) not (?:sure|able)|i (?:do(?:n't| not) (?:know|have)|can(?:no|')t (?:say|tell|answer|find|help))|no (?:information|answer)|unable to|could not find|sorry, but i|wei(?:ß|ss) (?:ich )?nicht)\b/i;
+  const NOT = /\b(?:not|no|never|cannot|without|neither|nor|nicht|kein\w*|ohne)\b|n['’]t\b/i; const LOST = /\b(?:i(?:'m| am) not (?:sure|able)|i (?:do(?:n't| not) (?:know|have)|can(?:no|')t (?:say|tell|answer|find|help))|no (?:information|answer)|unable to|could not find|stopped (?:after|before)|without (?:an? )?(?:final )?(?:answer|result)|sorry, but i|wei(?:ß|ss) (?:ich )?nicht)\b/i;
   const same = (a, b) => a === b || Math.abs(a - b) <= Math.max(Math.abs(b) * .005, Number.isInteger(a) && !Number.isInteger(b) ? .5 : 0);
   // is a statement in the documents? A number has to be there, the main words too, and a "not" may not turn it round
   const stands = (s, docs, more = '') => {
     const D = docs.join('\n'); const N = nums(D + '\n' + more); const lost = nums(s).filter(n => !N.some(x => same(n, x))); const S = stems(s).filter(w => !/^\d/.test(w)); const o = S.length ? Math.max(L.overlap(S, D), more ? L.overlap(S, D + '\n' + more) * .96 : 0) : 1;
     if (lost.length) return { ok: false, o, why: `The number ${lost[0]} does not appear there.` }; if (o < .5) return { ok: false, o, why: '' };
+    // what the statement says beyond the question has to be there: "Orchard Oasis has the highest price" is not backed by "Pearly Pies has the highest price"
+    if (more) { const Q = new Set(stems(more)); const own = S.filter(w => !Q.has(w)); if (own.length && L.overlap(own, D) < .4) return { ok: false, o, why: '' }; }
     let b = 0, at = ''; for (const x of docs.flatMap(d => sentences(plain(d)))) { const y = S.length ? L.overlap(S, x) : 0; if (y > b) { b = y; at = x; } } if (b >= .7 && NOT.test(s) !== NOT.test(at) && words(at).length < 40) return { ok: false, o, why: `The text says the opposite: ${q(at)}` };
     return { ok: true, o, at };
   };
