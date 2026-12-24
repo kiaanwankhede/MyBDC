@@ -44,6 +44,7 @@
   const start = (c, o, x, how = {}) => {
     const w = c.ws; if (NB.lvl(w, o) < 2) { OB.no('RUN'); return; }
     const D = LIVE.get(o.id); if (D) { note('The debugger is already active', 'Finish the debug session or stop it before you start another one.', 'info'); show(D); return; }
+    const E = how.post && DX.genie && DX.genie.ed; if (E && (E.rec(w, o, x.id) || {}).q) E.reject(w, o, [x.id]); // the debugger shows the code that failed, not a suggested correction
     NB.run(w, o, [x], { dbg: how.post ? { post: 1 } : {} });
   };
   Object.defineProperty(DX, 'nbDebug', { get: () => DX.ed().debug ? start : undefined });
@@ -98,7 +99,7 @@
     return `<div class="dbgc"><div class="dbgi ask ${ok ? '' : 'off'}">${svg('chevron-right', 14)}${ok ? DX.code(key, { v: D.text || '', lang: 'python', fit: true, lines: false, al: 'Debug console', ph: 'Run a line of code [Enter] / New line [Shift + Enter] (↑↓ history)', on: t => { D.text = t; }, complete: names(D), keys: [{ k: 'Enter', run }, { k: 'ArrowUp', run: past(D, -1) }, { k: 'ArrowDown', run: past(D, 1) }, { test: e => /^F[789]$/.test(e.key), run: (v, e) => act(D, { F7: 'go', F8: 'over', F9: e.shiftKey ? 'out' : 'in' }[e.key]) !== false }] }) : `<span>${D ? 'The code is running. You can write here when it stops at a breakpoint.' : `The console works during a debug session. Set a breakpoint beside a line and choose Run → Debug ${o.file ? 'file' : 'cell'}.`}</span>`}</div>${L.map(row).join('')}</div>`;
   };
   NB.docks.push({ k: 'dbg', l: 'Debug console', show: (c, o) => DX.ed().debug && !NB.isWh(o) && (!o.file || FE.runs(OB.get(c.ws, o.file) || { n: '' }) === 'python' || !!find(o)), html: con },
-    { k: 'pip', l: 'pip logs', show: (c, o) => !o.file && !NB.isWh(o), html: (c, o) => { const t = ((rt(o).envs || {}).log || '').trim(); return t ? `<pre class="dbgpip">${esc(t)}</pre>` : '<p class="dhint">What pip writes while it installs the dependencies of the environment shows up here.</p>'; } });
+    { k: 'pip', l: 'pip logs', show: (c, o) => !o.file && !NB.isWh(o), html: (c, o) => { const t = ((rt(o).envs || {}).log || '').trim(); return t ? `<pre class="dbgpip">${esc(t)}</pre>` : '<p class="dhint">What pip writes while it installs the dependencies of the environment shows up here.</p>'; }, right: (c, o) => DX.genieEnv ? DX.genieEnv(c.ws, o, 'Diagnose error') : '' });
   NB.foot = (c, o, r) => NB.dock(c, o, r);
 
   DX.dbg = { open, done, ask, changed, cut, after, points, find };

@@ -1508,7 +1508,7 @@ print(r.isError, r.content[0].text)
 --- result
 ok
 ['search_tickets', 'get_ticket', 'create_ticket', 'add_comment', 'close_ticket']
-False {"id":"SD-1007","title":"New bank account for my travel expenses","description":"Please pay my travel expenses to the new account [IBAN_CODE]. For questions call [PHONE_NUMBER] or write to [EMAIL_ADDRESS].","status":"open","priority":"medium","requester":"mia.keller","team":"HR Services","created":"2026-12-14","comments":[]}
+False {"id":"SD-1007","title":"New bank account for my travel expenses","description":"Please pay my travel expenses to the new account [IBAN_CODE]. For questions call [PHONE_NUMBER] or write to [EMAIL_ADDRESS].","status":"open","priority":"medium","requester":"mia.keller","team":"HR Services","created":"<day>","comments":[]}
 --- cell
 for name, args in [("create_ticket", {"title": "From a notebook", "description": "A test"}), ("delete_ticket", {"ticket_id": "SD-1001"})]:
     try:
@@ -1551,3 +1551,245 @@ model-services/bestrun_ml.gateway.note_chat a alex.archer@bestrun.example
 Hello, Bob!
 429 {'error_code': 'REQUEST_LIMIT_EXCEEDED', 'message': 'Exceeded the rate limit of 1 request per minute for this service. Try again in a minute.'}
 ['model-services/bestrun_ml.gateway.support_chat']
+
+=== Genie Code in a Python notebook
+--- cell
+from pyspark.sql import functions as F
+
+sales = spark.table("samples.bakehouse.sales_transactions")
+print(sales.count(), "rows")
+--- result
+ok
+VARIABLES sales: DataFrame [transactionID: long, customerID: long, franchiseID: long, dateTime: timestamp, product: string, quantity: long, unitPrice: long, totalPrice: long, paymentMethod: string, cardNumber: long]
+3333 rows
+--- cell
+top = sales.groupBy("produkt").agg(F.sum("totalPrice").alias("total"))
+top.show(3)
+--- result
+err
+ERROR AnalysisException: [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `produkt` cannot be resolved. Did you mean one of the following? [`product`, `quantity`, `cardNumber`, `dateTime`, `customerID`]. SQLSTATE: 42703
+--- cell
+pdf = sales.select("paymentMethod", "quantity").toPandas()
+print(pd.Series(pdf["quantity"]).mean().round(2))
+--- result
+err
+VARIABLES pdf: DataFrame [paymentMethod: object, quantity: int64]
+ERROR NameError: name 'pd' is not defined
+--- genie
+@2 /fix
+accept
+@2 Sort it by the total, highest first
+accept
+@2 Convert this cell to SQL
+reject
+@3 Diagnose the error
+accept
+Add a cell that plots the total per product as a bar chart with matplotlib
+accept
+Run all cells and summarize the results
+next top.filter(F.col("
+next for product in 
+next # Count the rows per payment method\n
+@1 Write a function that returns the last day of the month of a date, then run the cell
+reject
+Give this notebook a relevant name
+--- result
+> @2 /fix
+Let me gather context for this error.
+There is no column `produkt`. The column is called `product`.
+(Run 1 cell: ok)
+[Cell 2] runs without an error now.
+[cell 2, edit, ok]
+   = +--------------------+-----+
+   = |             product|total|
+   = +--------------------+-----+
+   = |  Golden Gate Ginger| 5886|
+   = |Austin Almond Bis...|10017|
+   = |       Tokyo Tidbits|12840|
+   = +--------------------+-----+
+   = only showing top 3 rows
+[cell 3, edit, err]
+   import pandas as pd
+
+   pdf = sales.select("paymentMethod", "quantity").toPandas()
+   print(pd.Series(pdf["quantity"]).mean().round(2))
+> accept
+[cell 2, ok]
+[cell 3, err]
+> @2 Sort it by the total, highest first
+The rows are sorted by `total`, highest value first.
+(Run 1 cell: ok)
+[Cell 2] prints this:
+
+```
++-------------+-----+
+|      product|total|
++-------------+-----+
+|Orchard Oasis|15408|
+|  Pearly Pies|13419|
+|Tokyo Tidbits|12840|
++-------------+-----+
+only showing top 3 rows
+```
+[cell 2, edit, ok]
+   top = sales.groupBy("product").agg(F.sum("totalPrice").alias("total"))
+   top = top.orderBy(F.desc("total"))
+   top.show(3)
+   = +-------------+-----+
+   = |      product|total|
+   = +-------------+-----+
+   = |Orchard Oasis|15408|
+   = |  Pearly Pies|13419|
+   = |Tokyo Tidbits|12840|
+   = +-------------+-----+
+   = only showing top 3 rows
+> accept
+[cell 2, ok]
+> @2 Convert this cell to SQL
+This is the same as a SQL statement.
+(Run 1 cell: ok)
+The result is in [Cell 2].
+
+| Product | Total |
+| --- | ---: |
+| Orchard Oasis | 15,408 |
+| Pearly Pies | 13,419 |
+| Tokyo Tidbits | 12,840 |
+
+**Orchard Oasis** has the highest total with 15,408, followed by **Pearly Pies** with 13,419.
+[cell 2, edit, ok]
+   %sql
+   SELECT
+     product,
+     sum(totalPrice) AS total
+   FROM
+     samples.bakehouse.sales_transactions
+   GROUP BY
+     product
+   ORDER BY
+     total DESC
+   LIMIT 3
+   = TABLE product:string | total:bigint
+   = Orchard Oasis | 15408
+   = Pearly Pies | 13419
+   = Tokyo Tidbits | 12840
+> reject
+[cell 2, ok]
+   top = sales.groupBy("product").agg(F.sum("totalPrice").alias("total"))
+   top = top.orderBy(F.desc("total"))
+   top.show(3)
+> @3 Diagnose the error
+Let me gather context for this error.
+Cell 3 has changed since this error, so I run it again.
+(Run 1 cell: ok)
+[Cell 3] runs without an error now.
+[cell 3, ok]
+   = 6.51
+> accept
+
+> Add a cell that plots the total per product as a bar chart with matplotlib
+(Run 1 cell: ok)
+The analysis is in [Cell 4: Total price by product], with a chart.
+
+| Product | Total price | Share |
+| --- | ---: | ---: |
+| Orchard Oasis | 15,408 | 24% |
+| Pearly Pies | 13,419 | 21% |
+| Tokyo Tidbits | 12,840 | 20% |
+| Austin Almond Biscotti | 10,017 | 15% |
+| Outback Oatmeal | 7,554 | 12% |
+| Golden Gate Ginger | 5,886 | 9% |
+
+**Orchard Oasis** has the highest total price with 15,408 (24% of the total), followed by **Pearly Pies** with 13,419.
+
+The 6 groups are close together, no single one dominates.
+[cell 4, Total price by product, new, ok]
+   import matplotlib.pyplot as plt
+
+   df = (
+       spark.table("samples.bakehouse.sales_transactions")
+       .groupBy("product")
+       .agg(F.sum("totalPrice").alias("total_price"))
+       .orderBy(F.desc("total_price"))
+   )
+
+   pdf = df.toPandas()
+
+   fig, ax = plt.subplots(figsize=(9, 4))
+   ax.bar(pdf["product"].astype(str), pdf["total_price"])
+   ax.set_title("Total price by product")
+   ax.set_xlabel("Product")
+   ax.set_ylabel("Total price")
+   ax.tick_params(axis="x", rotation=45)
+   plt.tight_layout()
+   plt.show()
+   = IMAGE of 889 pixels
+> accept
+[cell 4, Total price by product, ok]
+> Run all cells and summarize the results
+I do this in 2 steps:
+
+1. Run all cells
+2. Summarize the results
+(Run 4 cells: ok)
+All 4 cells ran without an error, in <n> seconds. Results are in [Cell 4: Total price by product].
+- [Cell 1]: prints `3333 rows`
+- [Cell 2]: a table with `product` and `total`. The first row has **Orchard Oasis** and **15408**.
+- [Cell 3]: prints `6.51`
+- [Cell 4: Total price by product]: a chart.
+[cell 1, ok]
+   = 3333 rows
+[cell 2, ok]
+   = +-------------+-----+
+   = |      product|total|
+   = +-------------+-----+
+   = |Orchard Oasis|15408|
+   = |  Pearly Pies|13419|
+   = |Tokyo Tidbits|12840|
+   = +-------------+-----+
+   = only showing top 3 rows
+[cell 3, ok]
+   = 6.51
+[cell 4, Total price by product, ok]
+   = IMAGE of 889 pixels
+> next top.filter(F.col("
+   total") > 100
+> next for product in 
+   pdf["product"].unique():
+> next # Count the rows per payment method\n
+   df_2 = (
+       sales.groupBy("paymentMethod")
+       .agg(F.count("*").alias("count"))
+       .orderBy(F.desc("count"))
+   )
+   
+   display(df_2)
+> @1 Write a function that returns the last day of the month of a date, then run the cell
+I do this in 2 steps:
+
+1. Write a function that returns the last day of the month of a date
+2. Run the cell
+An example call stands below the function.
+(Run 1 cell: ok)
+[Cell 5] prints this:
+
+```
+2026-02-28
+```
+[cell 5, new, ok]
+   import calendar
+   from datetime import date
+
+
+   def month_end(day: date) -> date:
+       """Return the last day of the month."""
+       return day.replace(day=calendar.monthrange(day.year, day.month)[1])
+
+
+   print(month_end(date(2026, 2, 10)))
+   = 2026-02-28
+> reject
+4 cells left
+> Give this notebook a relevant name
+(Renaming the notebook: ok)
+The notebook is now called **Sales Transactions Analysis**. Before it was "Genie Code in a Python notebook".

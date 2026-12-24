@@ -49,6 +49,8 @@ const DXDFX_SRC = function (L, X, U, DF, ST) {
       const c = D.top(m.i).cols; const r = known(w.n); const mode = lc(w.mode || 'error'); const f = w.fmt && lc(w.fmt) !== 'delta' ? ` USING ${w.fmt}` : ''; const go = t => over(m, t);
       if (r && r.t.type === 'VIEW') fail('EXPECT_TABLE_NOT_VIEW.NO_ALTERNATIVE', `'saveAsTable' expects a table but \`${r.p.join('`.`')}\` is a view.`, null, '42809');
       if (mode === 'ignore') return r ? null : go(n => `CREATE TABLE IF NOT EXISTS ${w.n}${f}${layout(w)} AS SELECT * FROM ${n}`);
+      // the right to write comes before the comparison of the columns
+      if (r && (mode === 'append' || mode === 'overwrite')) ses.C.uc.need('MODIFY', 'TABLE', r.p);
       if (mode === 'append' && r) {
         const more = c.some(x => !r.t.cols.some(y => lc(y.n) === lc(x.n))); if (more && !yes(w.opt.mergeschema)) mismatch(r, c); merge(r, c);
         return go(n => `INSERT ${more ? 'WITH SCHEMA EVOLUTION ' : ''}INTO ${w.n} BY NAME SELECT * FROM ${n}`);

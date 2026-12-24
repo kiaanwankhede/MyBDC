@@ -51,6 +51,7 @@
     if (r === 'jobs' && p[0]) { const J = DX.jobs.get(w, p[0]); if (J) return p[1] === 'runs' && p[2] ? at('run', `Run of ${J.set.name}`, 'jobs', { id: p[2], job: p[0] }) : at('job', J.set.name, 'jobs', { id: p[0] }); }
     if (r === 'ml/serving' && p[0] && p[0] !== 'create') { const E = DX.srv && DX.srv.get(w, p[0]); if (E) return at('endpoint', p[0], 'cloud-model', { id: p[0] }); }
     if (r === 'ml/experiments' && p[0]) return t('experiment', p[0]) || at('page', 'Experiments', 'flask-conical'); if (r === 'sql/alerts' && p[0]) return t('alert', p[0]) || at('page', 'Alerts', 'bell'); if (r === 'workspace' && p[0]) return t('folder', p[0]) || at('page', 'Workspace', 'folder');
+    if (r === 'ml/agents' && p[0]) { const G = DX.agents && DX.agents.get(w, p[0]); if (G) return at('agent', G.n, 'agents', { id: G.id }); }
     if (r === 'ml/gateway' && p[1]) return at('service', p[1].split('.').pop(), 'gateway', { p: p[1] }); if (r === 'compute/ai-search' && p[0]) return at('vs', p[0], 'scan-search', { id: p[0] });
     const d = PAGES[r]; const T = DX.pages[r]; let l = d ? d[1] : ''; if (!l && T) try { l = typeof T.title === 'function' ? T.title(c) : T.title; } catch (e) { l = ''; } return at('page', l || 'SAP Databricks', d ? d[0] : 'file', { r });
   };
@@ -84,7 +85,7 @@
   GC.tell = (id, v) => { const f = ASK.get(id); if (f) { ASK.delete(id); f(v); } }; // the answer to a question or an approval
 
   // what the functions in js/dbx-gc-do.js use to write an answer
-  const work = (w, c, u, m) => {
+  const work = GC.work = (w, c, u, m) => {
     const A = { w, c, m, u, q: String(u.t).replace(/@\[([^\]]+)\]/g, '$1'), refs: u.refs || [], files: u.files || [], on: u.on || null, me: DX.me(w), uc: DX.uc(w), cut: false, off: new Set() }; const parts = m.parts;
     A.stop = () => { if (A.cut) return; A.cut = true; [...A.off].forEach(f => { try { f(); } catch (e) { console.error(e); } }); }; A.end = () => { A.off.clear(); A.done = true; };
     A.race = p => new Promise((ok, no) => { if (A.cut) { no(CUT); return; } const f = () => no(CUT); A.off.add(f); Promise.resolve(p).then(v => { A.off.delete(f); ok(v); }, e => { A.off.delete(f); no(e); }); });

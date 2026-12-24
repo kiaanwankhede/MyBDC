@@ -15,7 +15,7 @@ fs.readFileSync(FILE, 'utf8').split('\n').forEach(l => {
   if (l.startsWith('> ')) g.lines.push({ cmd: l.slice(2), want: [] }); else if (g.lines.length) g.lines[g.lines.length - 1].want.push(l);
 });
 const trim = t => t.replace(/[ \t]+$/gm, '').replace(/\n+$/, '');
-const steady = t => trim(t.replace(/\x1b\[[\d;]*m/g, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/\b20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<time>').replace(/\b1[78]\d{11}\b/g, '<ms>').replace(/\b[1-9]\d{14,15}\b/g, '<id>').replace(/\b[0-9a-f]{16}\b/g, '<hex>').replace(/\b([0-9a-f]{32}|[0-9a-f]{64})\b/g, '<key>').replace(/\b[A-Z][a-z]{2} [ \d]\d \d\d:\d\d\b/g, '<date>'));
+const steady = t => trim(t.replace(/\x1b\[[\d;]*m/g, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/\b20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<time>').replace(/\b1[78]\d{11}\b/g, '<ms>').replace(/(\\?"created\\?": ?\\?")20\d\d-\d\d-\d\d/g, '$1<day>').replace(/\b[1-9]\d{14,15}\b/g, '<id>').replace(/\b[0-9a-f]{16}\b/g, '<hex>').replace(/\b([0-9a-f]{32}|[0-9a-f]{64})\b/g, '<key>').replace(/\b[A-Z][a-z]{2} [ \d]\d \d\d:\d\d\b/g, '<date>'));
 
 // in the page: a terminal session without a screen
 const open = () => { const c = DX.ctx(); const o = DX.nb.fresh(c, 0, '', { lang: 'python', n: 'Command line', cells: [DX.nb.cell('')] }); const me = DX.me(c.ws); window.SH = DX.shell(c.ws, o, { term: true, root: true, own: DX.ttyCmds, al: {}, cwd: '/root', env: { USER: 'root', HOME: '/root', DATABRICKS_TOKEN: 'dapi' + '0'.repeat(32), H: `/Workspace/Users/${me}`, V: 'dbfs:/Volumes/bestrun_ml/default/files' } }); };

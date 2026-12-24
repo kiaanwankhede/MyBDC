@@ -48,7 +48,7 @@
 
   NB.panes = (c, o) => [
     { k: 'comments', icon: 'message-circle-more', tip: 'Comments', html: () => comments(c, o) }, ...(DX.nbExp ? [DX.nbExp(c, o)] : []), { k: 'versions', icon: 'history', tip: 'Version history', html: () => versions(c, o) },
-    { k: 'vars', icon: 'variable', tip: 'Variables', head: () => `<i class="dcnt">${count(o)}</i>`, html: () => variables(c, o) }, ...(NB.isWh(o) ? [] : [{ k: 'env', icon: 'sliders-vertical', tip: 'Environment', title: 'Configuration', html: () => DX.nbEnv.pane(c, o) }]), { k: 'info', icon: 'info', tip: 'Notebook details', html: () => details(c, o) }, ...(DX.genieRail ? [DX.genieRail(c, o)] : [])];
+    { k: 'vars', icon: 'variable', tip: 'Variables', head: () => `<i class="dcnt">${count(o)}</i>`, html: () => variables(c, o) }, ...(NB.isWh(o) ? [] : [{ k: 'env', icon: 'sliders-vertical', tip: 'Environment', title: 'Configuration', html: () => DX.nbEnv.pane(c, o) }]), { k: 'info', icon: 'info', tip: 'Notebook details', html: () => details(c, o) }];
 
   /* ---------- widgets ---------- */
   // the settings of a parameter expect an object with a text; the cells of a notebook keep their text

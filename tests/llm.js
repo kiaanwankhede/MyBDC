@@ -14,6 +14,7 @@ const has = (text, re, what) => { if (!re.test(String(text))) throw new Error(`$
 const same = (x, y, what) => { if (JSON.stringify(x) !== JSON.stringify(y)) throw new Error(`${what || ''} ${JSON.stringify(x)} is not ${JSON.stringify(y)}`); };
 
 test('mood, language and mistakes', () => {
+  same(L.grammar('This notebok shows the averge price per custommer in the tabel.'), 'This notebook shows the average price per customer in the table.', 'slips of the keyboard'); same(L.grammar('Alex Archer wrote the `notebok` against all forms of preview.'), 'Alex Archer wrote the `notebok` against all forms of preview.', 'right words stay');
   for (const [q, w] of [['I love the new report, great work', 'positive'], ['The delivery was late and the parts were broken', 'negative'], ['The invoice has the number 4711', 'neutral']]) same(L.sentiment(q), w, q);
   same(['Die Rechnung ist noch offen', 'La livraison est en retard', 'The order is open'].map(L.lang), ['de', 'fr', 'en']);
   has(L.grammar('This sentence have some mistake'), /This sentence has some mistakes?/); same(L.similar('Cash flow', 'Cash flow'), 1); if (!(L.similar('the invoice is late', 'the bill is overdue') > L.similar('the invoice is late', 'red leather boots'))) throw new Error('similar texts must have a higher number');

@@ -6,6 +6,7 @@ ask(text) puts a question to the page and waits for the answer, out(kind, text) 
 import ast
 import asyncio
 import builtins
+import difflib
 import inspect
 import io
 import json
@@ -542,6 +543,7 @@ def error(e):
         msg = str(e)
     except Exception:
         msg = "<unprintable exception>"
+    msg = msg.replace(OWN, HOME)
     ln = None
     if isinstance(e, SyntaxError):
         msg = f"{e.msg} ({e.filename}, line {e.lineno})" if e.filename else str(e.msg)
@@ -556,7 +558,56 @@ def error(e):
     text = ""
     for i, (x, join) in enumerate(reversed(parts)):
         text += _one(x, i == 0) + (parts[len(parts) - 2 - i][1] if i < len(parts) - 1 else "")
-    return {"n": kind, "m": msg, "tb": text, "ln": ln}
+    at, near = _where(e)
+    return {"n": kind, "m": msg, "tb": text, "ln": ln, "at": at, "near": near}
+
+
+def _where(e):
+    """The last place of the error in a cell, [cell, line], and names that are like the one that was not found (for the quick fix)."""
+    at, frames, tb = None, [], e.__traceback__
+    while tb is not None:
+        f = tb.tb_frame.f_code.co_filename
+        if f.startswith("<command-"):
+            at = [f[len("<command-"):-1], tb.tb_lineno]
+            frames.append(tb.tb_frame)
+        tb = tb.tb_next
+    if isinstance(e, SyntaxError) and (e.filename or "").startswith("<command-"):
+        at = [e.filename[len("<command-"):-1], e.lineno]
+    try:
+        want, names = _wanted(e, frames[-1] if frames else None, at)
+        names = {str(n) for n in names if isinstance(n, str) and (not n.startswith("_") or str(want).startswith("_"))}
+        low = {n.lower(): n for n in names}
+        hits = difflib.get_close_matches(str(want).lower(), low, 5, 0.55)
+        return at, [low[n] for n in hits]
+    except Exception:
+        return at, []
+
+
+def _wanted(e, frame, at):
+    """The name that was not found, and the names that exist in its place."""
+    if isinstance(e, AttributeError) and getattr(e, "name", None):
+        return e.name, dir(e.obj)
+    if isinstance(e, NameError) and getattr(e, "name", None):
+        return e.name, [*(frame.f_locals if frame else ()), *_user(), *dir(builtins), *keyword.kwlist]
+    if isinstance(e, ModuleNotFoundError):
+        return e.name, [*sys.stdlib_module_names, *state.get("tops", ())]
+    if isinstance(e, ImportError) and getattr(e, "name_from", None):
+        return e.name_from, dir(sys.modules[e.name])
+    if isinstance(e, KeyError) and e.args and isinstance(e.args[0], str):
+        key, names, tb = e.args[0], [], e.__traceback__
+        while tb is not None:  # a pandas DataFrame knows its columns
+            me = tb.tb_frame.f_locals.get("self")
+            names += list(getattr(me, "columns", ())) if type(me).__module__.startswith("pandas") else []
+            tb = tb.tb_next
+        line = linecache.getline(name_of(at[0]), at[1]) if at else ""
+        for m in re.finditer(r"([A-Za-z_]\w*)\s*\[\s*['\"]" + re.escape(key), line):
+            v = frame.f_locals.get(m[1], frame.f_globals.get(m[1]))
+            names += list(v) if isinstance(v, dict) else []
+        return key, names
+    if isinstance(e, FileNotFoundError) and isinstance(e.filename, str):
+        head, name = os.path.split(e.filename.rstrip("/"))
+        return name, os.listdir(head or ".")
+    return "", []
 
 
 def _one(e, first):

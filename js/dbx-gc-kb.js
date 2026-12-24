@@ -104,7 +104,7 @@ A **space** keeps the open tabs of one project together.
 1. Open the editor and click the name at the left of the tab bar.
 2. Choose **New space**, give it a name, a color and a folder.
 3. Switch between spaces with the same menu. New notebooks and files are saved in the folder of the space.
-# nb-term | a:compute/web-terminal | terminal:Open the web terminal | terminal shell bash command line cli databricks sh
+# nb-term | a:compute/web-terminal | workspace:Open the workspace | terminal shell bash command line cli databricks sh
 Use the web terminal
 Open the **Terminal** icon in the bar on the right of a notebook, or open it as an own page. You get a shell on serverless compute with \`python\`, \`git\` and the \`databricks\` command, which is signed in already:
 \`\`\`sh
@@ -442,7 +442,7 @@ Deploy a model
 3. Choose the size (*Small* has 4 provisioned concurrency) and **Scale to zero**, so that an idle endpoint costs nothing.
 4. Click **Create**. The first deployment takes some minutes; *Deployments* shows the logs.
 
-With two served entities you can split the traffic, for example 90 % and 10 % for a new version.
+With two served entities you can split the traffic, for example 90% and 10% for a new version.
 # query-ep | a:machine-learning/model-serving/score-custom-model-endpoints, a:large-language-models/ai-query | ml/serving:Open Serving | query endpoint call request rest curl python ai_query predict score
 Call a serving endpoint
 **In SQL**, good for whole tables:

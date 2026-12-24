@@ -1370,3 +1370,217 @@
 > DESCRIBE DETAIL f1
    format:string | id:string | name:string | description:string | location:string | createdAt:timestamp | lastModified:timestamp | partitionColumns:array<string> | clusteringColumns:array<string> | numFiles:bigint | sizeInBytes:bigint | properties:map<string,string> | minReaderVersion:int | minWriterVersion:int | tableFeatures:array<string> | statistics:map<string,bigint> | clusterByAuto:boolean
    delta | <uuid> | bestrun_ml.default.f1 |  |  | 2026-12-22 09:00:00 | 2026-12-22 09:00:00 | [] | [] | 5 | 119506 | {delta.enableDeletionVectors -> true, delta.enableRowTracking -> true, delta.parquet.compression.codec -> zstd} | 3 | 7 | [appendOnly, deletionVectors, domainMetadata, invariants, rowTracking] | {numRowsDeletedByDeletionVectors -> 0, numDeletionVectors -> 0} | false
+
+=== types and the order of clauses
+> CREATE TABLE ty1 (table string, n int, rows bigint)
+   OK
+> INSERT INTO ty1 VALUES ('a', 1, 2)
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   1 | 1
+> SELECT table, rows FROM ty1
+   table:string | rows:bigint
+   a | 2
+> CREATE TABLE ty2 (a VARCHAR2(20))
+   ERROR [UNSUPPORTED_DATATYPE] Unsupported data type "VARCHAR2(20)". SQLSTATE: 0A000; line 1 pos 20
+> CREATE TABLE ty3 (a VARCHAR(5), b CHAR(2), c DECIMAL(9,2))
+   OK
+> INSERT INTO ty3 VALUES ('longer than five', 'x', 1.5)
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   1 | 1
+> SELECT product FROM samples.bakehouse.sales_transactions LIMIT 5 ORDER BY product
+   ERROR [PARSE_SYNTAX_ERROR] Syntax error at or near 'ORDER'. SQLSTATE: 42601 (line 1, pos 65)
+   
+   == SQL ==
+   SELECT product FROM samples.bakehouse.sales_transactions LIMIT 5 ORDER BY product
+   -----------------------------------------------------------------^^^
+> SELECT product FROM samples.bakehouse.sales_transactions ORDER BY product LIMIT 2 OFFSET 1
+   product:string
+   Austin Almond Biscotti
+   Austin Almond Biscotti
+> TABLE ty1
+   table:string | n:int | rows:bigint
+   a | 1 | 2
+
+=== questions in words
+? samples.bakehouse.sales_transactions: total sales per product
+   SELECT product, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions GROUP BY product ORDER BY total_price DESC
+   product:string | total_price:bigint
+   Orchard Oasis | 15408
+   Pearly Pies | 13419
+   Tokyo Tidbits | 12840
+   Austin Almond Biscotti | 10017
+   Outback Oatmeal | 7554
+   Golden Gate Ginger | 5886
+   **Orchard Oasis** has the highest total price: **15,408**. Pearly Pies follows with 13,419.
+? samples.bakehouse.sales_transactions: the three products with the highest sales
+   SELECT product, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE product IS NOT NULL GROUP BY product ORDER BY total_price DESC LIMIT 3
+   product:string | total_price:bigint
+   Orchard Oasis | 15408
+   Pearly Pies | 13419
+   Tokyo Tidbits | 12840
+   **Orchard Oasis** has the highest total price: **15,408**. Pearly Pies follows with 13,419.
+? samples.bakehouse.sales_transactions: which payment method has the fewest transactions?
+   SELECT paymentMethod, COUNT(*) AS count FROM samples.bakehouse.sales_transactions WHERE paymentMethod IS NOT NULL GROUP BY paymentMethod ORDER BY count LIMIT 1
+   paymentMethod:string | count:bigint
+   mastercard | 1086
+   **mastercard** has the fewest transactions: **1,086**.
+? samples.bakehouse.sales_transactions: sales per day in the first week of May 2024
+   SELECT to_date(dateTime) AS day, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE dateTime >= '2024-05-01' AND dateTime < '2024-05-08' GROUP BY day ORDER BY day
+   day:date | total_price:bigint
+   2024-05-01 | 4062
+   2024-05-02 | 3159
+   2024-05-03 | 3792
+   2024-05-04 | 3789
+   2024-05-05 | 4047
+   2024-05-06 | 3177
+   2024-05-07 | 4452
+   The total price per day goes from **2024-05-01** to **2024-05-07**. The highest value is **4,452** (2024-05-07), the lowest is **3,159** (2024-05-02).
+? samples.bakehouse.sales_transactions: average quantity by payment method, highest first
+   SELECT paymentMethod, AVG(quantity) AS average_quantity FROM samples.bakehouse.sales_transactions GROUP BY paymentMethod ORDER BY average_quantity DESC
+   paymentMethod:string | average_quantity:double
+   amex | 6.705882352941177
+   mastercard | 6.511970534069982
+   visa | 6.321777777777778
+   **amex** has the highest average quantity: **6.7059**. mastercard follows with 6.512.
+? samples.bakehouse.sales_transactions: number of transactions per hour from 8 to 12
+   SELECT hour(dateTime) AS hour, COUNT(*) AS count FROM samples.bakehouse.sales_transactions WHERE hour(dateTime) BETWEEN 8 AND 12 AND dateTime IS NOT NULL GROUP BY hour ORDER BY hour
+   hour:int | count:bigint
+   8 | 239
+   9 | 230
+   10 | 213
+   11 | 230
+   12 | 231
+   The number of transactions per hour goes from **8** to **12**. The highest value is **239** (8), the lowest is **213** (10).
+? samples.bakehouse.sales_transactions: share of each product in the total sales
+   SELECT product, SUM(totalPrice) AS total_price, ROUND(100 * SUM(totalPrice) / SUM(SUM(totalPrice)) OVER (), 2) AS percentage FROM samples.bakehouse.sales_transactions GROUP BY product ORDER BY total_price DESC
+   product:string | total_price:bigint | percentage:double
+   Orchard Oasis | 15408 | 23.66
+   Pearly Pies | 13419 | 20.61
+   Tokyo Tidbits | 12840 | 19.72
+   Austin Almond Biscotti | 10017 | 15.38
+   Outback Oatmeal | 7554 | 11.6
+   Golden Gate Ginger | 5886 | 9.04
+   **Orchard Oasis** has the highest total price: **15,408** (23.66%). Pearly Pies follows with 13,419.
+? samples.nyctaxi.trips: average fare per hour of the day
+   SELECT hour(tpep_pickup_datetime) AS hour, AVG(fare_amount) AS average_fare_amount FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY hour ORDER BY hour
+   hour:int | average_fare_amount:double
+   0 | 11.274647887323944
+   1 | 11.555555555555555
+   2 | 10.992063492063492
+   3 | 11.107142857142858
+   4 | 10.86734693877551
+   5 | 10.026315789473685
+   6 | 11.855263157894736
+   7 | 12.32843137254902
+   ... 24 rows
+   The average fare amount per hour goes from **0** to **23**. The highest value is **13.984** (10), the lowest is **10.0263** (5).
+? samples.nyctaxi.trips: how many trips are longer than 10 miles
+   SELECT COUNT(*) AS count FROM samples.nyctaxi.trips WHERE trip_distance > 10
+   count:bigint
+   35
+   There are **35** trips that match.
+? samples.nyctaxi.trips: the 3 pickup zips with the most trips
+   SELECT pickup_zip, COUNT(*) AS count FROM samples.nyctaxi.trips GROUP BY pickup_zip ORDER BY count DESC LIMIT 3
+   pickup_zip:int | count:bigint
+   10001 | 155
+   10021 | 152
+   10023 | 151
+   **10001** has the most trips: **155**. 10021 follows with 152.
+? samples.nyctaxi.trips: correlation between trip distance and fare amount
+   SELECT CORR(trip_distance, fare_amount) AS correlation FROM samples.nyctaxi.trips
+   correlation:double
+   0.9956347662209684
+   The correlation between trip distance and fare amount is **0.996**. That is a strong positive relationship: both values rise together.
+? samples.nyctaxi.trips: trips per week
+   SELECT date_trunc('WEEK', tpep_pickup_datetime) AS week, COUNT(*) AS count FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY week ORDER BY week
+   week:timestamp | count:bigint
+   2015-12-28 00:00:00 | 149
+   2016-01-04 00:00:00 | 374
+   2016-01-11 00:00:00 | 354
+   2016-01-18 00:00:00 | 344
+   2016-01-25 00:00:00 | 337
+   2016-02-01 00:00:00 | 330
+   2016-02-08 00:00:00 | 397
+   2016-02-15 00:00:00 | 333
+   ... 10 rows
+   The number of trips per week goes from **2015-12-28** to **2016-02-29**. The highest value is **397** (2016-02-08), the lowest is **34** (2016-02-29).
+? bestrun_ml.procurement.supplier_contacts: how many suppliers per country
+   SELECT country, COUNT(*) AS count FROM bestrun_ml.procurement.supplier_contacts GROUP BY country ORDER BY count DESC
+   country:string | count:bigint
+   FR | 7
+   MX | 7
+   CH | 7
+   DE | 6
+   GB | 6
+   IN | 5
+   ES | 4
+   AU | 3
+   ... 18 rows
+   **FR**, **MX** and **CH** have the most suppliers: **7** each. DE follows with 6.
+? bestrun_ml.procurement.supplier_contacts: suppliers in Germany with an address in Berlin
+   SELECT supplier, street FROM bestrun_ml.procurement.supplier_contacts WHERE country = 'DE' LIMIT 100
+   supplier:string | street:string
+   10300015 | Ringstrasse 46
+   10300141 | Lindenweg 164
+   10300176 | Hafenstrasse 37
+   10300232 | Ringstrasse 143
+   10300316 | Hafenstrasse 180
+   10300414 | Ringstrasse 148
+   Here are **6** rows.
+   not found: berlin
+? bestrun_ml.procurement.supplier_contacts: are there duplicate emails
+   SELECT email, COUNT(*) AS count FROM bestrun_ml.procurement.supplier_contacts GROUP BY email HAVING COUNT(*) > 1 ORDER BY count DESC
+   email:string | count:bigint
+   There are no duplicates: every email occurs only once.
+? bestrun_ml.procurement.supplier_contacts: which columns have missing values
+   SELECT COUNT(*) AS row_count, COUNT_IF(supplier IS NULL) AS supplier_missing, COUNT_IF(supplier_name IS NULL) AS supplier_name_missing, COUNT_IF(contact_name IS NULL) AS contact_name_missing, COUNT_IF(email IS NULL) AS email_missing, COUNT_IF(phone IS NULL) AS phone_missing, COUNT_IF(street IS NULL) AS street_missing, COUNT_IF(postal_code IS NULL) AS postal_code_missing, COUNT_IF(city IS NULL) AS city_missing, COUNT_IF(country IS NULL) AS country_missing, COUNT_IF(iban IS NULL) AS iban_missing, COUNT_IF(date_of_birth IS NULL) AS date_of_birth_missing, COUNT_IF(language IS NULL) AS language_missing, COUNT_IF(updated_at IS NULL) AS updated_at_missing FROM bestrun_ml.procurement.supplier_contacts
+   row_count:bigint | supplier_missing:bigint | supplier_name_missing:bigint | contact_name_missing:bigint | email_missing:bigint | phone_missing:bigint | street_missing:bigint | postal_code_missing:bigint | city_missing:bigint | country_missing:bigint | iban_missing:bigint | date_of_birth_missing:bigint | language_missing:bigint | updated_at_missing:bigint
+   64 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 26 | 17 | 0 | 0
+   **3** of 13 columns have missing values: iban (26 of 64), date_of_birth (17 of 64), phone (3 of 64).
+? cashflow_share.cashflow.cashflow: total amount per month in 2026
+   SELECT date_trunc('MONTH', PostingDate) AS month, SUM(AmountInCompanyCodeCurrency) AS total_amount_company_code_currency FROM cashflow_share.cashflow.cashflow WHERE PostingDate >= '2026-01-01' AND PostingDate < '2027-01-01' GROUP BY month ORDER BY month
+   month:timestamp | total_amount_company_code_currency:decimal(33,2)
+   2026-01-01 00:00:00 | 1166794795.16
+   2026-02-01 00:00:00 | 1078225360.45
+   2026-03-01 00:00:00 | 2111019141.34
+   2026-04-01 00:00:00 | 810055421.49
+   2026-05-01 00:00:00 | 1686801957.05
+   2026-06-01 00:00:00 | 1883279615.87
+   2026-07-01 00:00:00 | 1610280436.53
+   2026-08-01 00:00:00 | 1238382385.58
+   ... 12 rows
+   The total amount in company code currency per month goes from **January 2026** to **December 2026**. The highest value is **2,111,019,141.34** (March 2026), the lowest is **-470,002,160.95** (December 2026).
+? cashflow_share.cashflow.cashflow: top 3 company codes by amount
+   SELECT CompanyCode, SUM(AmountInCompanyCodeCurrency) AS total_amount_company_code_currency FROM cashflow_share.cashflow.cashflow WHERE CompanyCode IS NOT NULL GROUP BY CompanyCode ORDER BY total_amount_company_code_currency DESC LIMIT 3
+   CompanyCode:string | total_amount_company_code_currency:decimal(33,2)
+   3110 | 20867046286.39
+   4210 | 4518249155.94
+   1510 | 4085322070.54
+   **3110** has the highest total amount in company code currency: **20,867,046,286.39**. 4210 follows with 4,518,249,155.94.
+? cashflow_share.cashflow.cashflow: running total of the amount per month in 2026
+   SELECT date_trunc('MONTH', PostingDate) AS month, SUM(AmountInCompanyCodeCurrency) AS total_amount_company_code_currency, SUM(SUM(AmountInCompanyCodeCurrency)) OVER (ORDER BY date_trunc('MONTH', PostingDate)) AS running_total FROM cashflow_share.cashflow.cashflow WHERE PostingDate >= '2026-01-01' AND PostingDate < '2027-01-01' GROUP BY month ORDER BY month
+   month:timestamp | total_amount_company_code_currency:decimal(33,2) | running_total:decimal(38,2)
+   2026-01-01 00:00:00 | 1166794795.16 | 1166794795.16
+   2026-02-01 00:00:00 | 1078225360.45 | 2245020155.61
+   2026-03-01 00:00:00 | 2111019141.34 | 4356039296.95
+   2026-04-01 00:00:00 | 810055421.49 | 5166094718.44
+   2026-05-01 00:00:00 | 1686801957.05 | 6852896675.49
+   2026-06-01 00:00:00 | 1883279615.87 | 8736176291.36
+   2026-07-01 00:00:00 | 1610280436.53 | 10346456727.89
+   2026-08-01 00:00:00 | 1238382385.58 | 11584839113.47
+   ... 12 rows
+   The total amount in company code currency per month goes from **January 2026** to **December 2026**. The highest value is **2,111,019,141.34** (March 2026), the lowest is **-470,002,160.95** (December 2026).
+? cashflow_share.cashflow.cashflow: unusual amounts
+   WITH stats AS ( SELECT AVG(AmountInCompanyCodeCurrency) AS avg_value, STDDEV(AmountInCompanyCodeCurrency) AS std_value FROM cashflow_share.cashflow.cashflow ) SELECT t.* FROM cashflow_share.cashflow.cashflow AS t CROSS JOIN stats WHERE ABS(t.AmountInCompanyCodeCurrency - avg_value) > 3 * std_value ORDER BY ABS(t.AmountInCompanyCodeCurrency - avg_value) DESC LIMIT 100
+   CompanyCode:string | PostingDate:date | AmountInCompanyCodeCurrency:decimal(23,2) | CompanyCodeCurrency:string | HouseBank:string | PlanningLevel:string
+   3110 | 2026-08-04 | 1344601497.07 | KRW | DEUT1 | F1
+   3110 | 2026-04-10 | 1322674880.41 | KRW | BANK2 | F1
+   3110 | 2026-03-04 | 1311075672.58 | KRW |  | F1
+   3110 | 2026-03-18 | 1282984089.59 | KRW | BANK2 | F1
+   3110 | 2026-04-21 | 1278744589.81 | KRW | DEUT1 | F1
+   3110 | 2026-06-02 | 1265924073.74 | KRW | DEUT1 | F1
+   3110 | 2024-08-20 | 1265607874.83 | KRW | BANK1 | F1
+   3110 | 2025-05-04 | 1259279156.77 | KRW | BANK2 | F1
+   ... 100 rows
+   **100** rows are more than three standard deviations away from the average amount in company code currency.
+   not found: unusual

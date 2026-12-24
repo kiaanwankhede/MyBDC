@@ -1,0 +1,1640 @@
+=== SQL to PySpark
+--- in
+SELECT pickup_zip, count(*) AS trips, avg(fare_amount) AS avg_fare FROM samples.nyctaxi.trips WHERE fare_amount > 10 AND trip_distance BETWEEN 1 AND 5 GROUP BY pickup_zip HAVING count(*) > 5 ORDER BY trips DESC LIMIT 10
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .filter(F.col("fare_amount") > 10)
+    .filter(F.col("trip_distance").between(1, 5))
+    .groupBy("pickup_zip")
+    .agg(F.count("*").alias("trips"), F.avg("fare_amount").alias("avg_fare"))
+    .filter(F.col("trips") > 5)
+    .orderBy(F.desc("trips"))
+    .limit(10)
+)
+
+display(df)
+
+--- in
+SELECT * FROM samples.nyctaxi.trips LIMIT 5
+--- out
+df = spark.table("samples.nyctaxi.trips").limit(5)
+
+display(df)
+
+--- in
+SELECT date_trunc('MONTH', tpep_pickup_datetime) AS month, SUM(fare_amount) AS total FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY month ORDER BY month
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .filter(F.col("tpep_pickup_datetime").isNotNull())
+    .groupBy(F.date_trunc("month", "tpep_pickup_datetime").alias("month"))
+    .agg(F.sum("fare_amount").alias("total"))
+    .orderBy("month")
+)
+
+display(df)
+
+--- in
+SELECT f.country, sum(t.totalPrice) AS revenue, round(100 * sum(t.totalPrice) / sum(sum(t.totalPrice)) OVER (), 2) AS percentage FROM samples.bakehouse.sales_transactions AS t JOIN samples.bakehouse.sales_franchises AS f ON t.franchiseID = f.franchiseID GROUP BY f.country ORDER BY revenue DESC
+--- out
+from pyspark.sql import Window, functions as F
+
+window = Window.partitionBy()
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .alias("t")
+    .join(
+        spark.table("samples.bakehouse.sales_franchises").alias("f"),
+        F.col("t.franchiseID") == F.col("f.franchiseID"),
+    )
+    .groupBy("f.country")
+    .agg(F.sum("t.totalPrice").alias("revenue"))
+    .withColumn(
+        "percentage",
+        F.round(100 * F.col("revenue") / F.sum("revenue").over(window), 2),
+    )
+    .orderBy(F.desc("revenue"))
+)
+
+display(df)
+
+--- in
+WITH big AS (SELECT * FROM samples.nyctaxi.trips WHERE fare_amount > 20) SELECT pickup_zip, count(DISTINCT dropoff_zip) AS zips FROM big GROUP BY 1 ORDER BY 2 DESC
+--- out
+from pyspark.sql import functions as F
+
+big = spark.table("samples.nyctaxi.trips").filter(F.col("fare_amount") > 20)
+
+df = (
+    big.groupBy("pickup_zip")
+    .agg(F.countDistinct("dropoff_zip").alias("zips"))
+    .orderBy(F.desc("zips"))
+)
+
+display(df)
+
+--- in
+SELECT *, CASE WHEN fare_amount > 20 THEN 'high' WHEN fare_amount > 10 THEN 'medium' ELSE 'low' END AS level, row_number() OVER (PARTITION BY pickup_zip ORDER BY fare_amount DESC) AS rn FROM samples.nyctaxi.trips QUALIFY rn = 1
+--- out
+from pyspark.sql import Window, functions as F
+
+window = Window.partitionBy("pickup_zip").orderBy(F.desc("fare_amount"))
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .withColumn(
+        "level",
+        F.when(F.col("fare_amount") > 20, "high")
+        .when(F.col("fare_amount") > 10, "medium")
+        .otherwise("low"),
+    )
+    .withColumn("rn", F.row_number().over(window))
+    .filter(F.col("rn") == 1)
+)
+
+display(df)
+
+--- in
+SELECT upper(product) AS p, quantity * unitPrice AS v, cast(dateTime AS date) AS d FROM samples.bakehouse.sales_transactions WHERE product LIKE '%Cookie%' AND paymentMethod IN ('visa', 'amex') ORDER BY quantity DESC, d
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .filter(F.col("product").contains("Cookie"))
+    .filter(F.col("paymentMethod").isin("visa", "amex"))
+    .orderBy(F.desc("quantity"), F.col("dateTime").cast("date"))
+    .select(
+        F.upper("product").alias("p"),
+        (F.col("quantity") * F.col("unitPrice")).alias("v"),
+        F.col("dateTime").cast("date").alias("d"),
+    )
+)
+
+display(df)
+
+--- in
+SELECT country FROM samples.bakehouse.sales_franchises UNION SELECT country FROM bestrun_ml.procurement.supplier_contacts ORDER BY country
+--- out
+df_1 = spark.table("samples.bakehouse.sales_franchises").select("country")
+
+df_2 = spark.table("bestrun_ml.procurement.supplier_contacts").select("country")
+
+df = (
+    df_1.union(df_2)
+    .distinct()
+    .orderBy("country")
+)
+
+display(df)
+
+--- in
+CREATE OR REPLACE TABLE bestrun_ml.default.x AS SELECT DISTINCT country, city FROM bestrun_ml.procurement.supplier_contacts
+--- out
+df = (
+    spark.table("bestrun_ml.procurement.supplier_contacts")
+    .select("country", "city")
+    .distinct()
+)
+
+df.write.mode("overwrite").option("overwriteSchema", True).saveAsTable("bestrun_ml.default.x")
+
+--- in
+SELECT count(*) AS n, max(fare_amount) FROM samples.nyctaxi.trips WHERE NOT pickup_zip = 10001 OR dropoff_zip IS NULL
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .filter(~(F.col("pickup_zip") == 10001) | F.col("dropoff_zip").isNull())
+    .agg(F.count("*").alias("n"), F.max("fare_amount"))
+)
+
+display(df)
+
+--- in
+SELECT * FROM read_files('/Volumes/bestrun_ml/default/files/fx_rates.csv', format => 'csv', header => true)
+--- out
+df = (
+    spark.read.format("csv")
+    .option("header", True)
+    .option("inferSchema", True)
+    .load("/Volumes/bestrun_ml/default/files/fx_rates.csv")
+)
+
+display(df)
+
+--- in
+SELECT x.country, x.n FROM (SELECT country, count(*) AS n FROM bestrun_ml.procurement.supplier_contacts GROUP BY country) x WHERE x.n > 3 ORDER BY x.n DESC
+--- out
+from pyspark.sql import functions as F
+
+x = (
+    spark.table("bestrun_ml.procurement.supplier_contacts")
+    .groupBy("country")
+    .agg(F.count("*").alias("n"))
+)
+
+df = (
+    x.filter(F.col("n") > 3)
+    .select("country", "n")
+    .orderBy(F.desc("n"))
+)
+
+display(df)
+
+--- in
+SELECT date_format(tpep_pickup_datetime, 'EEEE') AS weekday, count(*) AS trips FROM samples.nyctaxi.trips GROUP BY date_format(tpep_pickup_datetime, 'EEEE') ORDER BY min(dayofweek(tpep_pickup_datetime))
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .groupBy(F.date_format("tpep_pickup_datetime", "EEEE").alias("weekday"))
+    .agg(
+        F.count("*").alias("trips"),
+        F.min(F.dayofweek("tpep_pickup_datetime")).alias("min"),
+    )
+    .orderBy("min")
+    .select("weekday", "trips")
+)
+
+display(df)
+
+--- in
+DELETE FROM bestrun_ml.default.x WHERE country = 'DE'
+--- out
+spark.sql("DELETE FROM bestrun_ml.default.x WHERE country = 'DE'")
+~
+not translated: the statement DELETE
+
+--- in
+SELECT * EXCEPT (iban, phone) FROM bestrun_ml.procurement.supplier_contacts WHERE date_of_birth >= date '1980-01-01' AND updated_at > current_timestamp() - INTERVAL 30 DAYS
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("bestrun_ml.procurement.supplier_contacts")
+    .filter(F.col("date_of_birth") >= "1980-01-01")
+    .filter(F.col("updated_at") > F.current_timestamp() - F.expr("INTERVAL '30' DAY"))
+    .drop("iban", "phone")
+)
+
+display(df)
+
+--- in
+SELECT *, CASE WHEN fare_amount > 20 THEN 'high' WHEN fare_amount > 10 THEN 'medium' ELSE 'low' END AS level FROM samples.nyctaxi.trips
+--- out
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips").withColumn(
+    "level",
+    F.when(F.col("fare_amount") > 20, "high")
+    .when(F.col("fare_amount") > 10, "medium")
+    .otherwise("low"),
+)
+
+display(df)
+
+=== SQL to pandas
+--- in
+SELECT pickup_zip, avg(fare_amount) AS avg_fare, count(*) AS trips FROM df WHERE fare_amount > 10 AND pickup_zip IS NOT NULL GROUP BY pickup_zip ORDER BY avg_fare DESC LIMIT 10
+--- out
+result = (
+    df[(df["fare_amount"] > 10) & df["pickup_zip"].notna()]
+    .groupby("pickup_zip", as_index=False)
+    .agg(avg_fare=("fare_amount", "mean"), trips=("pickup_zip", "size"))
+    .sort_values("avg_fare", ascending=False)
+    .head(10)
+)
+
+display(result)
+
+--- in
+SELECT * FROM df WHERE product LIKE '%cookie%' OR country IN ('DE', 'AT') LIMIT 100
+--- out
+result = (
+    df[df["product"].str.contains("cookie") | (df["country"].isin(["DE", "AT"]))]
+    .head(100)
+)
+
+display(result)
+
+--- in
+SELECT avg(fare_amount) AS average_fare FROM df
+--- out
+result = df["fare_amount"].mean()
+print(result)
+
+--- in
+SELECT avg(fare_amount) AS average_fare FROM df WHERE trip_distance > 5
+--- out
+result = df.loc[df["trip_distance"] > 5, "fare_amount"].mean()
+print(result)
+
+--- in
+SELECT hour(tpep_pickup_datetime) AS hour, count(*) AS count FROM df WHERE tpep_pickup_datetime IS NOT NULL GROUP BY hour ORDER BY hour
+--- out
+result = df[df["tpep_pickup_datetime"].notna()].assign(
+    hour=lambda x: x["tpep_pickup_datetime"].dt.hour,
+)
+
+result = (
+    result.groupby("hour", as_index=False)
+    .agg(count=("hour", "size"))
+    .sort_values("hour")
+)
+
+display(result)
+
+--- in
+SELECT name, city FROM df ORDER BY city LIMIT 5
+--- out
+result = (
+    df[["name", "city"]]
+    .sort_values("city")
+    .head(5)
+)
+
+display(result)
+
+--- in
+SELECT DISTINCT country FROM df ORDER BY country LIMIT 1000
+--- out
+result = (
+    df[["country"]]
+    .drop_duplicates()
+    .sort_values("country")
+    .head(1000)
+)
+
+display(result)
+
+--- in
+SELECT min(a) AS x, max(a) AS y, sum(b) AS z FROM df
+--- out
+result = df.agg({"a": ["min", "max"], "b": ["sum"]})
+display(result)
+
+--- in
+SELECT count(DISTINCT city) AS cities FROM df
+--- out
+result = df["city"].nunique()
+print(result)
+
+=== PySpark to SQL
+--- in
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .filter(F.col("fare_amount") > 10)
+    .groupBy("pickup_zip")
+    .agg(F.count("*").alias("trips"), F.avg("fare_amount").alias("avg_fare"))
+    .filter(F.col("trips") > 5)
+    .orderBy(F.desc("trips"))
+    .limit(10)
+)
+display(df)
+--- out
+SELECT
+  pickup_zip,
+  count(*) AS trips,
+  avg(fare_amount) AS avg_fare
+FROM
+  samples.nyctaxi.trips
+WHERE
+  fare_amount > 10
+GROUP BY
+  pickup_zip
+HAVING
+  trips > 5
+ORDER BY
+  trips DESC
+LIMIT 10
+
+--- in
+df = spark.table("samples.nyctaxi.trips")
+big = df.where("fare_amount > 20 and trip_distance < 3")
+display(big.groupBy("pickup_zip").count().orderBy("count", ascending=False))
+--- out
+SELECT
+  pickup_zip,
+  count(*) AS count
+FROM
+  samples.nyctaxi.trips
+WHERE
+  fare_amount > 20
+  and trip_distance < 3
+GROUP BY
+  pickup_zip
+ORDER BY
+  count DESC
+
+--- in
+from pyspark.sql.functions import col, when, upper, lit
+from pyspark.sql.window import Window
+w = Window.partitionBy("country").orderBy(col("name").desc())
+s = spark.read.table("bestrun_ml.procurement.supplier_contacts")
+s = s.withColumn("up", upper("supplier_name")).withColumn("k", when(col("country") == "DE", "home").when(col("country").isin("AT", "CH"), "near").otherwise("far"))
+s.select("supplier", "up", "k").distinct().show(20)
+--- out
+SELECT DISTINCT
+  supplier,
+  up,
+  k
+FROM
+  (
+    SELECT
+      *,
+      upper(supplier_name) AS up,
+      CASE
+        WHEN country = 'DE' THEN 'home'
+        WHEN country IN ('AT', 'CH') THEN 'near'
+        ELSE 'far'
+      END AS k
+    FROM
+      bestrun_ml.procurement.supplier_contacts
+  )
+LIMIT 20
+
+--- in
+import pyspark.sql.functions as F
+t = spark.table("samples.bakehouse.sales_transactions").alias("t")
+f = spark.table("samples.bakehouse.sales_franchises").alias("f")
+j = t.join(f, F.col("t.franchiseID") == F.col("f.franchiseID"), "left").groupBy("f.country").agg(F.sum("t.totalPrice").alias("revenue"))
+j.write.mode("overwrite").saveAsTable("bestrun_ml.default.rev")
+--- out
+CREATE OR REPLACE TABLE bestrun_ml.default.rev AS
+SELECT
+  f.country,
+  sum(t.totalPrice) AS revenue
+FROM
+  samples.bakehouse.sales_transactions AS t
+    LEFT JOIN samples.bakehouse.sales_franchises AS f
+      ON t.franchiseID = f.franchiseID
+GROUP BY f.country
+
+--- in
+a = spark.table("x.y.z").select("a", "b")
+b = spark.table("x.y.w").select("a", "b")
+display(a.union(b).filter(~F.col("a").isNull() & ((F.col("b") > 3) | (F.col("b") == 0))))
+--- out
+SELECT
+  *
+FROM
+  (
+    SELECT
+      a,
+      b
+    FROM
+      x.y.z
+    UNION ALL
+    SELECT
+      a,
+      b
+    FROM
+      x.y.w
+  )
+WHERE
+  NOT a IS NULL
+  AND (
+    b > 3
+    OR b = 0
+  )
+
+--- in
+trips = spark.table("samples.nyctaxi.trips")
+zips = spark.table("a.b.zips")
+out = trips.join(zips, on="zip", how="left").select("zip", "city", (F.col("fare_amount") * 1.1).alias("gross"))
+display(out)
+--- out
+SELECT
+  zip,
+  city,
+  fare_amount * 1.1 AS gross
+FROM
+  samples.nyctaxi.trips AS trips
+    LEFT JOIN a.b.zips AS zips
+      USING (zip)
+
+--- in
+df = spark.sql("select * from samples.nyctaxi.trips where fare_amount > 5")
+display(df.limit(3))
+--- out
+SELECT
+  *
+FROM
+  (
+    select
+      *
+    from
+      samples.nyctaxi.trips
+    where
+      fare_amount > 5
+  )
+LIMIT 3
+
+--- in
+x = 5
+print(x)
+--- out
+nothing
+
+--- in
+df = spark.read.format("csv").option("header", True).option("inferSchema", True).load("/Volumes/a/b/c/x.csv")
+df = df.withColumnRenamed("a", "b").drop("c")
+display(df)
+--- out
+SELECT
+  * EXCEPT (c)
+FROM
+  (
+    SELECT
+      * EXCEPT (a),
+      a AS b
+    FROM
+      read_files('/Volumes/a/b/c/x.csv', format => 'csv', header => true)
+  )
+
+=== pandas to PySpark
+--- in
+import pandas as pd
+import numpy as np
+
+df = pd.read_csv("/Volumes/bestrun_ml/default/files/open_invoices_export.csv")
+df = df[df["amount"] > 100]
+df["gross"] = df["amount"] * 1.19
+df["level"] = np.where(df["amount"] > 1000, "high", "low")
+result = df.groupby("customer")["gross"].sum().reset_index().sort_values("gross", ascending=False)
+result.head(10)
+--- out
+from pyspark.sql import functions as F
+
+df = spark.read.csv("/Volumes/bestrun_ml/default/files/open_invoices_export.csv", header=True, inferSchema=True)
+df = df.filter(F.col("amount") > 100)
+df = df.withColumn("gross", F.col("amount") * 1.19)
+df = df.withColumn("level", F.when(F.col("amount") > 1000, "high").otherwise("low"))
+result = (
+    df.groupBy("customer")
+    .agg(F.sum("gross").alias("gross"))
+    .orderBy(F.desc("gross"))
+)
+display(result.limit(10))
+
+--- in
+# load the trips
+pdf = spark.table("samples.nyctaxi.trips").toPandas()
+pdf["hour"] = pdf["tpep_pickup_datetime"].dt.hour
+per_hour = pdf.groupby("hour").agg(trips=("fare_amount", "count"), fare=("fare_amount", "mean")).reset_index()
+print(len(pdf))
+per_hour.plot.bar(x="hour", y="trips")
+--- out
+from pyspark.sql import functions as F
+
+# load the trips
+pdf = spark.table("samples.nyctaxi.trips")
+pdf = pdf.withColumn("hour", F.hour("tpep_pickup_datetime"))
+per_hour = (
+    pdf.groupBy("hour")
+    .agg(F.count("fare_amount").alias("trips"), F.avg("fare_amount").alias("fare"))
+)
+print(pdf.count())
+per_hour.toPandas().plot.bar(x="hour", y="trips")
+
+--- in
+import pandas as pd
+a = pd.read_parquet("/Volumes/x/y/z/a.parquet")
+b = pd.read_excel("/Volumes/x/y/z/b.xlsx")
+m = a.merge(b, on=["id"], how="left").rename(columns={"x": "y"}).drop(columns=["z"])
+m["name"] = m["name"].str.strip().str.upper()
+m["day"] = pd.to_datetime(m["day"])
+m = m.dropna(subset=["id"]).fillna(0)
+print(m["name"].value_counts())
+m["cat"] = m["cat"].map({"a": 1, "b": 2})
+x = m["amount"].mean()
+m.to_csv("/Volumes/x/y/z/out")
+m = m.apply(lambda r: r)
+--- out
+from pyspark.sql import functions as F
+
+a = spark.read.parquet("/Volumes/x/y/z/a.parquet")
+b = (
+    spark.read.format("excel")
+    .option("headerRows", 1)
+    .load("/Volumes/x/y/z/b.xlsx")
+)
+m = (
+    a.join(b, on="id", how="left")
+    .withColumnRenamed("x", "y")
+    .drop("z")
+)
+m = m.withColumn("name", F.upper(F.trim("name")))
+m = m.withColumn("day", F.to_timestamp("day"))
+m = m.dropna(subset=["id"]).fillna(0)
+display(
+    m.groupBy("name")
+    .count()
+    .orderBy(F.desc("count"))
+)
+m = m.withColumn("cat", F.when(F.col("cat") == "a", 1).when(F.col("cat") == "b", 2))
+x = m.agg(F.avg("amount")).first()[0]
+m.write.mode("overwrite").option("header", True).csv("/Volumes/x/y/z/out")
+# TODO: not translated: .apply()
+m = m.apply(lambda r: r)
+~
+not translated: m = m.apply(lambda r: r): .apply()
+
+--- in
+import pandas as pd
+df = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})
+df["churn"] = df["churn"].astype(int)
+df.loc[df["a"] > 1, ["a", "b"]]
+--- out
+import pandas as pd
+from pyspark.sql import functions as F
+
+df = spark.createDataFrame(pd.DataFrame({"a": [1, 2], "b": ["x", "y"]}))
+df = df.withColumn("churn", F.col("churn").cast("int"))
+display(df.filter(F.col("a") > 1).select("a", "b"))
+
+=== SQL in words
+--- in
+SELECT pickup_zip, count(*) AS trips, avg(fare_amount) AS avg_fare FROM samples.nyctaxi.trips WHERE fare_amount > 10 AND trip_distance BETWEEN 1 AND 5 GROUP BY pickup_zip HAVING count(*) > 5 ORDER BY trips DESC LIMIT 10
+--- out
+This query returns the number of rows and the average `fare_amount` for each `pickup_zip` from `samples.nyctaxi.trips`.
+
+Databricks works through it in this order:
+
+1. **FROM** reads `samples.nyctaxi.trips`.
+2. **WHERE** keeps only rows where `fare_amount` is above 10 and `trip_distance` is between 1 and 5.
+3. **GROUP BY** makes one row for each `pickup_zip`.
+4. **HAVING** keeps only groups where the number of rows is above 5.
+5. **SELECT** returns `pickup_zip`, and calculates:
+   - `trips`: the number of rows
+   - `avg_fare`: the average `fare_amount`
+6. **ORDER BY** sorts the result by `trips` (highest value first).
+7. **LIMIT** returns at most 10 rows.
+
+--- in
+SELECT * FROM samples.nyctaxi.trips LIMIT 5
+--- out
+This query returns all columns from `samples.nyctaxi.trips`.
+
+Databricks works through it in this order:
+
+1. **FROM** reads `samples.nyctaxi.trips`.
+2. **LIMIT** returns at most 5 rows.
+
+**Good to know:** There is no `ORDER BY`, so the query may return other rows each time.
+
+--- in
+SELECT date_trunc('MONTH', tpep_pickup_datetime) AS month, SUM(fare_amount) AS total FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY month ORDER BY month
+--- out
+This query returns the total of `fare_amount` for each month of `tpep_pickup_datetime` from `samples.nyctaxi.trips`.
+
+Databricks works through it in this order:
+
+1. **FROM** reads `samples.nyctaxi.trips`.
+2. **WHERE** keeps only rows where `tpep_pickup_datetime` is filled.
+3. **GROUP BY** makes one row for each `month`.
+4. **SELECT** returns:
+   - `month`: the month of `tpep_pickup_datetime`
+   - `total`: the total of `fare_amount`
+5. **ORDER BY** sorts the result by `month`.
+
+--- in
+SELECT f.country, sum(t.totalPrice) AS revenue, round(100 * sum(t.totalPrice) / sum(sum(t.totalPrice)) OVER (), 2) AS percentage FROM samples.bakehouse.sales_transactions AS t JOIN samples.bakehouse.sales_franchises AS f ON t.franchiseID = f.franchiseID GROUP BY f.country ORDER BY revenue DESC
+--- out
+This query returns the total of `totalPrice` and the share of the total of `totalPrice` in the sum of all groups in percent for each `country` from `samples.bakehouse.sales_transactions` and `samples.bakehouse.sales_franchises`.
+
+Databricks works through it in this order:
+
+1. **FROM** reads `samples.bakehouse.sales_transactions`.
+2. **JOIN** adds the matching rows of `samples.bakehouse.sales_franchises` where `t.franchiseID` equals `f.franchiseID`. Rows without a match are left out.
+3. **GROUP BY** makes one row for each `country`.
+4. **SELECT** returns `country`, and calculates:
+   - `revenue`: the total of `totalPrice`
+   - `percentage`: the share of the total of `totalPrice` in the sum of all groups in percent
+5. **ORDER BY** sorts the result by `revenue` (highest value first).
+
+**Good to know:** Rows without a value are ignored in sums and averages.
+
+--- in
+WITH big AS (SELECT * FROM samples.nyctaxi.trips WHERE fare_amount > 20) SELECT pickup_zip, count(DISTINCT dropoff_zip) AS zips FROM big GROUP BY 1 ORDER BY 2 DESC
+--- out
+This query returns the number of different `dropoff_zip` values for each `pickup_zip` from `big`.
+
+Databricks works through it in this order:
+
+1. The step `big` holds all columns from `samples.nyctaxi.trips`, only rows where `fare_amount` is above 20.
+2. **FROM** reads `big`.
+3. **GROUP BY** makes one row for each `pickup_zip`.
+4. **SELECT** returns `pickup_zip`, and calculates:
+   - `zips`: the number of different `dropoff_zip` values
+5. **ORDER BY** sorts the result by `zips` (highest value first).
+
+--- in
+SELECT *, CASE WHEN fare_amount > 20 THEN 'high' WHEN fare_amount > 10 THEN 'medium' ELSE 'low' END AS level, row_number() OVER (PARTITION BY pickup_zip ORDER BY fare_amount DESC) AS rn FROM samples.nyctaxi.trips QUALIFY rn = 1
+--- out
+This query returns all columns and `level` and a running number within each `pickup_zip`, ordered by `fare_amount` (highest value first) from `samples.nyctaxi.trips`.
+
+Databricks works through it in this order:
+
+1. **FROM** reads `samples.nyctaxi.trips`.
+2. **SELECT** returns all columns, and calculates:
+   - `level`: one of 3 values, depending on conditions ("high", "medium" and "low")
+   - `rn`: a running number within each `pickup_zip`, ordered by `fare_amount` (highest value first)
+3. **QUALIFY** keeps only rows where `rn` is 1. It filters on the result of the window function.
+
+--- in
+SELECT count(*) FROM samples.nyctaxi.trips WHERE to_date(tpep_pickup_datetime) = '2016-01-15' AND substring(product, 1, 3) = 'Gol'
+--- out
+This query returns the number of rows from `samples.nyctaxi.trips`.
+
+Databricks works through it in this order:
+
+1. **FROM** reads `samples.nyctaxi.trips`.
+2. **WHERE** keeps only rows where the date of `tpep_pickup_datetime` is "2016-01-15" and 3 characters of `product` from position 1 is "Gol".
+3. **SELECT** returns:
+   - the number of rows
+
+--- in
+SELECT pickup_zip, avg(fare_amount) AS fare FROM samples.nyctaxi.trips WHERE fare_amount > 0 GROUP BY pickup_zip
+--- out
+This query returns the average `fare_amount` for each `pickup_zip` from `samples.nyctaxi.trips`.
+
+Databricks works through it in this order:
+
+1. **FROM** reads `samples.nyctaxi.trips`.
+2. **WHERE** keeps only rows where `fare_amount` is above 0.
+3. **GROUP BY** makes one row for each `pickup_zip`.
+4. **SELECT** returns `pickup_zip`, and calculates:
+   - `fare`: the average `fare_amount`
+
+=== Python in words
+--- in
+import pandas as pd
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+big = df.filter("fare_amount > 10").groupBy("pickup_zip").agg(F.count("*").alias("trips"))
+display(big.orderBy(F.desc("trips")).limit(10))
+--- out
+This code works on `samples.nyctaxi.trips` and calculates values for groups of rows.
+
+1. The imports bring in `pandas` (tables in memory) and `pyspark` (Spark DataFrames).
+2. Loads the table `samples.nyctaxi.trips`. The result is called `df`.
+3. Takes `df` and works on it step by step:
+   - Keeps only rows where `fare_amount` is above 10.
+   - Groups the rows by `pickup_zip`.
+   - Calculates the number of rows.
+   - The result is called `big`.
+4. Shows the result.
+
+--- in
+def total(rows, tax=0.19):
+    s = 0
+    for r in rows:
+        s += r["amount"] * (1 + tax)
+    return round(s, 2)
+--- out
+This code defines the function `total`.
+
+1. The function `total(rows, tax)` does this:
+   - Sets `s` to 0.
+   - Goes through `rows`, one `r` at a time: adds `r["amount"] * (1 + tax)` to `s`.
+   - Rounds `s` to 2 decimal places and returns the result.
+
+--- in
+import mlflow
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2)
+with mlflow.start_run():
+    m = RandomForestClassifier(n_estimators=50)
+    m.fit(X_train, y_train)
+    mlflow.log_metric("acc", m.score(X_test, y_test))
+--- out
+This code trains a model that predicts classes and records it in MLflow.
+
+1. The imports bring in `mlflow` (recording of experiments, models and traces) and `sklearn` (machine learning).
+2. Splits the data into training and test data (20% for the test). The result is called `X_train`, `X_test`, `y_train` and `y_test`.
+3. Starts an MLflow run. Everything inside is recorded in it:
+   - Sets up a random forest for classes.
+   - Trains `m` on `X_train` and `y_train`.
+   - Records the metric `acc` in MLflow.
+
+--- in
+from openai import OpenAI
+
+token = dbutils.notebook.entry_point.getDbutils().notebook().getContext().apiToken().get()
+client = OpenAI(api_key=token, base_url=f"{host}/serving-endpoints")
+question = "Which invoices are overdue?"
+messages = [
+    {"role": "system", "content": "You are a helpful assistant."},
+    {"role": "user", "content": question},
+]
+response = client.chat.completions.create(model="databricks-claude-sonnet-4-6", messages=messages, max_tokens=200)
+print(response.choices[0].message.content)
+--- out
+This code asks a language model.
+
+1. The imports bring in `openai` (requests to language models).
+2. Reads the access token of the notebook session. The result is called `token`.
+3. Connects to the language models of the workspace. The result is called `client`.
+4. Sets `question` to `Which invoices are overdue?`.
+5. Writes the messages for the language model (`messages`).
+6. Sends the messages to the model `databricks-claude-sonnet-4-6`. The result is called `response`.
+7. Prints the answer of the model.
+
+--- in
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .filter(F.col("quantity") > 2)
+    .withColumn("month", F.date_trunc("month", "dateTime"))
+    .groupBy("month", "product")
+    .agg(F.sum("totalPrice").alias("revenue"), F.countDistinct("customerID").alias("customers"))
+    .orderBy("month", F.desc("revenue"))
+)
+display(df)
+df.write.mode("overwrite").saveAsTable("bestrun_ml.default.monthly_revenue")
+--- out
+This code works on `samples.bakehouse.sales_transactions`, calculates values for groups of rows and stores the result in a table.
+
+1. Loads the table `samples.bakehouse.sales_transactions` and works on it step by step:
+   - Keeps only rows where `quantity` is above 2.
+   - Adds the column `month`: the month of `dateTime`.
+   - Groups the rows by `month` and `product`.
+   - Calculates the total of `totalPrice` and the number of different `customerID` values.
+   - Sorts by `month` and `revenue` (highest value first).
+   - The result is called `df`.
+2. Shows `df` as a table.
+3. Writes `df` to the table `bestrun_ml.default.monthly_revenue` and replaces its content.
+
+--- in
+import matplotlib.pyplot as plt
+
+pdf = spark.table("samples.nyctaxi.trips").toPandas()
+pdf["hour"] = pdf["tpep_pickup_datetime"].dt.hour
+hourly = pdf.groupby("hour", as_index=False).agg(trips=("fare_amount", "size"))
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(hourly["hour"], hourly["trips"])
+ax.set_title("Trips per hour")
+ax.set_xlabel("Hour")
+plt.show()
+--- out
+This code works on `samples.nyctaxi.trips`, calculates values for groups of rows and draws a chart.
+
+1. The imports bring in `matplotlib` (charts).
+2. Loads the table `samples.nyctaxi.trips` and loads the rows into a pandas DataFrame. The result is called `pdf`.
+3. Adds the column `hour` to `pdf`.
+4. Takes `pdf`, groups the rows by `hour` and calculates `trips` (number of rows). The result is called `hourly`.
+5. Opens an empty chart. The result is called `fig` and `ax`.
+6. Draws bars: `trips` by `hour`.
+7. Labels the chart.
+8. Shows the chart.
+
+--- in
+def is_overdue(due, today=None):
+    today = today or date.today()
+    return due is not None and due < today
+
+def load_orders(table, country="DE"):
+    df = spark.table(table)
+    df = df.filter(F.col("country") == country)
+    return df
+
+def ask(question, k=3):
+    hits = index.similarity_search(query_text=question, columns=["text"], num_results=k)
+    context = "\n".join(r[0] for r in hits["result"]["data_array"])
+    prompt = f"Answer with this context:\n{context}\n\nQuestion: {question}"
+    r = client.chat.completions.create(model=MODEL, messages=[{"role": "user", "content": prompt}])
+    return r.choices[0].message.content
+--- out
+This code answers questions with passages from an AI Search index and a language model.
+
+1. The function `is_overdue(due, today)` does this:
+   - Uses `date.today()` when `today` is empty.
+   - Returns whether `due` is set and `due` is below `today`.
+2. The function `load_orders(table, country)` does this:
+   - Loads the table `table`.
+   - Keeps only rows where `country` is the value of `country`.
+   - Returns `df`.
+3. The function `ask(question, k)` does this:
+   - Finds the `k` passages of the index that fit `question` best.
+   - Joins the texts with a line break.
+   - Builds the text `prompt` from variables.
+   - Sends the messages to the model `MODEL`.
+   - Returns the answer of the model.
+
+=== comments in SQL
+--- in
+WITH big AS (SELECT * FROM samples.nyctaxi.trips WHERE fare_amount > 20) SELECT pickup_zip, count(DISTINCT dropoff_zip) AS zips FROM big GROUP BY 1 ORDER BY 2 DESC
+--- out
+I added 3 comments that say what the statement does.
+~
+-- Number of different dropoff_zip values for each pickup_zip from big
+WITH big AS (
+  SELECT
+    *
+  FROM
+    samples.nyctaxi.trips
+  WHERE
+    fare_amount > 20
+)
+SELECT
+  pickup_zip,
+  count(DISTINCT dropoff_zip) AS zips
+FROM
+  big
+-- One row for each pickup_zip
+GROUP BY
+  1
+-- Sorted by zips (highest first)
+ORDER BY
+  2 DESC
+
+--- in
+SELECT *, CASE WHEN fare_amount > 20 THEN 'high' WHEN fare_amount > 10 THEN 'medium' ELSE 'low' END AS level, row_number() OVER (PARTITION BY pickup_zip ORDER BY fare_amount DESC) AS rn FROM samples.nyctaxi.trips QUALIFY rn = 1
+--- out
+I added 4 comments that say what the statement does.
+~
+-- All columns and level and a running number within each pickup_zip, ordered by fare_amount
+-- (highest value first) from samples.nyctaxi.trips
+SELECT
+  *,
+  -- One of 3 values, depending on conditions ("high", "medium" and "low")
+  CASE
+    WHEN fare_amount > 20 THEN 'high'
+    WHEN fare_amount > 10 THEN 'medium'
+    ELSE 'low'
+  END AS level,
+  -- A running number within each pickup_zip, ordered by fare_amount (highest value first)
+  row_number() OVER (PARTITION BY pickup_zip ORDER BY fare_amount DESC) AS rn
+FROM
+  samples.nyctaxi.trips
+-- Only rows where rn is 1
+QUALIFY
+  rn = 1
+
+--- in
+SELECT upper(product) AS p, quantity * unitPrice AS v, cast(dateTime AS date) AS d FROM samples.bakehouse.sales_transactions WHERE product LIKE '%Cookie%' AND paymentMethod IN ('visa', 'amex') ORDER BY quantity DESC, d
+--- out
+I added 4 comments that say what the statement does.
+~
+-- p, v and d from samples.bakehouse.sales_transactions
+SELECT
+  upper(product) AS p,
+  -- quantity times unitPrice
+  quantity * unitPrice AS v,
+  cast(dateTime AS date) AS d
+FROM
+  samples.bakehouse.sales_transactions
+-- Only rows where product contains "Cookie" and paymentMethod is one of "visa" and "amex"
+WHERE
+  product LIKE '%Cookie%'
+  AND paymentMethod IN ('visa', 'amex')
+-- Sorted by quantity (highest first) and d
+ORDER BY
+  quantity DESC,
+  d
+
+=== comments in Python
+--- in
+import pandas as pd
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+--- out
+I added a comment. What the code does has not changed.
+~
+import pandas as pd
+from pyspark.sql import functions as F
+
+# Load the table samples.nyctaxi.trips
+df = spark.table("samples.nyctaxi.trips")
+
+--- in
+daily = df.groupBy(F.to_date("tpep_pickup_datetime").alias("day")).agg(F.count("*").alias("trips"), F.round(F.avg("fare_amount"), 2).alias("avg_fare")).orderBy("day")
+display(daily)
+--- out
+I added 2 comments. What the code does has not changed.
+~
+# Take df, group the rows by the date of tpep_pickup_datetime, calculate the number of rows and
+# the average fare_amount, rounded to 2 decimal places and sort by day
+daily = df.groupBy(F.to_date("tpep_pickup_datetime").alias("day")).agg(F.count("*").alias("trips"), F.round(F.avg("fare_amount"), 2).alias("avg_fare")).orderBy("day")
+# Show daily as a table
+display(daily)
+
+--- in
+pdf = df.toPandas()
+pdf["hour"] = pdf["tpep_pickup_datetime"].dt.hour
+pdf.head()
+--- out
+I added 3 comments. What the code does has not changed.
+~
+# Load the rows of df into a pandas DataFrame
+pdf = df.toPandas()
+# Add the column hour to pdf
+pdf["hour"] = pdf["tpep_pickup_datetime"].dt.hour
+# Take the first 5 rows of pdf
+pdf.head()
+
+--- in
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.bar(pdf["hour"], pdf["trips"])
+plt.show()
+--- out
+I added 2 comments. What the code does has not changed.
+~
+import matplotlib.pyplot as plt
+# Open an empty chart
+fig, ax = plt.subplots()
+# Draw bars: trips by hour
+ax.bar(pdf["hour"], pdf["trips"])
+plt.show()
+
+--- in
+daily.write.mode("overwrite").saveAsTable("bestrun_ml.default.daily")
+--- out
+I added a comment. What the code does has not changed.
+~
+# Write daily to the table bestrun_ml.default.daily and replace its content
+daily.write.mode("overwrite").saveAsTable("bestrun_ml.default.daily")
+
+--- in
+import pandas as pd
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+big = df.filter("fare_amount > 10").groupBy("pickup_zip").agg(F.count("*").alias("trips"))
+display(big.orderBy(F.desc("trips")).limit(10))
+--- out
+I added 3 comments. What the code does has not changed.
+~
+import pandas as pd
+from pyspark.sql import functions as F
+
+# Load the table samples.nyctaxi.trips
+df = spark.table("samples.nyctaxi.trips")
+# Take df, keep only rows where fare_amount is above 10, group the rows by pickup_zip and
+# calculate the number of rows
+big = df.filter("fare_amount > 10").groupBy("pickup_zip").agg(F.count("*").alias("trips"))
+# Show the result
+display(big.orderBy(F.desc("trips")).limit(10))
+
+--- in
+def total(rows, tax=0.19):
+    s = 0
+    for r in rows:
+        s += r["amount"] * (1 + tax)
+    return round(s, 2)
+--- out
+I added a docstring. What the code does has not changed.
+~
+def total(rows, tax=0.19):
+    """Return the total of rows.
+
+    Args:
+        rows: List of rows.
+        tax: Tax as a fraction, for example 0.19. Default: 0.19.
+
+    Returns:
+        The rounded result.
+    """
+    s = 0
+    for r in rows:
+        s += r["amount"] * (1 + tax)
+    return round(s, 2)
+
+=== faster SQL
+--- in
+SELECT DISTINCT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+WHERE year(tpep_pickup_datetime) = 2016 AND month(tpep_pickup_datetime) = 1
+GROUP BY pickup_zip
+HAVING pickup_zip > 10100 AND count(*) > 5
+ORDER BY trips DESC
+--- out
+I changed 3 things. The result stays the same.
+
+- The column stands alone on one side of the comparison now, so Databricks can skip files whose lowest and highest values do not fit.
+- `GROUP BY` returns each `pickup_zip` only once, so `DISTINCT` is not needed.
+- The condition on `pickup_zip > 10100` stands in `WHERE` now. The rows are left out before the groups are calculated.
+~
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+WHERE tpep_pickup_datetime >= '2016-01-01'
+  AND tpep_pickup_datetime < '2016-02-01'
+  AND pickup_zip > 10100
+GROUP BY pickup_zip
+HAVING count(*) > 5
+ORDER BY trips DESC
+
+--- in
+CREATE OR REPLACE TABLE bestrun_ml.default.trips_2016 AS
+SELECT * FROM samples.nyctaxi.trips
+WHERE date_format(tpep_pickup_datetime, 'yyyy-MM') = '2016-01'
+ORDER BY fare_amount
+--- out
+I changed 3 things. The result stays the same.
+
+- The column stands alone on one side of the comparison now, so Databricks can skip files whose lowest and highest values do not fit.
+- Sorting has no effect when a table is written, so I left out `ORDER BY`.
+- With `CLUSTER BY AUTO` Databricks arranges the files of the table by the columns that queries filter on.
+
+**You could also check:**
+
+- Name only the columns that you need instead of `*`. Databricks reads only those columns from the files.
+~
+CREATE OR REPLACE TABLE bestrun_ml.default.trips_2016
+CLUSTER BY AUTO
+AS
+SELECT * FROM samples.nyctaxi.trips
+WHERE tpep_pickup_datetime >= '2016-01-01' AND tpep_pickup_datetime < '2016-02-01'
+
+--- in
+SELECT * FROM samples.nyctaxi.trips
+--- out
+I left the query as it is. These points can make it faster:
+
+- Name only the columns that you need instead of `*`. Databricks reads only those columns from the files.
+~
+SELECT * FROM samples.nyctaxi.trips
+
+--- in
+SELECT country FROM bestrun_ml.procurement.supplier_contacts UNION SELECT country FROM samples.bakehouse.sales_franchises
+--- out
+I left the query as it is. These points can make it faster:
+
+- `UNION` compares all rows to remove duplicates. Use `UNION ALL` when the two parts cannot contain the same rows.
+~
+SELECT country FROM bestrun_ml.procurement.supplier_contacts UNION SELECT country FROM samples.bakehouse.sales_franchises
+
+--- in
+SELECT count(*) FROM samples.nyctaxi.trips WHERE to_date(tpep_pickup_datetime) = '2016-01-15' AND substring(product, 1, 3) = 'Gol'
+--- out
+The column stands alone on one side of the comparison now, so Databricks can skip files whose lowest and highest values do not fit. The result stays the same.
+~
+SELECT count(*) FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime >= '2016-01-15' AND tpep_pickup_datetime < '2016-01-16' AND product LIKE 'Gol%'
+
+--- in
+SELECT pickup_zip, avg(fare_amount) AS fare FROM samples.nyctaxi.trips WHERE fare_amount > 0 GROUP BY pickup_zip
+--- out
+I found nothing in this query that would make it faster.
+~
+SELECT pickup_zip, avg(fare_amount) AS fare FROM samples.nyctaxi.trips WHERE fare_amount > 0 GROUP BY pickup_zip
+
+--- in
+CREATE TABLE bestrun_ml.default.a (id INT, name STRING)
+--- out
+With `CLUSTER BY AUTO` Databricks arranges the files of the table by the columns that queries filter on. The result stays the same.
+~
+CREATE TABLE bestrun_ml.default.a (id INT, name STRING)
+CLUSTER BY AUTO
+
+--- in
+SELECT x FROM t WHERE y NOT IN (SELECT y FROM z) AND name LIKE 'abc'
+--- out
+`LIKE` without a wildcard is a plain comparison. The result stays the same.
+
+**You could also check:**
+
+- `NOT IN` with an inner query returns nothing as soon as the inner query returns one empty value. `NOT EXISTS` or a `LEFT ANTI JOIN` is safer and faster.
+~
+SELECT x FROM t WHERE y NOT IN (SELECT y FROM z) AND name = 'abc'
+
+=== faster Python
+--- in
+pdf = spark.table("samples.nyctaxi.trips").toPandas()
+pdf = pdf[pdf["fare_amount"] > 10]
+result = pdf.groupby("pickup_zip", as_index=False).agg(trips=("fare_amount", "size"))
+display(result)
+--- out
+The filters and calculations run in Spark now, and `toPandas()` loads only the finished result. Before, all rows had to fit into the memory of the driver. The result stays the same.
+~
+from pyspark.sql import functions as F
+
+pdf = spark.table("samples.nyctaxi.trips")
+pdf = pdf.filter(F.col("fare_amount") > 10)
+result = pdf.groupBy("pickup_zip").agg(F.count("*").alias("trips"))
+result = result.toPandas()
+display(result)
+
+--- in
+df = spark.table("samples.nyctaxi.trips")
+if df.count() > 0:
+    print(len(df.collect()))
+--- out
+I changed 2 things. The result stays the same.
+
+- `isEmpty()` stops at the first row. `count()` reads the complete table.
+- `count()` counts in Spark. `len(df.collect())` loads all rows into the memory of the driver first.
+~
+df = spark.table("samples.nyctaxi.trips")
+if not df.isEmpty():
+    print(df.count())
+
+--- in
+from pyspark.sql.functions import udf
+
+@udf("string")
+def shout(name):
+    if name is None:
+        return None
+    return name.upper() + "!"
+
+df = spark.table("samples.bakehouse.sales_franchises").withColumn("loud", shout("name"))
+display(df)
+--- out
+Functions of Spark replace the Python function `shout`. A Python UDF sends every row to a Python process and back. The result stays the same.
+~
+from pyspark.sql import functions as F
+
+
+df = spark.table("samples.bakehouse.sales_franchises").withColumn("loud", F.concat(F.upper(F.col("name")), F.lit("!")))
+display(df)
+
+--- in
+for c in ["city", "country"]:
+    df = df.withColumn(c, F.trim(F.col(c)))
+--- out
+One `withColumns()` replaces the loop. Every `withColumn()` in a loop makes the query plan larger. The result stays the same.
+~
+df = df.withColumns({c: F.trim(F.col(c)) for c in ["city", "country"]})
+
+--- in
+total = 0
+for i, row in pdf.iterrows():
+    total += row["quantity"] * row["unitPrice"]
+print(total)
+--- out
+pandas calculates with complete columns. That is much faster than a loop with `iterrows()`. The result stays the same.
+~
+total = (pdf["quantity"] * pdf["unitPrice"]).sum()
+print(total)
+
+--- in
+df.orderBy("x").groupBy("y").count().repartition(1).write.mode("overwrite").saveAsTable("a.b.c")
+--- out
+I changed 2 things. The result stays the same.
+
+- Without `repartition(1)` all workers write at the same time. Databricks joins small files by itself.
+- Sorting before `groupBy()` has no effect, so I left it out.
+~
+df.groupBy("y").count().write.mode("overwrite").saveAsTable("a.b.c")
+
+--- in
+from pyspark.sql.functions import udf, col
+from pyspark.sql.types import StringType
+
+def level(amount):
+    if amount > 1000:
+        return "high"
+    elif amount > 100:
+        return "medium"
+    else:
+        return "low"
+
+level_udf = udf(level, StringType())
+df = df.withColumn("level", level_udf(col("amount")))
+--- out
+Functions of Spark replace the Python function `level_udf`. A Python UDF sends every row to a Python process and back. The result stays the same.
+~
+from pyspark.sql import functions as F
+from pyspark.sql.functions import col
+
+df = df.withColumn("level", F.when(col("amount") > 1000, "high").when(col("amount") > 100, "medium").otherwise("low"))
+
+--- in
+answers = []
+for q in questions:
+    r = client.chat.completions.create(model="databricks-claude-sonnet-4-6", messages=[{"role": "user", "content": q}])
+    answers.append(r.choices[0].message.content)
+--- out
+I left the code as it is. These points can make it faster:
+
+- The loop waits for one answer after the other. For many rows use the SQL function `ai_query()`: it sends the rows to the model in parallel.
+~
+answers = []
+for q in questions:
+    r = client.chat.completions.create(model="databricks-claude-sonnet-4-6", messages=[{"role": "user", "content": q}])
+    answers.append(r.choices[0].message.content)
+
+--- in
+out = []
+for r in rows:
+    if r["amount"] > 10:
+        out.append(r["customer"])
+print(out)
+--- out
+A list comprehension builds the list in one line and is a little faster. The result stays the same.
+~
+out = [r["customer"] for r in rows if r["amount"] > 10]
+print(out)
+
+--- in
+df = spark.table("a.b.c").cache()
+display(df.limit(10))
+--- out
+I left out `cache()`. Serverless compute does not support it and keeps files in its own cache. The result stays the same.
+~
+df = spark.table("a.b.c")
+display(df.limit(10))
+
+=== text cells
+--- in
+Turn this into a bullet list
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+--- out
+The text is a bullet list now.
+~
+# Sales
+
+- This notebook shows the sales of the bakery
+- It reads the table and draws a chart
+- The results are saved
+
+--- in
+make it a numbered list
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+The text is a numbered list now.
+~
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+1. Load the data
+2. Check the results
+
+--- in
+Add a heading "Overview"
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+The heading **Overview** stands below the first one.
+~
+# Sales
+
+## Overview
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+
+--- in
+add a title
+Region: where the customer lives
+Product: what was bought
+--- out
+The cell starts with the heading **Product customer bought** now.
+~
+# Product customer bought
+
+Region: where the customer lives
+Product: what was bought
+
+--- in
+Add a note that the data is made up
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+The new text stands at the end.
+~
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+
+> **Note:** The data is made up.
+
+--- in
+Make the headline bigger
+## Sales
+
+Text
+--- out
+The headings are one level higher now.
+~
+# Sales
+
+Text
+
+--- in
+Make it a table
+Region: where the customer lives
+Product: what was bought
+--- out
+The points stand in a table now.
+~
+| Name | Description |
+| --- | --- |
+| Region | where the customer lives |
+| Product | what was bought |
+
+--- in
+add a point: Train the model
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+The list has one point more.
+~
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+- Train the model
+
+--- in
+remove the last sentence
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+The sentence is gone.
+~
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+
+--- in
+make sales bold
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+**sales** stands out now.
+~
+# **Sales**
+
+This notebook shows the **sales** of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+
+--- in
+replace bakery with shop
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+“bakery” is “shop” now.
+~
+# Sales
+
+This notebook shows the sales of the shop. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+
+--- in
+add a table of contents
+# A
+
+## B
+
+text
+
+### C
+
+## D
+--- out
+The list shows the headings of this cell.
+~
+# A
+
+- B
+  - C
+- D
+
+## B
+
+text
+
+### C
+
+## D
+
+--- in
+rename the heading to Bakery sales
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+The heading is **Bakery sales** now.
+~
+# Bakery sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+
+--- in
+make it shorter
+# Sales
+
+This notebook shows the sales of the bakery. It reads the table and draws a chart. The results are saved.
+
+- Load the data
+- Check the results
+--- out
+nothing
+
+=== helper functions
+--- in
+python write a function that checks whether a date is a weekend
+--- out
+from datetime import date
+
+
+def is_weekend(day: date) -> bool:
+    """Check whether a day is a Saturday or a Sunday."""
+    return day.weekday() >= 5
+
+
+print(is_weekend(date(2026, 12, 26)))
+
+--- in
+python write a function to calculate the number of days between two dates
+--- out
+from datetime import date
+
+
+def days_between(start: date, end: date) -> int:
+    """Return the number of days between two dates."""
+    return (end - start).days
+
+
+print(days_between(date(2026, 1, 1), date(2026, 12, 24)))
+
+--- in
+python write a function that removes duplicates from a list
+--- out
+def unique(items: list) -> list:
+    """Remove duplicates from a list and keep the order."""
+    return list(dict.fromkeys(items))
+
+
+print(unique(["DE", "FR", "DE", "IN"]))
+
+--- in
+python write a function that removes duplicate rows of a dataframe
+--- out
+from pyspark.sql import DataFrame
+
+
+def remove_duplicates(df: DataFrame, columns: list | None = None) -> DataFrame:
+    """Keep one row for each combination of values, in all columns or in the given ones."""
+    if columns:
+        return df.dropDuplicates(columns)
+    return df.dropDuplicates()
+
+
+df = spark.table("samples.bakehouse.sales_transactions")
+display(remove_duplicates(df, ["customerID"]))
+
+--- in
+python write a function that masks an email address
+--- out
+def mask_email(email: str) -> str:
+    """Hide the name in an e-mail address, only its first letter stays."""
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}***@{domain}" if domain else email
+
+
+print(mask_email("mara.lind@bestrun.example"))
+
+--- in
+python write a function that splits a text into chunks
+--- out
+def split_text(text: str, size: int = 800, overlap: int = 100) -> list[str]:
+    """Cut a text into passages for a search index. Neighbours share some characters."""
+    chunks = []
+    start = 0
+    while start < len(text):
+        end = min(start + size, len(text))
+        if end < len(text):
+            # end at a blank, so that no word is cut
+            end = max(text.rfind(" ", start + overlap, end), start + overlap + 1)
+        chunks.append(text[start:end].strip())
+        if end >= len(text):
+            break
+        start = end - overlap
+    return chunks
+
+
+print(len(split_text("SAP Databricks in SAP Business Data Cloud. " * 100)))
+
+--- in
+sql create a function that calculates the net amount
+--- out
+CREATE OR REPLACE FUNCTION net_amount(gross DOUBLE, rate DOUBLE DEFAULT 0.19)
+RETURNS DOUBLE
+COMMENT 'Return the amount without value-added tax.'
+RETURN round(gross / (1 + rate), 2);
+
+SELECT net_amount(119) AS result;
+
+--- in
+sql write a function that returns the fiscal year of a date
+--- out
+CREATE OR REPLACE FUNCTION fiscal_year(day DATE, first_month INT DEFAULT 4)
+RETURNS INT
+COMMENT 'Return the fiscal year of a day. The year starts in first_month.'
+RETURN year(day) + if(first_month > 1 AND month(day) >= first_month, 1, 0);
+
+SELECT fiscal_year(DATE '2026-05-01') AS result;
+
+--- in
+python write a function that prints a rainbow
+--- out
+nothing
