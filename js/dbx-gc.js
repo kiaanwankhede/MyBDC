@@ -32,7 +32,7 @@
   };
   GC.make = (w, x = {}) => { const g = of(w); const c = { id: DX.gid(), t: 'New chat', at: Date.now(), upd: Date.now(), by: DX.me(w), ...x }; g.chats.unshift(c); BOX.set(c.id, { m: [] }); const mine = GC.list(w).filter(y => !y.sch); if (mine.length > MANY) mine.slice(MANY).forEach(y => { if (!RUN.has(y.id)) GC.drop(w, y); }); return c; };
   // a new chat in a new tab of the pane; an empty chat is used again
-  GC.fresh = w => { const p = my(w); const e = p.open.map(id => get(w, id)).find(c => c && !c.n); const c = e || GC.make(w); return GC.show(w, c); };
+  GC.fresh = w => { const p = my(w); const e = p.open.map(id => get(w, id)).find(c => c && !c.n && !c.mk); const c = e || GC.make(w); return GC.show(w, c); };
   GC.show = (w, c) => { const p = my(w); if (!p.open.includes(c.id)) p.open.push(c.id); p.cur = c.id; delete c.done; if (p.open.length > 12) { const i = p.open.findIndex(id => id !== c.id && !RUN.has(id)); if (i >= 0) p.open.splice(i, 1); } save(); GC.draw(); return c; };
   GC.cur = w => { const p = my(w); const L = p.open.filter(id => get(w, id)); if (L.length !== p.open.length) p.open = L; if (!L.includes(p.cur)) p.cur = L[L.length - 1] || ''; return p.cur ? get(w, p.cur) : null; };
   GC.shut = (w, c) => { const p = my(w); const i = p.open.indexOf(c.id); p.open = p.open.filter(id => id !== c.id); if (p.cur === c.id) p.cur = p.open[Math.min(i, p.open.length - 1)] || ''; if (!c.n && !RUN.has(c.id)) GC.drop(w, c); save(); GC.draw(); };
@@ -94,7 +94,7 @@
     // text that appears word by word
     const flow = async (p, t, ms = 14) => { const W = String(t).match(/\S+\s*|\s+/g) || []; const n = Math.max(1, Math.ceil(W.length / 90)); p.live = 1; for (let i = 0; i < W.length; i += n) { p.t += W.slice(i, i + n).join(''); GC.draw(true); await A.wait(ms); } delete p.live; p.t = String(t); keep(c); GC.draw(true); };
     A.think = async t => { const p = A.push({ k: 'think', t: '' }); try { await flow(p, t, 9); } catch (e) { delete p.live; throw e; } await A.wait(160); return p; };
-    A.say = async t => { const p = A.push({ k: 'text', t: '' }); try { await flow(p, t); } catch (e) { delete p.live; throw e; } return p; };
+    A.say = async t => { if (A.R && GC.voice) { t = GC.voice(A, t); if (!t) return { k: 'text', t: '' }; } const p = A.push({ k: 'text', t: '' }); try { await flow(p, t); } catch (e) { delete p.live; throw e; } return p; };
     A.step = async (t, x) => { const p = A.push({ k: 'step', t, ...x }); await A.wait(x && x.ms !== undefined ? x.ms : 350); return p; };
     // a step that shows what it does while it works: "Looking for tables" becomes "Found tables (9)"
     A.doing = async (t, f) => { const p = A.push({ k: 'step', t, st: 'run' }); try { const x = await A.race(f(p)); delete p.st; if (x) Object.assign(p, x); } catch (e) { delete p.st; throw e; } A.draw(); await A.wait(200); return p; };
@@ -106,7 +106,7 @@
     A.act = async o => {
       const p = A.push({ k: 'run', id: uid('p'), tool: o.tool, name: o.name, t: o.t, d: o.d, st: 'new', ...(o.code ? { code: o.code, lang: o.lang } : {}), ...(o.x || {}) }); const v = GC.rule(A, o);
       if (v.no) { p.st = 'block'; p.why = v.no; A.draw(); await A.wait(300); return { no: v.no, part: p }; }
-      if (v.ask) { p.st = 'ask'; GC.draw(true); keep(c, true); const yes = await A.race(new Promise(ok => { ASK.set(p.id, ok); })); if (!yes) { p.st = 'skip'; A.draw(); return { skip: true, part: p }; } }
+      if (v.ask) { p.st = 'ask'; if (v.why) p.why = v.why; GC.draw(true); keep(c, true); const yes = await A.race(new Promise(ok => { ASK.set(p.id, ok); })); if (!yes) { p.st = 'skip'; A.draw(); return { skip: true, part: p }; } }
       p.st = 'run'; p.at = Date.now(); A.draw(); try { const r = await A.race(o.go(p)); p.ms = Date.now() - p.at; if (r && r.err) { p.st = 'err'; p.err = r.err; } else p.st = 'ok'; A.draw(); return { ...(r || {}), part: p }; } catch (e) { if (e === CUT) { p.st = 'skip'; throw e; } p.ms = Date.now() - p.at; p.st = 'err'; p.err = DX.cat.msg(e); A.draw(); return { err: p.err, e, part: p }; }
     };
     // a statement on serverless compute, or on the warehouse of the open query
@@ -120,7 +120,7 @@
   /* ---------- approvals ---------- */
   // ask first: every tool asks, except those that are always allowed. Auto-approve: the rules below decide
   GC.auto = (w, c) => !!c.sch || !!c.auto || my(w).act === 'auto';
-  GC.rule = (A, o) => { const P = my(A.w); if (o.must) return { ask: true }; if (!GC.auto(A.w, A.c)) return P.ok[o.tool] ? {} : { ask: true }; const no = GC.judge(A, o); return no ? { no } : {}; };
+  GC.rule = (A, o) => { const P = my(A.w); const own = GC.forbid ? GC.forbid(A, o) : null; if (own && own.no) return own; if (o.must) return { ask: true }; if (own) return own; if (!GC.auto(A.w, A.c)) return P.ok[o.tool] ? {} : { ask: true }; const no = GC.judge(A, o); return no ? { no } : {}; };
   // did the user name this object in the chat, point to it, have it open, or did Genie Code create it here?
   const words = A => { const L = (BOX.get(A.c.id) || { m: [] }).m; const i = L.indexOf(A.u); return L.slice(0, i + 1).filter(m => m.who === 'u').map(m => m.t).concat(A.yes || []).join('\n'); };
   const named = GC.named = (A, path) => { const full = path.map(lc); const t = lc(words(A)).replace(/`/g, ''); const n = full[full.length - 1]; const esc1 = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); const pre = full.slice(0, -1).reduce((a, x) => `(?:${a}${esc1(x)}\\.)?`, ''); if (new RegExp(`(^|[^\\w.])${pre}${esc1(n)}(?![\\w]|\\.\\w)`).test(t) || n.includes('_') && t.includes(n.replace(/_/g, ' '))) return true; const f = full.join('.'); const L = (BOX.get(A.c.id) || { m: [] }).m; if (L.some(m => (m.refs || []).some(r => lc(r.p) === f)) || (A.c.made || []).some(x => lc(x) === f)) return true; const on = A.on; return !!on && !!on.p && (lc(on.p) === f || f.startsWith(lc(on.p) + '.')); };

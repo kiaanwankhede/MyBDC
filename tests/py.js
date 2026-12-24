@@ -86,7 +86,7 @@ async function debug(p, id, cell, c) {
 // One step per line: "@2 text" is a request about cell 2, a line without @ is one about the whole notebook, accept and reject decide about the changes,
 // run starts all cells, "next code" types the code into a new cell and gives the grey text that follows. After a step come the cells that are different.
 const asked = async ([id, l]) => {
-  const w = DX.ctx().ws; const G = DX.genie; const E = G.ed; const o = DX.ob.get(w, id); G.pace = 0.02; G.my(w).act = 'auto'; const chat = G.list(w)[0] || G.make(w, {}); const L = [];
+  const w = DX.ctx().ws; const G = DX.genie; const E = G.ed; const o = DX.ob.get(w, id); G.pace = 0.02; G.my(w).act = 'auto'; await E.last; /* the quick fix of the cell that failed last */ const chat = G.list(w)[0] || G.make(w, {}); const L = [];
   const sig = x => [x.t, `${x.ti || ''} ${(E.rec(w, o, x.id) || {}).k || ''}`, (x.run || {}).at || 0]; const old = new Map(o.cells.map(x => [x.id, sig(x)]));
   if (l === 'accept') E.accept(w, o); else if (l === 'reject') E.reject(w, o); else if (l === 'run') { E.mute.add(o.id); await DX.nb.runAll(w, o); E.mute.delete(o.id); } else {
     const m = /^@(\d+) (.*)$/.exec(l); await G.send(w, chat, { t: m ? m[2] : l, refs: m ? [E.ref(o, o.cells[m[1] - 1])] : [] }); const a = [...G.msgs(chat)].reverse().find(y => y.who === 'g');

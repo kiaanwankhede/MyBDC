@@ -676,11 +676,45 @@ Open the kebab menu of this pane, then **Settings > Actions**:
 - **Ask first**: every action waits for **Allow** or **Skip**.
 
 In the box of an action you can also choose *Always allow this tool in all chats* or *Only auto-approve this chat*. I never have more rights than you.
-# gc-instr | a:genie-code/instructions, a:genie-code/skills, a:genie-code/memory | | instruction instructions custom skill skills memory remember rules style prefer genie code
-Teach Genie Code your way of working
-- **Instructions**: rules that hold in every chat, for example *Use ANSI joins and write comments in English*. Start a message with **#** to add one, or open *Customizations > Instructions*. Admins can set instructions for the whole workspace.
-- **Skills**: a folder with a \`SKILL.md\` that describes a way to do something. I load it when it fits, or when you name it with **@**.
-- **Memory**: say *Remember that our fiscal year starts in April*, and I use it in later chats.
+# gc-instr | a:genie-code/instructions | cust/ins:Open the instructions | instruction instructions custom set rule rules whole team style prefer preference always never convention genie code agents.md claude.md workspace
+Give Genie Code instructions
+Instructions are rules that hold in every chat, in the prompt inside a cell and when I diagnose an error. The quick fix and the grey suggestions do not use them.
+- **For yourself**: start a message with **#**, for example *# Write SQL keywords in upper case*. All of them are in the file \`.assistant_instructions.md\` of your home folder.
+- **For everybody**: admins write the file \`.assistant_workspace_instructions.md\`. It wins when two rules contradict each other.
+- **For a folder**: a file \`AGENTS.md\` or \`CLAUDE.md\` holds for the notebooks and files in its folder and below.
+
+Open them with **More > Customizations > Instructions** in this pane. Write short, clear rules, for example *"Volume" means the sum of quantity in samples.bakehouse.sales_transactions*, *New tables go to bestrun_ml.default* or *Never delete rows*. One file holds up to 20,000 characters.
+# gc-skill | a:genie-code/skills | cust/skills:Open the skills | skill skills skill.md create make write own upload folder reuse steps template teach way of working genie code
+Teach Genie Code a skill
+A skill is a folder with the file \`SKILL.md\`: a name, one sentence that says when it helps, and the steps.
+1. Open **More > Customizations > Skills** in this pane and click **New**.
+2. Choose who gets it: everyone in this workspace (admins only) or just you. Then **Create with Genie** and describe the task, **Upload from computer**, or **Add from workspace folder**.
+3. Use it. I take a skill when your request fits its description. Name it with **@** to be sure.
+
+After a good chat you can also say *Turn this chat into a skill*. The folder can hold more files, for example \`references/rules.md\` or \`scripts/check.sql\`, and the steps can point to them. A change of the file counts from the next chat on.
+# gc-mem | a:genie-code/memory | | memory remember remembers forget recall recalled know facts about me saved genie code
+What Genie Code remembers
+I keep lasting facts across chats, such as your role, your tables or the start of your fiscal year:
+- Say *Remember that our fiscal year starts in April*. I also keep such facts when you mention them along the way.
+- *What do you remember about me?* shows all of them.
+- *Forget that our fiscal year starts in April* removes one. A new fact replaces an old one that says the opposite.
+
+The steps **Saved memory** and **Recalled memory** in an answer show when it happens. Only you use your memory. A rule that must always hold belongs into the instructions.
+# gc-conn | a:genie-code/mcp | cust/conn:Open the connectors | connector connectors mcp server servers external tool tools connect genie code organization sign in
+Connect Genie Code with MCP servers
+1. Open **More > Customizations > Connectors** in this pane and click **Add MCP server**.
+2. Select MCP services of the AI Gateway, schemas with functions, or schemas with AI Search indexes, then **Save**.
+3. Some servers want a sign-in for every user: click **Sign in** in the row.
+
+The tools can be used at once, also in open chats. I choose them when they fit your request; name the server to be sure, for example *Use service_desk: which tickets are open?* The switch of a row turns a connector off and keeps it in the list. When a policy asks for an approval, I ask you even with *Auto-approve*.
+# gc-run | a:genie-code/tips, a:genie-code/features-capabilities | | run execute code chat pane block edit output result session python sql inside answer genie code
+Run code inside the chat
+Every SQL or Python block in an answer works like a small cell:
+1. Click the run button of the block. SQL uses the compute of the open page, otherwise serverless compute; Python always uses serverless compute.
+2. Click the code to change it. **Ctrl + Enter** runs it, **Esc** closes the editor.
+3. Work with the result: sort, filter or download the table, add a chart, or click **Diagnose error**.
+
+The other buttons copy the block, put it into the open notebook or query, or open it in a new one. The green dot in the header belongs to the session of this chat: variables stay until you end it there.
 # gc-sched | a:genie-code/scheduled-tasks | | schedule scheduled task genie code every morning daily report automatically recurring
 Let Genie Code work on a schedule
 1. Open Genie Code as a full page and click **Schedules**, or just ask: *Every weekday at 7 summarize the failed jobs*.
@@ -765,10 +799,12 @@ a:generative-ai/agent-bricks/multi-agent-supervisor=Create a coordinated multi-a
 a:generative-ai/mcp=MCPs
 a:genie-code/features-capabilities=Genie Code features and capabilities
 a:genie-code/instructions=Customize Genie Code with custom instructions
+a:genie-code/mcp=Connect Genie Code to MCP servers
 a:genie-code/memory=Remember context across sessions with Genie Code memory
 a:genie-code/navigate-genie-code=Navigate Genie Code
 a:genie-code/scheduled-tasks=Genie Code scheduled tasks
 a:genie-code/skills=Extend Genie Code with agent skills
+a:genie-code/tips=Tips to improve Genie Code responses
 a:ingestion/create-or-modify-table=Create or modify a table using file upload
 a:jobs/configure-task=Configure and edit tasks in Lakeflow Jobs
 a:jobs/control-flow=Control the flow of tasks within Lakeflow Jobs

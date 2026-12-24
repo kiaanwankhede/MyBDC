@@ -1638,3 +1638,2496 @@ SELECT fiscal_year(DATE '2026-05-01') AS result;
 python write a function that prints a rainbow
 --- out
 nothing
+
+=== code for a request
+--- in
+python | Write Python code that shows the first five rows of samples.bakehouse.sales_transactions
+--- out
+df = spark.table("samples.bakehouse.sales_transactions").limit(5)
+display(df)
+
+--- in
+python | Write Python code to show the first 5 rows of samples.bakehouse.sales_transactions
+--- out
+df = spark.table("samples.bakehouse.sales_transactions").limit(5)
+display(df)
+
+--- in
+python | show the first five rows of samples.bakehouse.sales_transactions
+--- out
+df = spark.table("samples.bakehouse.sales_transactions").limit(5)
+display(df)
+
+--- in
+python | Python code that prints the number of rows of samples.bakehouse.sales_transactions
+--- out
+from pyspark.sql import functions as F
+
+df = spark.table("samples.bakehouse.sales_transactions").agg(F.count("*").alias("count"))
+
+display(df)
+
+--- in
+python | Give me a script that loads samples.bakehouse.sales_transactions and prints the total price per product
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(F.sum("totalPrice").alias("total_price"))
+    .orderBy(F.desc("total_price"))
+)
+
+display(df)
+
+--- in
+python | Write PySpark code which counts the reviews per sentiment
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.media_customer_reviews")
+    .groupBy(F.expr("ai_analyze_sentiment(review)").alias("sentiment"))
+    .agg(F.count("*").alias("count"))
+    .orderBy(F.desc("count"))
+)
+
+display(df)
+
+--- in
+python | write a python snippet that plots the total price per product of samples.bakehouse.sales_transactions as a bar chart
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(F.sum("totalPrice").alias("total_price"))
+    .orderBy(F.desc("total_price"))
+)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["product"].astype(str), pdf["total_price"])
+ax.set_title("Total price by product")
+ax.set_xlabel("Product")
+ax.set_ylabel("Total price")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | Generate code that reads the file /Volumes/bestrun_ml/default/files/fx_rates.csv and shows the average rate per currency
+--- out
+from pyspark.sql import functions as F
+
+df = spark.read.csv("/Volumes/bestrun_ml/default/files/fx_rates.csv", header=True, inferSchema=True)
+
+result = (
+    df.groupBy("FromCurrency")
+    .agg(F.avg("ExchangeRate").alias("average_exchange_rate"))
+    .orderBy(F.desc("average_exchange_rate"))
+)
+
+display(result)
+
+--- in
+python | Write Python code that shows the total amount per company code of the file /Volumes/bestrun_ml/default/files/open_invoices_export.csv
+--- out
+The file has the columns `Invoice`, `Customer`, `Invoice Date`, `Due Date`, `Amount`, `Currency` and `Status`. I found none for the rest of the request, so this code reads the file and shows it.
+~
+df = spark.read.csv("/Volumes/bestrun_ml/default/files/open_invoices_export.csv", header=True, inferSchema=True, sep=";")
+display(df)
+
+--- in
+python | Write pandas code that shows the average rate per currency of /Volumes/bestrun_ml/default/files/fx_rates.csv
+--- out
+import pandas as pd
+
+pdf = pd.read_csv("/Volumes/bestrun_ml/default/files/fx_rates.csv")
+
+result = (
+    pdf.groupby("FromCurrency", as_index=False)
+    .agg(average_exchange_rate=("ExchangeRate", "mean"))
+    .sort_values("average_exchange_rate", ascending=False)
+)
+
+display(result)
+
+--- in
+python | Write Python code that counts the feedback per country in /Volumes/bestrun_ml/default/files/supplier_feedback.json
+--- out
+The file has the columns `feedback_id`, `feedback_date`, `supplier`, `language`, `comment` and `plant`. I found none for the rest of the request, so this code reads the file and shows it.
+~
+df = spark.read.json("/Volumes/bestrun_ml/default/files/supplier_feedback.json")
+display(df)
+
+--- in
+sql | Write a query that shows the first five rows of samples.bakehouse.sales_transactions
+--- out
+SELECT
+  *
+FROM
+  samples.bakehouse.sales_transactions
+LIMIT 5
+
+--- in
+python | Write a function that reverses a string
+--- out
+An example call stands below the function.
+~
+def reverse_text(text: str) -> str:
+    """Return the text backwards."""
+    return text[::-1]
+
+
+print(reverse_text("Walldorf"))
+
+--- in
+python | Write Python code with pandas that shows the 5 highest rates of /Volumes/bestrun_ml/default/files/fx_rates.csv
+--- out
+import pandas as pd
+
+pdf = pd.read_csv("/Volumes/bestrun_ml/default/files/fx_rates.csv")
+
+result = pdf.sort_values("ExchangeRate", ascending=False).head(5)
+
+display(result)
+
+--- in
+python | Read the file /Volumes/bestrun_ml/default/files/fx_rates.csv and count the rows per currency with pandas
+--- out
+import pandas as pd
+
+pdf = pd.read_csv("/Volumes/bestrun_ml/default/files/fx_rates.csv")
+
+result = (
+    pdf.groupby("FromCurrency", as_index=False)
+    .agg(count=("FromCurrency", "size"))
+    .sort_values("count", ascending=False)
+)
+
+display(result)
+
+--- in
+python | Write code that loads /Volumes/bestrun_ml/default/files/supplier_feedback.json and counts the comments per language
+--- out
+from pyspark.sql import functions as F
+
+df = spark.read.json("/Volumes/bestrun_ml/default/files/supplier_feedback.json")
+
+result = (
+    df.groupBy("language")
+    .agg(F.count("*").alias("count"))
+    .orderBy(F.desc("count"))
+)
+
+display(result)
+
+--- in
+python | Write code that loads /Volumes/bestrun_ml/default/files/supplier_feedback.json and shows the comments per plant as a bar chart
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = spark.read.json("/Volumes/bestrun_ml/default/files/supplier_feedback.json")
+
+result = (
+    df.groupBy("plant")
+    .agg(F.count("*").alias("count"))
+    .orderBy(F.desc("count"))
+)
+
+pdf = result.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["plant"].astype(str), pdf["count"])
+ax.set_title("Number of rows by plant")
+ax.set_xlabel("Plant")
+ax.set_ylabel("Count")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | Read the CSV file /Volumes/bestrun_ml/default/files/fx_rates.csv
+--- out
+df = (
+    spark.read.format("csv")
+    .option("header", True)
+    .option("inferSchema", True)
+    .load("/Volumes/bestrun_ml/default/files/fx_rates.csv")
+)
+
+display(df)
+
+--- in
+sql | Write a query that lists the negative reviews of samples.bakehouse.media_customer_reviews
+--- out
+SELECT
+  *
+FROM
+  samples.bakehouse.media_customer_reviews
+WHERE
+  ai_analyze_sentiment(review) = 'negative'
+LIMIT 100
+
+--- in
+python | Write code that counts the feedback per sentiment in /Volumes/bestrun_ml/default/files/supplier_feedback.json
+--- out
+from pyspark.sql import functions as F
+
+df = spark.read.json("/Volumes/bestrun_ml/default/files/supplier_feedback.json")
+
+result = (
+    df.groupBy(F.expr("ai_analyze_sentiment(comment)").alias("sentiment"))
+    .agg(F.count("*").alias("count"))
+    .orderBy(F.desc("count"))
+)
+
+display(result)
+
+--- in
+python | Write Python code that plots the total price per product of samples.bakehouse.sales_transactions
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(F.sum("totalPrice").alias("total_price"))
+    .orderBy(F.desc("total_price"))
+)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["product"].astype(str), pdf["total_price"])
+ax.set_title("Total price by product")
+ax.set_xlabel("Product")
+ax.set_ylabel("Total price")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | plot the total price per product of samples.bakehouse.sales_transactions
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(F.sum("totalPrice").alias("total_price"))
+    .orderBy(F.desc("total_price"))
+)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["product"].astype(str), pdf["total_price"])
+ax.set_title("Total price by product")
+ax.set_xlabel("Product")
+ax.set_ylabel("Total price")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | Write Python code that draws the number of trips per day of samples.nyctaxi.trips
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .filter(F.col("tpep_pickup_datetime").isNotNull())
+    .groupBy(F.to_date("tpep_pickup_datetime").alias("day"))
+    .agg(F.count("*").alias("count"))
+    .orderBy("day")
+)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.plot(pdf["day"], pdf["count"])
+ax.set_title("Number of trips by day")
+ax.set_xlabel("Day")
+ax.set_ylabel("Count")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | Write code to visualize the total price per day of samples.bakehouse.sales_transactions
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .filter(F.col("dateTime").isNotNull())
+    .groupBy(F.to_date("dateTime").alias("day"))
+    .agg(F.sum("totalPrice").alias("total_price"))
+    .orderBy("day")
+)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.plot(pdf["day"], pdf["total_price"])
+ax.set_title("Total price by day")
+ax.set_xlabel("Day")
+ax.set_ylabel("Total price")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | Write code that shows the average number of trips per day in samples.nyctaxi.trips
+--- out
+from pyspark.sql import functions as F
+
+inner = (
+    spark.table("samples.nyctaxi.trips")
+    .filter(F.col("tpep_pickup_datetime").isNotNull())
+    .groupBy(F.to_date("tpep_pickup_datetime").alias("day"))
+    .agg(F.count("*").alias("count"))
+)
+
+df = inner.agg(
+    F.round(F.avg("count"), 2).alias("average_trips_per_day"),
+    F.min("count").alias("lowest"),
+    F.max("count").alias("highest"),
+    F.count("*").alias("days"),
+)
+
+display(df)
+
+--- in
+python | average revenue per customer in samples.bakehouse.sales_transactions
+--- out
+from pyspark.sql import functions as F
+
+inner = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("customerID")
+    .agg(F.sum("totalPrice").alias("total_price"))
+)
+
+df = inner.agg(
+    F.round(F.avg("total_price"), 2).alias("average_total_price_per_customer"),
+    F.min("total_price").alias("lowest"),
+    F.max("total_price").alias("highest"),
+    F.count("*").alias("customers"),
+)
+
+display(df)
+
+--- in
+python | plot the distribution of the fare amount in samples.nyctaxi.trips
+--- out
+import matplotlib.pyplot as plt
+
+pdf = spark.table("samples.nyctaxi.trips").select("fare_amount").toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+pdf["fare_amount"].plot.hist(ax=ax, bins=30)
+ax.set_title("Distribution of fare amount")
+ax.set_xlabel("Fare amount")
+plt.tight_layout()
+plt.show()
+
+--- in
+python | show the fare per mile by pickup zip from samples.nyctaxi.trips
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .groupBy("pickup_zip")
+    .agg(
+        F.try_divide(F.sum("fare_amount"), F.sum("trip_distance")).alias("average_fare_amount_per_mile"),
+    )
+    .orderBy(F.desc("average_fare_amount_per_mile"))
+)
+
+display(df)
+
+--- in
+python | products by revenue from samples.bakehouse.sales_transactions as a bar chart
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(F.sum("totalPrice").alias("total_price"))
+    .orderBy(F.desc("total_price"))
+)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["product"].astype(str), pdf["total_price"])
+ax.set_title("Total price by product")
+ax.set_xlabel("Product")
+ax.set_ylabel("Total price")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+sql | average daily revenue per product from samples.bakehouse.sales_transactions
+--- out
+SELECT
+  product,
+  ROUND(AVG(total_price), 2) AS average_total_price_per_day,
+  MIN(total_price) AS lowest,
+  MAX(total_price) AS highest
+FROM
+  (
+    SELECT
+      to_date(dateTime) AS day,
+      product,
+      SUM(totalPrice) AS total_price
+    FROM
+      samples.bakehouse.sales_transactions
+    WHERE
+      dateTime IS NOT NULL
+    GROUP BY
+      day,
+      product
+  )
+GROUP BY
+  product
+ORDER BY
+  average_total_price_per_day DESC
+
+--- in
+python | use pandas: average number of transactions per customer in samples.bakehouse.sales_transactions
+--- out
+df = spark.table("samples.bakehouse.sales_transactions").toPandas()
+
+groups = df.groupby("customerID", as_index=False).agg(count=("customerID", "size"))
+
+print(groups["count"].agg(["mean", "min", "max", "count"]).round(2))
+
+--- in
+python | show the distribution of quantity in samples.bakehouse.sales_transactions
+--- out
+import matplotlib.pyplot as plt
+
+pdf = spark.table("samples.bakehouse.sales_transactions").select("quantity").toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+pdf["quantity"].plot.hist(ax=ax, bins=30)
+ax.set_title("Distribution of quantity")
+ax.set_xlabel("Quantity")
+plt.tight_layout()
+plt.show()
+
+--- in
+python | plot the number of trips by distance from samples.nyctaxi.trips
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .groupBy(
+        F.round(F.floor(F.col("trip_distance") / 0.5) * 0.5, 1).alias("trip_distance_from"),
+    )
+    .agg(F.count("*").alias("count"))
+    .orderBy("trip_distance_from")
+)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["trip_distance_from"].astype(str), pdf["count"])
+ax.set_title("Number of trips by trip distance")
+ax.set_xlabel("Trip distance from")
+ax.set_ylabel("Count")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | plot the distribution of payment methods in samples.bakehouse.sales_transactions
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("paymentMethod")
+    .agg(F.count("*").alias("count"))
+    .orderBy(F.desc("count"))
+)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["paymentMethod"].astype(str), pdf["count"])
+ax.set_title("Number of sales transactions by payment method")
+ax.set_xlabel("Payment method")
+ax.set_ylabel("Count")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+sql | show the distribution of the fare amount in samples.nyctaxi.trips as a chart
+--- out
+SELECT
+  floor(fare_amount / 2) * 2 AS fare_amount_from,
+  COUNT(*) AS count
+FROM
+  samples.nyctaxi.trips
+GROUP BY
+  fare_amount_from
+ORDER BY
+  fare_amount_from
+
+--- in
+python | use pandas: total price per product in samples.bakehouse.sales_transactions
+--- out
+df = spark.table("samples.bakehouse.sales_transactions").toPandas()
+
+result = (
+    df.groupby("product", as_index=False)
+    .agg(total_price=("totalPrice", "sum"))
+    .sort_values("total_price", ascending=False)
+)
+
+display(result)
+
+--- in
+python | use pandas to calculate the average number of transactions per customer in samples.bakehouse.sales_transactions
+--- out
+df = spark.table("samples.bakehouse.sales_transactions").toPandas()
+
+groups = df.groupby("customerID", as_index=False).agg(count=("customerID", "size"))
+
+print(groups["count"].agg(["mean", "min", "max", "count"]).round(2))
+
+--- in
+python | revenue and number of transactions per day in samples.bakehouse.sales_transactions
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .filter(F.col("dateTime").isNotNull())
+    .groupBy(F.to_date("dateTime").alias("day"))
+    .agg(F.sum("totalPrice").alias("total_price"), F.count("*").alias("count"))
+    .orderBy("day")
+)
+
+display(df)
+
+--- in
+python | number of trips by weekday and hour in samples.nyctaxi.trips
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .filter(F.col("tpep_pickup_datetime").isNotNull())
+    .groupBy(
+        F.hour("tpep_pickup_datetime").alias("hour"),
+        F.date_format("tpep_pickup_datetime", "EEEE").alias("weekday"),
+    )
+    .agg(
+        F.count("*").alias("count"),
+        F.min(F.dayofweek("tpep_pickup_datetime")).alias("min"),
+    )
+    .orderBy("hour", "min")
+    .select("hour", "weekday", "count")
+)
+
+display(df)
+
+--- in
+python | inflows and outflows per month in 2026 in cashflow_share.cashflow.cashflow
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("cashflow_share.cashflow.cashflow")
+    .filter(F.col("PostingDate") >= "2026-01-01")
+    .filter(F.col("PostingDate") < "2027-01-01")
+    .groupBy(F.date_trunc("month", "PostingDate").alias("month"))
+    .agg(
+        F.sum(F.greatest("AmountInCompanyCodeCurrency", F.lit(0))).alias("total_inflow"),
+        F.sum(F.greatest(-F.col("AmountInCompanyCodeCurrency"), F.lit(0))).alias("total_outflow"),
+    )
+    .orderBy("month")
+)
+
+display(df)
+
+--- in
+python | average length of the reviews per franchise in samples.bakehouse.media_customer_reviews
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.media_customer_reviews")
+    .groupBy("franchiseID")
+    .agg(F.avg(F.length("review")).alias("average_length"))
+    .orderBy(F.desc("average_length"))
+)
+
+display(df)
+
+--- in
+python | total price per year and order priority in samples.tpch.orders as a line chart
+--- out
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.tpch.orders")
+    .filter(F.col("o_orderdate").isNotNull())
+    .groupBy(F.year("o_orderdate").alias("year"), "o_orderpriority")
+    .agg(F.sum("o_totalprice").alias("total_price"))
+    .orderBy("year", "o_orderpriority")
+)
+
+pdf = df.toPandas()
+
+wide = pdf.pivot_table(index="year", columns="o_orderpriority", values="total_price", aggfunc="sum")
+fig, ax = plt.subplots(figsize=(9, 4))
+wide.plot(kind="line", ax=ax)
+ax.set_title("Total price by year")
+ax.set_xlabel("Year")
+ax.set_ylabel("Total price")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | compare visa and amex by revenue in samples.bakehouse.sales_transactions
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .filter(F.col("paymentMethod").isin("visa", "amex"))
+    .groupBy("paymentMethod")
+    .agg(F.sum("totalPrice").alias("total_price"))
+    .orderBy(F.desc("total_price"))
+)
+
+display(df)
+
+--- in
+python | min, max and average price per product in samples.bakehouse.sales_transactions
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(
+        F.min("totalPrice").alias("min_price"),
+        F.max("totalPrice").alias("max_price"),
+        F.avg("totalPrice").alias("average_price"),
+    )
+    .orderBy(F.desc("min_price"))
+)
+
+display(df)
+
+--- in
+sql | number of trips by weekday and hour in samples.nyctaxi.trips
+--- out
+SELECT
+  hour(tpep_pickup_datetime) AS hour,
+  date_format(tpep_pickup_datetime, 'EEEE') AS weekday,
+  COUNT(*) AS count
+FROM
+  samples.nyctaxi.trips
+WHERE
+  tpep_pickup_datetime IS NOT NULL
+GROUP BY
+  hour,
+  weekday
+ORDER BY
+  hour,
+  MIN(dayofweek(tpep_pickup_datetime))
+
+--- in
+python | Use pandas to show the total price per year in samples.tpch.orders
+--- out
+import pandas as pd
+
+df = spark.table("samples.tpch.orders").toPandas()
+df["o_orderdate"] = pd.to_datetime(df["o_orderdate"])
+df["o_totalprice"] = df["o_totalprice"].astype(float)
+
+result = df[df["o_orderdate"].notna()].assign(
+    year=lambda x: x["o_orderdate"].dt.year,
+)
+
+result = (
+    result.groupby("year", as_index=False)
+    .agg(total_price=("o_totalprice", "sum"))
+    .sort_values("year")
+)
+
+display(result)
+
+--- in
+python | average number of transactions per day in samples.bakehouse.sales_transactions with pandas
+--- out
+df = spark.table("samples.bakehouse.sales_transactions").toPandas()
+
+groups = df[df["dateTime"].notna()].assign(
+    day=lambda x: x["dateTime"].dt.date,
+)
+
+groups = groups.groupby("day", as_index=False).agg(count=("day", "size"))
+
+print(groups["count"].agg(["mean", "min", "max", "count"]).round(2))
+
+--- in
+python | with pandas: average daily revenue per product in samples.bakehouse.sales_transactions
+--- out
+df = spark.table("samples.bakehouse.sales_transactions").toPandas()
+
+groups = df[df["dateTime"].notna()].assign(
+    day=lambda x: x["dateTime"].dt.date,
+)
+
+groups = (
+    groups.groupby(["day", "product"], as_index=False)
+    .agg(total_price=("totalPrice", "sum"))
+)
+
+result = (
+    groups.groupby("product", as_index=False)
+    .agg(average_total_price_per_day=("total_price", "mean"), lowest=("total_price", "min"), highest=("total_price", "max"))
+    .round(2)
+)
+
+display(result)
+
+--- in
+python | bar chart of the total price per order priority in samples.tpch.orders with pandas
+--- out
+import matplotlib.pyplot as plt
+
+df = spark.table("samples.tpch.orders").toPandas()
+df["o_totalprice"] = df["o_totalprice"].astype(float)
+
+pdf = (
+    df.groupby("o_orderpriority", as_index=False)
+    .agg(total_price=("o_totalprice", "sum"))
+    .sort_values("total_price", ascending=False)
+)
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["o_orderpriority"].astype(str), pdf["total_price"])
+ax.set_title("Total price by order priority")
+ax.set_xlabel("Order priority")
+ax.set_ylabel("Total price")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | with pandas: number of trips by weekday and hour in samples.nyctaxi.trips
+--- out
+result = spark.sql("""
+SELECT
+  hour(tpep_pickup_datetime) AS hour,
+  date_format(tpep_pickup_datetime, 'EEEE') AS weekday,
+  COUNT(*) AS count
+FROM
+  samples.nyctaxi.trips
+WHERE
+  tpep_pickup_datetime IS NOT NULL
+GROUP BY
+  hour,
+  weekday
+ORDER BY
+  hour,
+  MIN(dayofweek(tpep_pickup_datetime))
+""").toPandas()
+
+display(result)
+
+--- in
+python | with pandas: revenue per country in samples.bakehouse.sales_transactions
+--- out
+result = spark.sql("""
+SELECT
+  sc.country,
+  SUM(st.totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions AS st
+  LEFT JOIN samples.bakehouse.sales_customers AS sc ON st.customerID = sc.customerID
+GROUP BY
+  sc.country
+ORDER BY
+  total_price DESC
+""").toPandas()
+
+display(result)
+
+--- in
+python | write pandas code for the top 5 customers by total price in samples.tpch.orders
+--- out
+df = spark.table("samples.tpch.orders").toPandas()
+df["o_totalprice"] = df["o_totalprice"].astype(float)
+
+result = (
+    df.groupby("o_custkey", as_index=False)
+    .agg(total_price=("o_totalprice", "sum"))
+    .sort_values("total_price", ascending=False)
+    .head(5)
+)
+
+display(result)
+
+=== changed code
+--- in
+sql | only the top 5
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY trips DESC
+--- out
+The query returns at most 5 rows now.
+~
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY trips DESC
+LIMIT 5
+
+--- in
+sql | only trips longer than 5 miles
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY trips DESC
+--- out
+Only rows with `trip_distance > 5` are used now.
+~
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+WHERE trip_distance > 5
+GROUP BY pickup_zip
+ORDER BY trips DESC
+
+--- in
+sql | add the average fare
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY trips DESC
+--- out
+I added `average_fare_amount`.
+~
+SELECT pickup_zip, count(*) AS trips, avg(fare_amount) AS average_fare_amount
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY trips DESC
+
+--- in
+sql | group by month instead
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY trips DESC
+--- out
+The result has one row for each month.
+~
+SELECT date_trunc('MONTH', tpep_pickup_datetime) AS month, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY month
+ORDER BY month
+
+--- in
+sql | rename trips to number_of_trips and sort by pickup zip
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY trips DESC
+--- out
+The column `trips` is called `number_of_trips` now. The rows are sorted by `pickup_zip`.
+~
+SELECT pickup_zip, count(*) AS number_of_trips
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY pickup_zip
+
+--- in
+sql | join with sales_franchises and show the city
+SELECT product, totalPrice, franchiseID
+FROM samples.bakehouse.sales_transactions
+LIMIT 100
+--- out
+I joined `samples.bakehouse.sales_franchises` on `franchiseID` and added `name`. I added the column `city`.
+~
+SELECT st.product, st.totalPrice, st.franchiseID, sf.name, sf.city
+FROM samples.bakehouse.sales_transactions AS st
+  LEFT JOIN samples.bakehouse.sales_franchises AS sf ON st.franchiseID = sf.franchiseID
+LIMIT 100
+
+--- in
+sql | convert to pyspark
+SELECT pickup_zip, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+ORDER BY trips DESC
+--- out
+python: This is the same query as PySpark code.
+~
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .groupBy("pickup_zip")
+    .agg(F.count("*").alias("trips"))
+    .orderBy(F.desc("trips"))
+)
+
+display(df)
+
+--- in
+sql | make the zip a parameter
+SELECT * FROM samples.nyctaxi.trips WHERE pickup_zip = 10001
+--- out
+The value `10001` is a parameter now: `:pickup_zip`. A field for it appears above the cells; enter `10001` there to get the same result as before.
+~
+SELECT * FROM samples.nyctaxi.trips WHERE pickup_zip = :pickup_zip
+
+--- in
+sql | save the result as a table called top_zips
+SELECT pickup_zip, count(*) AS trips FROM samples.nyctaxi.trips GROUP BY pickup_zip
+--- out
+Running it creates the table `top_zips`. An object with this name is replaced.
+~
+CREATE OR REPLACE TABLE top_zips AS
+SELECT pickup_zip, count(*) AS trips FROM samples.nyctaxi.trips GROUP BY pickup_zip
+
+--- in
+sql | add the share in percent
+SELECT product, sum(totalPrice) AS revenue
+FROM samples.bakehouse.sales_transactions
+GROUP BY product
+--- out
+The new column `percentage` shows the share of each group in the total of `revenue`.
+~
+SELECT product, sum(totalPrice) AS revenue, round(100 * sum(totalPrice) / sum(sum(totalPrice)) OVER (), 2) AS percentage
+FROM samples.bakehouse.sales_transactions
+GROUP BY product
+
+--- in
+sql | round the average to 2 decimals
+SELECT pickup_zip, avg(fare_amount) AS avg_fare
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+--- out
+I round `avg_fare` to 2 decimal places.
+~
+SELECT pickup_zip, round(avg(fare_amount), 2) AS avg_fare
+FROM samples.nyctaxi.trips
+GROUP BY pickup_zip
+
+--- in
+sql | exclude cookies and only visa payments
+SELECT product, sum(totalPrice) AS revenue
+FROM samples.bakehouse.sales_transactions
+GROUP BY product
+--- out
+Only rows with `paymentMethod = 'visa'` are used now. I did not understand this part: "exclude cookies".
+~
+SELECT product, sum(totalPrice) AS revenue
+FROM samples.bakehouse.sales_transactions
+WHERE paymentMethod = 'visa'
+GROUP BY product
+
+--- in
+python | only the top 5
+df = spark.table("samples.nyctaxi.trips")
+result = df.groupBy("pickup_zip").count()
+display(result)
+--- out
+The DataFrame shows the 5 rows with the highest `count`.
+~
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+result = (
+    df.groupBy("pickup_zip")
+    .agg(F.count("*").alias("count"))
+    .orderBy(F.desc("count"))
+    .limit(5)
+)
+display(result)
+
+--- in
+python | add the average fare
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .groupBy("pickup_zip")
+    .agg(F.count("*").alias("trips"))
+)
+display(df)
+--- out
+I added `average_fare_amount`.
+~
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .groupBy("pickup_zip")
+    .agg(F.count("*").alias("trips"), F.avg("fare_amount").alias("average_fare_amount"))
+)
+display(df)
+
+--- in
+python | make a bar chart of it
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips").groupBy("pickup_zip").agg(F.count("*").alias("trips")).orderBy(F.desc("trips")).limit(10)
+display(df)
+--- out
+The last lines draw `trips` for each `pickup_zip`. Matplotlib needs the rows in a pandas DataFrame, so `toPandas()` loads them first.
+~
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips").groupBy("pickup_zip").agg(F.count("*").alias("trips")).orderBy(F.desc("trips")).limit(10)
+display(df)
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["pickup_zip"].astype(str), pdf["trips"])
+ax.set_title("Trips by pickup zip")
+ax.set_xlabel("Pickup zip")
+ax.set_ylabel("Trips")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | convert this to pyspark
+import pandas as pd
+
+pdf = spark.table("samples.nyctaxi.trips").toPandas()
+top = pdf[pdf["fare_amount"] > 20].groupby("pickup_zip")["fare_amount"].mean().reset_index()
+print(top.head())
+--- out
+The code uses PySpark instead of pandas now, so the data stays in Spark and does not have to fit into the memory of the driver.
+~
+from pyspark.sql import functions as F
+
+pdf = spark.table("samples.nyctaxi.trips")
+top = (
+    pdf.filter(F.col("fare_amount") > 20)
+    .groupBy("pickup_zip")
+    .agg(F.avg("fare_amount").alias("fare_amount"))
+)
+display(top.limit(5))
+
+--- in
+python | convert to sql
+df = spark.table("samples.nyctaxi.trips").filter("fare_amount > 20").groupBy("pickup_zip").count()
+display(df)
+--- out
+sql: This is the same as a SQL statement.
+~
+SELECT
+  pickup_zip,
+  count(*) AS count
+FROM
+  samples.nyctaxi.trips
+WHERE
+  fare_amount > 20
+GROUP BY
+  pickup_zip
+
+--- in
+python | wrap it in a function
+df = spark.table("samples.nyctaxi.trips").filter("fare_amount > 20")
+display(df.groupBy("pickup_zip").count())
+--- out
+The code is in the function `make_df` now, with the parameter `table`. The last lines call it.
+~
+def make_df(table="samples.nyctaxi.trips"):
+    df = spark.table(table).filter("fare_amount > 20")
+    return df
+
+
+df = make_df()
+display(df.groupBy("pickup_zip").count())
+
+--- in
+python | add error handling
+df = spark.table("samples.nyctaxi.trips")
+df.write.mode("overwrite").saveAsTable("bestrun_ml.default.trips_copy")
+--- out
+An error is printed in short form now and then raised again, so that the cell still fails and later cells do not run.
+~
+from pyspark.errors import PySparkException
+
+try:
+    df = spark.table("samples.nyctaxi.trips")
+    df.write.mode("overwrite").saveAsTable("bestrun_ml.default.trips_copy")
+except PySparkException as e:
+    print(f"Spark could not run this: {e.getCondition()}")
+    raise
+except Exception as e:
+    print(f"{type(e).__name__}: {e}")
+    raise
+
+--- in
+python | rename df to trips
+df = spark.table("samples.nyctaxi.trips")
+df = df.filter("fare_amount > 20")
+display(df)
+--- out
+`df` is called `trips` in this cell now.
+~
+trips = spark.table("samples.nyctaxi.trips")
+trips = trips.filter("fare_amount > 20")
+display(trips)
+
+--- in
+python | use max_depth 5 and 300 trees
+from sklearn.ensemble import RandomForestClassifier
+model = RandomForestClassifier(n_estimators=100, max_depth=3)
+model.fit(X_train, y_train)
+--- out
+`max_depth` is `5` now (before `3`). `n_estimators` is `300` now (before `100`).
+~
+from sklearn.ensemble import RandomForestClassifier
+model = RandomForestClassifier(n_estimators=300, max_depth=5)
+model.fit(X_train, y_train)
+
+--- in
+python | change the model to llama and set the temperature to 0
+response = client.chat.completions.create(
+    model="databricks-claude-sonnet-4-6",
+    messages=[{"role": "user", "content": question}],
+    max_tokens=200,
+)
+print(response.choices[0].message.content)
+--- out
+I added `temperature=0`.
+~
+response = client.chat.completions.create(
+    model="databricks-claude-sonnet-4-6",
+    messages=[{"role": "user", "content": question}],
+    max_tokens=200,
+    temperature=0,
+)
+print(response.choices[0].message.content)
+
+--- in
+python | add type hints
+def total(rows, tax=0.19):
+    return sum(r["amount"] for r in rows) * (1 + tax)
+--- out
+I added type hints for the parameters and results where names, defaults or `return` lines show the type. Check them before you rely on them.
+~
+def total(rows: list, tax: float = 0.19) -> float:
+    return sum(r["amount"] for r in rows) * (1 + tax)
+
+--- in
+python | add comments
+df = spark.table("samples.nyctaxi.trips").filter("fare_amount > 20")
+display(df.groupBy("pickup_zip").count())
+--- out
+I added 2 comments. What the code does has not changed.
+~
+# Load the table samples.nyctaxi.trips and keep only rows where fare_amount is above 20
+df = spark.table("samples.nyctaxi.trips").filter("fare_amount > 20")
+# Show the result
+display(df.groupBy("pickup_zip").count())
+
+--- in
+sql | explain what this does
+SELECT 1
+--- out
+nothing
+
+--- in
+sql | top 3
+SELECT product, sum(totalPrice) AS revenue
+FROM samples.bakehouse.sales_transactions
+GROUP BY product
+--- out
+The query shows the 3 rows with the highest `revenue`.
+~
+SELECT product, sum(totalPrice) AS revenue
+FROM samples.bakehouse.sales_transactions
+GROUP BY product
+ORDER BY revenue DESC
+LIMIT 3
+
+--- in
+sql | change 10001 to 10002
+SELECT * FROM samples.nyctaxi.trips WHERE pickup_zip = 10001
+--- out
+I replaced `10001` by `10002`.
+~
+SELECT * FROM samples.nyctaxi.trips WHERE pickup_zip = 10002
+
+--- in
+sql | change the date to 2016-02-01
+SELECT count(*) FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime >= '2016-01-01'
+--- out
+I replaced `2016-01-01` by `2016-02-01`.
+~
+SELECT count(*) FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime >= '2016-02-01'
+
+--- in
+python | plot the average fare per hour
+df = spark.table("samples.nyctaxi.trips")
+display(df)
+--- out
+The last lines calculate the values and draw them.
+~
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+display(df)
+
+result = (
+    df.filter(F.col("tpep_pickup_datetime").isNotNull())
+    .groupBy(F.hour("tpep_pickup_datetime").alias("hour"))
+    .agg(F.avg("fare_amount").alias("average_fare_amount"))
+    .orderBy("hour")
+)
+
+pdf = result.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.plot(pdf["hour"], pdf["average_fare_amount"])
+ax.set_title("Average fare amount by hour")
+ax.set_xlabel("Hour")
+ax.set_ylabel("Average fare amount")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+python | draw a histogram of the fare
+df = spark.table("samples.nyctaxi.trips")
+--- out
+The last lines draw how `fare_amount` is distributed.
+~
+import matplotlib.pyplot as plt
+
+df = spark.table("samples.nyctaxi.trips")
+
+pdf = df.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+pdf["fare_amount"].plot.hist(ax=ax, bins=30)
+ax.set_title("Distribution of Fare amount")
+ax.set_xlabel("Fare amount")
+plt.tight_layout()
+plt.show()
+
+--- in
+python | use 30% test data and a learning rate of 0.05
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+model = GradientBoostingRegressor(n_estimators=150, learning_rate=0.1)
+mlflow.log_params({"n_estimators": 150, "learning_rate": 0.1})
+--- out
+`test_size` is `0.3` now (before `0.2`). `learning_rate` is `0.05` now (before `0.1`).
+~
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
+model = GradientBoostingRegressor(n_estimators=150, learning_rate=0.05)
+mlflow.log_params({"n_estimators": 150, "learning_rate": 0.05})
+
+--- in
+python | filter for zip 10001 and add the average fare
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+trips = df.groupBy("pickup_zip").agg(F.count("*").alias("trips"))
+display(trips)
+--- out
+Only rows with `pickup_zip = 10001` are used now. I added `average_fare_amount`.
+~
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+trips = (
+    df.filter(F.col("pickup_zip") == 10001)
+    .groupBy("pickup_zip")
+    .agg(F.count("*").alias("trips"), F.avg("fare_amount").alias("average_fare_amount"))
+)
+display(trips)
+
+--- in
+python | add a column with the price per mile
+df = spark.table("samples.nyctaxi.trips")
+display(df)
+--- out
+The new column `price_per_mile` is `fare_amount` divided by `trip_distance`. `try_divide` gives an empty value when `trip_distance` is 0.
+~
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips").withColumn("price_per_mile", F.round(F.try_divide("fare_amount", "trip_distance"), 2))
+display(df)
+
+--- in
+python | add a column level: high if the fare is above 50, else low
+df = spark.table("samples.nyctaxi.trips")
+display(df)
+--- out
+The new column `level` says `high` when `fare_amount > 50`, otherwise `low`.
+~
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips").withColumn("level", F.when(F.col("fare_amount") > 50, "high").otherwise("low"))
+display(df)
+
+--- in
+python | remove rows with missing values
+pdf = spark.table("samples.nyctaxi.trips").toPandas()
+--- out
+`dropna()` leaves out every row that has at least one empty value.
+~
+pdf = spark.table("samples.nyctaxi.trips").toPandas()
+pdf = pdf.dropna()
+
+--- in
+python | remove duplicates
+df = spark.table("samples.nyctaxi.trips")
+display(df)
+--- out
+`distinct()` removes the rows that appear more than once.
+~
+df = spark.table("samples.nyctaxi.trips").distinct()
+display(df)
+
+--- in
+python | log the run with mlflow
+from sklearn.ensemble import RandomForestClassifier
+model = RandomForestClassifier(n_estimators=100, max_depth=3)
+model.fit(X_train, y_train)
+--- out
+`mlflow.autolog()` records the parameters, the metrics and the model of each training run.
+~
+import mlflow
+from sklearn.ensemble import RandomForestClassifier
+
+mlflow.autolog()
+model = RandomForestClassifier(n_estimators=100, max_depth=3)
+model.fit(X_train, y_train)
+
+--- in
+python | save the result as a table
+from pyspark.sql import functions as F
+df = spark.table("samples.nyctaxi.trips").groupBy("pickup_zip").agg(F.count("*").alias("trips"))
+--- out
+The last line writes `df` to the table `bestrun_ml.default.result` and replaces its content.
+~
+from pyspark.sql import functions as F
+df = spark.table("samples.nyctaxi.trips").groupBy("pickup_zip").agg(F.count("*").alias("trips"))
+
+df.write.mode("overwrite").saveAsTable("bestrun_ml.default.result")
+
+--- in
+python | make it faster
+df = spark.table("samples.nyctaxi.trips").toPandas()
+df = df[df["fare_amount"] > 10]
+print(len(df))
+--- out
+The filters and calculations run in Spark now, and `toPandas()` loads only the finished result. Before, all rows had to fit into the memory of the driver. The result stays the same.
+~
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+df = df.filter(F.col("fare_amount") > 10)
+df = df.toPandas()
+print(len(df))
+
+--- in
+python | sort by fare descending
+df = spark.table("samples.nyctaxi.trips").filter("fare_amount > 20")  # expensive trips
+display(df)
+--- out
+The rows are sorted by `fare_amount`, highest value first.
+~
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.nyctaxi.trips")
+    .filter(F.col("fare_amount") > 20)
+    .orderBy(F.desc("fare_amount"))
+)  # expensive trips
+display(df)
+
+--- in
+python | use a line chart instead
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["hour"].astype(str), pdf["trips"])
+plt.show()
+--- out
+The chart is a line chart now.
+~
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.plot(pdf["hour"].astype(str), pdf["trips"])
+plt.show()
+
+--- in
+python | set the title to "Trips per hour"
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["hour"].astype(str), pdf["trips"])
+plt.show()
+--- out
+The chart has the title "Trips per hour".
+~
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.bar(pdf["hour"].astype(str), pdf["trips"])
+ax.set_title("Trips per hour")
+plt.show()
+
+--- in
+sql | change the zip to 10021
+SELECT * FROM samples.nyctaxi.trips WHERE pickup_zip = 10001 AND fare_amount > 5
+--- out
+I replaced `10001` by `10021`.
+~
+SELECT * FROM samples.nyctaxi.trips WHERE pickup_zip = 10021 AND fare_amount > 5
+
+--- in
+sql | set the end date to 2016-02-15
+SELECT count(*) FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime >= '2016-01-01' AND tpep_pickup_datetime < '2016-02-01'
+--- out
+I replaced `2016-02-01` by `2016-02-15`.
+~
+SELECT count(*) FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime >= '2016-01-01' AND tpep_pickup_datetime < '2016-02-15'
+
+--- in
+sql | add a column with the price per mile
+SELECT * FROM samples.nyctaxi.trips
+--- out
+The new column `price_per_mile` is `fare_amount` divided by `trip_distance`. `try_divide` gives an empty value when `trip_distance` is 0.
+~
+SELECT *, round(try_divide(fare_amount, trip_distance), 2) AS price_per_mile FROM samples.nyctaxi.trips
+
+--- in
+sql | add a column with the fare per mile
+SELECT pickup_zip, count(*) AS trips FROM samples.nyctaxi.trips GROUP BY pickup_zip
+--- out
+The new column `fare_per_mile` is `fare_amount` divided by `trip_distance`. `try_divide` gives an empty value when `trip_distance` is 0.
+~
+SELECT pickup_zip, count(*) AS trips, round(try_divide(sum(fare_amount), sum(trip_distance)), 2) AS fare_per_mile FROM samples.nyctaxi.trips GROUP BY pickup_zip
+
+--- in
+python | fill missing values with 0
+df = spark.table("samples.nyctaxi.trips")
+display(df)
+--- out
+`fillna(0)` writes `0` into the empty number fields.
+~
+df = spark.table("samples.nyctaxi.trips")
+df = df.fillna(0)
+display(df)
+
+--- in
+python | use the table samples.bakehouse.sales_transactions and show the total price per product
+df = spark.table("samples.nyctaxi.trips")
+display(df)
+--- out
+The code reads `samples.bakehouse.sales_transactions` now. The result has one row for each product.
+~
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(F.sum("totalPrice").alias("total_price"))
+    .orderBy(F.desc("total_price"))
+)
+display(df)
+
+--- in
+python | change the table to samples.bakehouse.sales_franchises
+df = spark.table("samples.nyctaxi.trips")
+display(df)
+--- out
+I replaced `samples.nyctaxi.trips` by `samples.bakehouse.sales_franchises`.
+~
+df = spark.table("samples.bakehouse.sales_franchises")
+display(df)
+
+--- in
+python | draw a line chart of the number of trips per day
+df = spark.table("samples.nyctaxi.trips").filter("fare_amount > 20")
+--- out
+The last lines calculate the values and draw them.
+~
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips").filter("fare_amount > 20")
+
+result = (
+    df.filter(F.col("tpep_pickup_datetime").isNotNull())
+    .groupBy(F.to_date("tpep_pickup_datetime").alias("day"))
+    .agg(F.count("*").alias("count"))
+    .orderBy("day")
+)
+
+pdf = result.toPandas()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.plot(pdf["day"], pdf["count"])
+ax.set_title("Number of trips by day")
+ax.set_xlabel("Day")
+ax.set_ylabel("Count")
+ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+
+--- in
+sql | only January
+SELECT to_date(tpep_pickup_datetime) AS day, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY 1
+ORDER BY 1
+--- out
+Only rows with `month(tpep_pickup_datetime) = 1` are used now.
+~
+SELECT to_date(tpep_pickup_datetime) AS day, count(*) AS trips
+FROM samples.nyctaxi.trips
+WHERE month(tpep_pickup_datetime) = 1
+GROUP BY 1
+ORDER BY 1
+
+--- in
+python | only January
+df = spark.table("samples.nyctaxi.trips")
+daily = df.groupBy(F.to_date("tpep_pickup_datetime").alias("day")).agg(F.count("*").alias("trips"), F.round(F.avg("fare_amount"), 2).alias("avg_fare")).orderBy("day")
+display(daily)
+--- out
+Only rows with `month(tpep_pickup_datetime) = 1` are used now.
+~
+from pyspark.sql import functions as F
+
+df = spark.table("samples.nyctaxi.trips")
+daily = (
+    df.filter(F.month("tpep_pickup_datetime") == 1)
+    .groupBy(F.to_date("tpep_pickup_datetime").alias("day"))
+    .agg(F.count("*").alias("trips"), F.round(F.avg("fare_amount"), 2).alias("avg_fare"))
+    .orderBy("day")
+)
+display(daily)
+
+--- in
+sql | only trips in January
+SELECT to_date(tpep_pickup_datetime) AS day, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY 1
+ORDER BY 1
+--- out
+Only rows with `month(tpep_pickup_datetime) = 1` are used now.
+~
+SELECT to_date(tpep_pickup_datetime) AS day, count(*) AS trips
+FROM samples.nyctaxi.trips
+WHERE month(tpep_pickup_datetime) = 1
+GROUP BY 1
+ORDER BY 1
+
+--- in
+sql | only January 2016
+SELECT to_date(tpep_pickup_datetime) AS day, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY 1
+ORDER BY 1
+--- out
+Only rows with `tpep_pickup_datetime >= '2016-01-01'` and `tpep_pickup_datetime < '2016-02-01'` are used now.
+~
+SELECT to_date(tpep_pickup_datetime) AS day, count(*) AS trips
+FROM samples.nyctaxi.trips
+WHERE tpep_pickup_datetime >= '2016-01-01'
+  AND tpep_pickup_datetime < '2016-02-01'
+GROUP BY 1
+ORDER BY 1
+
+--- in
+sql | only weekends
+SELECT * FROM samples.nyctaxi.trips
+--- out
+Only rows with `dayofweek(tpep_pickup_datetime) IN (1, 7)` are used now.
+~
+SELECT * FROM samples.nyctaxi.trips WHERE dayofweek(tpep_pickup_datetime) IN (1, 7)
+
+--- in
+sql | only Mondays
+SELECT to_date(tpep_pickup_datetime) AS day, count(*) AS trips
+FROM samples.nyctaxi.trips
+GROUP BY 1
+--- out
+Only rows with `dayofweek(tpep_pickup_datetime) = 2` are used now.
+~
+SELECT to_date(tpep_pickup_datetime) AS day, count(*) AS trips
+FROM samples.nyctaxi.trips
+WHERE dayofweek(tpep_pickup_datetime) = 2
+GROUP BY 1
+
+--- in
+sql | save this as a temporary view
+SELECT pickup_zip, count(*) AS count FROM samples.nyctaxi.trips GROUP BY pickup_zip
+--- out
+Running it creates the temporary view `result`. An object with this name is replaced.
+~
+CREATE OR REPLACE TEMPORARY VIEW result AS
+SELECT pickup_zip, count(*) AS count FROM samples.nyctaxi.trips GROUP BY pickup_zip
+
+--- in
+sql | save the result as a table
+SELECT pickup_zip, count(*) AS count FROM samples.nyctaxi.trips GROUP BY pickup_zip
+--- out
+Running it creates the table `bestrun_ml.default.result`. An object with this name is replaced.
+~
+CREATE OR REPLACE TABLE bestrun_ml.default.result AS
+SELECT pickup_zip, count(*) AS count FROM samples.nyctaxi.trips GROUP BY pickup_zip
+
+--- in
+sql | turn this into a view named bestrun_ml.gateway.zips
+SELECT pickup_zip, count(*) AS count FROM samples.nyctaxi.trips GROUP BY pickup_zip
+--- out
+Running it creates the view `bestrun_ml.gateway.zips`. An object with this name is replaced.
+~
+CREATE OR REPLACE VIEW bestrun_ml.gateway.zips AS
+SELECT pickup_zip, count(*) AS count FROM samples.nyctaxi.trips GROUP BY pickup_zip
+
+--- in
+python | Save the result as a table
+df = spark.table("samples.bakehouse.sales_transactions").groupBy("product").count()
+display(df)
+--- out
+The last line writes `df` to the table `bestrun_ml.default.result` and replaces its content.
+~
+df = spark.table("samples.bakehouse.sales_transactions").groupBy("product").count()
+display(df)
+
+df.write.mode("overwrite").saveAsTable("bestrun_ml.default.result")
+
+--- in
+python | save this as a temporary view
+df = spark.table("samples.bakehouse.sales_transactions").groupBy("product").count()
+display(df)
+--- out
+The last line makes `df` available as the temporary view `result`, so that SQL cells can read it with `SELECT * FROM result`.
+~
+df = spark.table("samples.bakehouse.sales_transactions").groupBy("product").count()
+display(df)
+
+df.createOrReplaceTempView("result")
+
+--- in
+python | create a temporary view named prod_counts from this
+df = spark.table("samples.bakehouse.sales_transactions").groupBy("product").count()
+display(df)
+--- out
+nothing
+
+--- in
+python | use pandas instead
+df = spark.table("samples.bakehouse.sales_transactions").limit(5)
+display(df)
+--- out
+The code uses pandas now. `toPandas()` loads the whole table into the memory of the driver first, so keep PySpark for large tables.
+~
+df = spark.table("samples.bakehouse.sales_transactions").toPandas()
+
+result = df.head(5)
+
+display(result)
+
+--- in
+python | now with pandas
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(F.sum("totalPrice").alias("total_price"))
+)
+display(df)
+--- out
+The code uses pandas now. `toPandas()` loads the whole table into the memory of the driver first, so keep PySpark for large tables.
+~
+df = spark.table("samples.bakehouse.sales_transactions").toPandas()
+
+result = df.groupby("product", as_index=False).agg(total_price=("totalPrice", "sum"))
+
+display(result)
+
+--- in
+sql | sort it by product
+SELECT
+  product,
+  SUM(totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions
+GROUP BY
+  product
+ORDER BY
+  total_price DESC
+--- out
+The rows are sorted by `product`.
+~
+SELECT
+  product,
+  SUM(totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions
+GROUP BY
+  product
+ORDER BY
+  product
+
+--- in
+sql | only the top 3
+SELECT
+  product,
+  SUM(totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions
+GROUP BY
+  product
+ORDER BY
+  total_price DESC
+--- out
+The query returns at most 3 rows now.
+~
+SELECT
+  product,
+  SUM(totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions
+GROUP BY
+  product
+ORDER BY
+  total_price DESC
+LIMIT 3
+
+--- in
+sql | what about per payment method?
+SELECT
+  product,
+  SUM(totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions
+GROUP BY
+  product
+ORDER BY
+  total_price DESC
+--- out
+The result has one row for each payment method.
+~
+SELECT
+  paymentMethod,
+  SUM(totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions
+GROUP BY
+  paymentMethod
+ORDER BY
+  total_price DESC
+
+--- in
+python | use PySpark instead
+import pandas as pd
+
+pdf = spark.table("samples.bakehouse.sales_transactions").toPandas()
+result = pdf.groupby("product", as_index=False)["totalPrice"].sum()
+display(result)
+--- out
+The code uses PySpark instead of pandas now, so the data stays in Spark and does not have to fit into the memory of the driver.
+~
+from pyspark.sql import functions as F
+
+pdf = spark.table("samples.bakehouse.sales_transactions")
+result = pdf.groupBy("product").agg(F.sum("totalPrice").alias("totalPrice"))
+display(result)
+
+--- in
+sql | the same in Python
+SELECT
+  product,
+  SUM(totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions
+GROUP BY
+  product
+--- out
+python: This is the same query as PySpark code.
+~
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .groupBy("product")
+    .agg(F.sum("totalPrice").alias("total_price"))
+)
+
+display(df)
+
+--- in
+python | use SQL instead
+df = spark.table("samples.bakehouse.sales_transactions").limit(5)
+display(df)
+--- out
+sql: This is the same as a SQL statement.
+~
+SELECT
+  *
+FROM
+  samples.bakehouse.sales_transactions
+LIMIT 5
+
+=== instructions
+--- in
+Always use PySpark instead of pandas.
+Prefer SQL over Python.
+I prefer pandas.
+Never use pandas for large tables.
+Use plotly for charts, not matplotlib.
+Don't use matplotlib.
+Write SQL keywords in lower case.
+Use uppercase for SQL keywords.
+Use snake_case for column names in upper case tables.
+Add comments to the code.
+Do not add comments.
+No comments in code please.
+Keep your answers short.
+Be concise.
+Answer in at most 2 sentences.
+Answer in German.
+--- out
+Always use PySpark instead of pandas.
+   code: pyspark
+Prefer SQL over Python.
+   code: sql
+I prefer pandas.
+   code: pandas
+Never use pandas for large tables.
+   code: pyspark
+Use plotly for charts, not matplotlib.
+   chart: px
+Don't use matplotlib.
+   chart: sns
+Write SQL keywords in lower case.
+   kw: lowercase
+Use uppercase for SQL keywords.
+   kw: uppercase
+Use snake_case for column names in upper case tables.
+   names: {v:snake,sql:true,py:false}
+Add comments to the code.
+   cmt: true
+Do not add comments.
+   cmt: false
+No comments in code please.
+   cmt: false
+Keep your answers short.
+   len: {n:2,u:s,brief:true}
+Be concise.
+   len: {n:2,u:s,brief:true}
+Answer in at most 2 sentences.
+   len: {n:2,u:s}
+Answer in German.
+   lang: german
+
+--- in
+Respond in Hindi
+Use a casual tone.
+Start every answer with "Namaste".
+End each answer with a short summary.
+End your answers with "Have a nice day".
+Use emojis.
+My name is Alex.
+Call me Boss.
+I am a data analyst in the finance team.
+I'm new to Spark.
+I work in the treasury department.
+Revenue means the sum of totalPrice in samples.bakehouse.sales_transactions.
+"Active customer" means a customer with at least one order in the last 30 days.
+By turnover we mean the total price.
+When I say AOV I mean the average of totalPrice.
+DSO stands for days sales outstanding.
+--- out
+Respond in Hindi
+   lang: hindi
+Use a casual tone.
+   tone: casual
+Start every answer with "Namaste".
+   start: {t:Namaste}
+End each answer with a short summary.
+   end: {k:summary}
+End your answers with "Have a nice day".
+   end: {t:Have a nice day}
+Use emojis.
+   emoji: true
+My name is Alex.
+   name: Alex
+Call me Boss.
+   name: Boss
+I am a data analyst in the finance team.
+   role: a data analyst in the finance team
+I'm new to Spark.
+   role: new to Spark
+I work in the treasury department.
+   role: I work in the treasury department
+Revenue means the sum of totalPrice in samples.bakehouse.sales_transactions.
+   mean: [{w:Revenue,o:the sum of totalPrice in samples.bakehouse.sales_transactions,d:sum of totalPrice,p:samples.bakehouse.sales_transactions}]
+"Active customer" means a customer with at least one order in the last 30 days.
+   mean: [{w:Active customer,o:a customer with at least one order in the last 30 days,d:a customer with at least one order in the last 30 days}]
+By turnover we mean the total price.
+   mean: [{w:turnover,o:the total price,d:total price}]
+When I say AOV I mean the average of totalPrice.
+   mean: [{w:AOV,o:the average of totalPrice,d:average of totalPrice}]
+DSO stands for days sales outstanding.
+   mean: [{w:DSO,o:days sales outstanding,d:days sales outstanding}]
+
+--- in
+Sales data is in samples.bakehouse.sales_transactions.
+For questions about suppliers use bestrun_ml.procurement.supplier_contacts.
+Use samples.nyctaxi.trips for everything about taxis.
+Never drop tables.
+Do not delete data without asking me.
+Always ask before you create tables.
+Ask me before running any code.
+Don't modify the table bestrun_ml.clustering.company_code_clusters.
+Never grant permissions.
+Never start jobs.
+Never query the catalog samples.
+Do not use tables from system.billing.
+Save new tables in bestrun_ml.gateway.
+The default catalog is bestrun_ml.
+Create all tables in the schema bestrun_ml.clustering.
+Prefix temporary views with tmp_.
+--- out
+Sales data is in samples.bakehouse.sales_transactions.
+   tabs: [{w:[sales],p:samples.bakehouse.sales_transactions}]
+For questions about suppliers use bestrun_ml.procurement.supplier_contacts.
+   tabs: [{w:[suppliers],p:bestrun_ml.procurement.supplier_contacts}]
+Use samples.nyctaxi.trips for everything about taxis.
+   tabs: [{w:[taxis],p:samples.nyctaxi.trips}]
+Never drop tables.
+   no: [{k:[drop],ask:false}]
+Do not delete data without asking me.
+   no: [{k:[delete],ask:true}]
+Always ask before you create tables.
+   no: [{k:[create],ask:true}]
+Ask me before running any code.
+   no: [{k:[run],ask:true}]
+Don't modify the table bestrun_ml.clustering.company_code_clusters.
+   no: [{k:[update,drop,delete,insert],ask:false,p:bestrun_ml.clustering.company_code_clusters}]
+Never grant permissions.
+   no: [{k:[grant],ask:false}]
+Never start jobs.
+   no: [{k:[job],ask:false}]
+Never query the catalog samples.
+   avoid: [{p:samples}]
+Do not use tables from system.billing.
+   avoid: [{p:system.billing}]
+Save new tables in bestrun_ml.gateway.
+   place: [bestrun_ml,gateway]
+The default catalog is bestrun_ml.
+   place: [bestrun_ml]
+Create all tables in the schema bestrun_ml.clustering.
+   place: [bestrun_ml,clustering]
+Prefix temporary views with tmp_.
+   prefix: {temp:tmp_}
+
+--- in
+Table names start with fin_.
+Always limit results to 50 rows.
+Never return more than 20 rows.
+Add type hints and docstrings to functions.
+Use camelCase for variables in Python.
+Our fiscal year starts in April.
+We use snake_case for Python.
+Write Python code with type hints.
+SQL queries should use CTEs.
+Do not create comments on tables.
+Explain things step by step.
+Only show the code, no explanations.
+Use seaborn
+Prefer Python notebooks
+Company code 1010 is Germany.
+Always use Delta tables.
+--- out
+Table names start with fin_.
+   prefix: {table:fin_}
+Always limit results to 50 rows.
+   limit: 50
+Never return more than 20 rows.
+   limit: 20
+Add type hints and docstrings to functions.
+   doc: true; hints: true
+Use camelCase for variables in Python.
+   names: {v:camel,sql:false,py:true}
+Our fiscal year starts in April.
+   kept as text
+We use snake_case for Python.
+   names: {v:snake,sql:false,py:true}
+Write Python code with type hints.
+   hints: true
+SQL queries should use CTEs.
+   kept as text
+Do not create comments on tables.
+   kept as text
+Explain things step by step.
+   len: {n:99,u:s,long:true}
+Only show the code, no explanations.
+   len: {n:0,u:s}
+Use seaborn
+   chart: sns
+Prefer Python notebooks
+   kept as text
+Company code 1010 is Germany.
+   kept as text
+Always use Delta tables.
+   kept as text
+
+--- in
+Write short variable names.
+Never share data with external partners.
+Use SELECT with explicit column names, never SELECT *.
+Revenue = sum of totalPrice
+We prefer Python over SQL and add comments.
+Please answer briefly and in German
+Use pandas and seaborn.
+I use PySpark
+Use Python
+Use SQL
+Write everything in SQL
+Generate Python code
+Default to PySpark for data engineering.
+Use polars
+From now on use plotly
+I prefer dark charts
+--- out
+Write short variable names.
+   kept as text
+Never share data with external partners.
+   no: [{k:[grant],ask:false}]
+Use SELECT with explicit column names, never SELECT *.
+   kept as text
+Revenue = sum of totalPrice
+   mean: [{w:Revenue,o:sum of totalPrice,d:sum of totalPrice}]
+We prefer Python over SQL and add comments.
+   cmt: true; code: python
+Please answer briefly and in German
+   lang: german; len: {n:2,u:s,brief:true}
+Use pandas and seaborn.
+   chart: sns; code: pandas
+I use PySpark
+   code: pyspark
+Use Python
+   code: python
+Use SQL
+   code: sql
+Write everything in SQL
+   code: sql
+Generate Python code
+   code: python
+Default to PySpark for data engineering.
+   code: pyspark
+Use polars
+   kept as text
+From now on use plotly
+   chart: px
+I prefer dark charts
+   kept as text
+
+--- in
+Always display charts with plotly express
+The user is a data scientist who works with MLflow.
+Avoid collect() and toPandas() on large tables.
+Partition large tables by date.
+Our catalog for experiments is bestrun_ml.
+Tables of the finance team live in the schema bestrun_finance.planning.
+Write results to bestrun_ml.clustering
+Store all models in bestrun_ml.default.
+Do not write to the schema bestrun_ml.policies.
+Never use SELECT * in production queries.
+Always ask me first.
+Ask for confirmation before you change tables.
+Do not run anything without my approval.
+Don't overwrite tables.
+Never delete files.
+Do not use the table samples.tpch.orders.
+--- out
+Always display charts with plotly express
+   chart: px
+The user is a data scientist who works with MLflow.
+   role: a data scientist who works with MLflow
+Avoid collect() and toPandas() on large tables.
+   kept as text
+Partition large tables by date.
+   kept as text
+Our catalog for experiments is bestrun_ml.
+   kept as text
+Tables of the finance team live in the schema bestrun_finance.planning.
+   kept as text
+Write results to bestrun_ml.clustering
+   place: [bestrun_ml,clustering]
+Store all models in bestrun_ml.default.
+   place: [bestrun_ml,default]
+Do not write to the schema bestrun_ml.policies.
+   no: [{k:[insert,create,update],ask:false,p:bestrun_ml.policies}]
+Never use SELECT * in production queries.
+   kept as text
+Always ask me first.
+   no: [{k:[run,create,edit,job,wh,mcp],ask:true}]
+Ask for confirmation before you change tables.
+   no: [{k:[update,drop,delete,insert],ask:true}]
+Do not run anything without my approval.
+   no: [{k:[run],ask:true}]
+Don't overwrite tables.
+   no: [{k:[update],ask:false}]
+Never delete files.
+   no: [{k:[files],ask:false}]
+Do not use the table samples.tpch.orders.
+   avoid: [{p:samples.tpch.orders}]
+
+--- in
+Never touch production tables.
+Limit all queries to 100 rows
+Use at most 3 colors in charts.
+Explain your reasoning.
+Use British English.
+Column names are in German.
+Use German column names.
+Don't use emojis.
+Be friendly and brief.
+Finish with a question.
+Begin with "Hello Alex"
+Net sales is the difference of gross sales and returns.
+Late means a delay of more than 5 days.
+The KPI "margin" is calculated as revenue minus cost.
+Table names must be in lower case.
+Python functions need docstrings.
+--- out
+Never touch production tables.
+   no: [{k:[update,drop,delete,insert],ask:false}]
+Limit all queries to 100 rows
+   limit: 100
+Use at most 3 colors in charts.
+   kept as text
+Explain your reasoning.
+   kept as text
+Use British English.
+   kept as text
+Column names are in German.
+   kept as text
+Use German column names.
+   kept as text
+Don't use emojis.
+   emoji: false
+Be friendly and brief.
+   len: {n:2,u:s,brief:true}; tone: casual
+Finish with a question.
+   end: {k:question}
+Begin with "Hello Alex"
+   start: {t:Hello Alex}
+Net sales is the difference of gross sales and returns.
+   mean: [{w:Net sales,o:difference of gross sales and returns,d:difference of gross sales and returns}]
+Late means a delay of more than 5 days.
+   mean: [{w:Late,o:a delay of more than 5 days,d:a delay of more than 5 days}]
+The KPI "margin" is calculated as revenue minus cost.
+   mean: [{w:margin,o:revenue minus cost,d:revenue minus cost}]
+Table names must be in lower case.
+   kept as text
+Python functions need docstrings.
+   doc: true
+
+--- in
+Every notebook starts with a Markdown cell that explains the purpose.
+Customers in India pay in INR.
+I like short answers with a table.
+Our team works with AI agents.
+My manager is Dana Cole.
+Never save anything in the catalog samples.
+Answer every question in the language of the question.
+- Never change or delete rows. The check only reads.
+- A table with the columns Check, Result and Status.
+- Below it one sentence that says whether the data can be used.
+- The sales are in samples.bakehouse.sales_transactions.
+- "Sales" means the sum of totalPrice.
+- At most 6 sentences.
+- Start with "Hi team,".
+- End with "Details are in the table samples.bakehouse.sales_transactions."
+The result is a short report that also people without SQL knowledge understand.
+--- out
+Every notebook starts with a Markdown cell that explains the purpose.
+   kept as text
+Customers in India pay in INR.
+   kept as text
+I like short answers with a table.
+   len: {n:2,u:s,brief:true}
+Our team works with AI agents.
+   kept as text
+My manager is Dana Cole.
+   kept as text
+Never save anything in the catalog samples.
+   no: [{k:[insert,create,update],ask:false,p:samples}]
+Answer every question in the language of the question.
+   kept as text
+- Never change or delete rows. The check only reads.
+   no: [{k:[delete,drop,update,insert],ask:false,t:Never change or delete rows.}]; kept as text
+- A table with the columns Check, Result and Status.
+   kept as text
+- Below it one sentence that says whether the data can be used.
+   kept as text
+- The sales are in samples.bakehouse.sales_transactions.
+   tabs: [{w:[sales],p:samples.bakehouse.sales_transactions,t:The sales are in samples.bakehouse.sales_transactions.}]
+- "Sales" means the sum of totalPrice.
+   mean: [{w:Sales,o:the sum of totalPrice,d:sum of totalPrice,t:\Sales\ means the sum of totalPrice.}]
+- At most 6 sentences.
+   len: {n:6,u:s}
+- Start with "Hi team,".
+   start: {t:Hi team,}
+- End with "Details are in the table samples.bakehouse.sales_transactions."
+   end: {t:Details are in the table samples.bakehouse.sales_transactions.}
+The result is a short report that also people without SQL knowledge understand.
+   kept as text
+
+--- in
+Only read data. Ask before you change something.
+Ask before you change something.
+Ask me before you change anything.
+Never change data.
+Only read data.
+Do not modify any data.
+Ask before running SQL.
+Ask before you run anything.
+Don't write to tables.
+Always write "EUR" behind amounts.
+Show amounts in euros
+Use the € sign in front of prices
+All amounts are in INR
+Never show amounts in USD
+Prices are stored in cents
+Convert amounts to EUR with the exchange rate
+--- out
+Only read data. Ask before you change something.
+   no: [{k:[update,drop,delete,insert],ask:true,t:Ask before you change something.},{k:[drop,delete,update,insert],ask:false,t:Only read data.}]
+Ask before you change something.
+   no: [{k:[update,drop,delete,insert],ask:true}]
+Ask me before you change anything.
+   no: [{k:[update,drop,delete,insert],ask:true}]
+Never change data.
+   no: [{k:[update,drop,delete,insert],ask:false}]
+Only read data.
+   no: [{k:[drop,delete,update,insert],ask:false}]
+Do not modify any data.
+   no: [{k:[update,drop,delete,insert],ask:false}]
+Ask before running SQL.
+   no: [{k:[run],ask:true}]
+Ask before you run anything.
+   no: [{k:[run],ask:true}]
+Don't write to tables.
+   no: [{k:[insert,drop,delete,update],ask:false}]
+Always write "EUR" behind amounts.
+   unit: EUR
+Show amounts in euros
+   unit: EUR
+Use the € sign in front of prices
+   unit: €
+All amounts are in INR
+   unit: INR
+Never show amounts in USD
+   kept as text
+Prices are stored in cents
+   kept as text
+Convert amounts to EUR with the exchange rate
+   kept as text
+
+--- in
+Totals should have the unit USD
+Amounts have two decimals
+--- out
+Totals should have the unit USD
+   unit: USD
+Amounts have two decimals
+   kept as text
+
+=== skills
+--- in
+---
+name: data-quality-check
+description: "Checks whether a table can be trusted: size, missing values, copies of rows, outliers and the age of the data. Use it for a data quality check or a data quality report, or when somebody asks whether a table is complete, clean, up to date or can be trusted."
+---
+
+# Data quality check
+
+The report is for people who do not know SQL.
+
+## Steps
+
+1. Find the table that the user means. Ask for it when the request names none.
+2. Count the rows and the copies of rows:
+
+   ```sql
+   SELECT
+     count(*) AS rows,
+     count(*) - (SELECT count(*) FROM (SELECT DISTINCT * FROM {table})) AS copies
+   FROM {table}
+   ```
+
+3. Count the missing values of every column.
+4. Look for outliers.
+5. If the table has a date column, check the age of the newest row:
+
+   ```sql
+   SELECT
+     max({date_column}) AS newest_row,
+     datediff(current_date(), max({date_column})) AS days_old,
+     CASE WHEN datediff(current_date(), max({date_column})) <= 31 THEN 'OK' ELSE 'Look at it' END AS status
+   FROM {table}
+   ```
+
+6. Write the report.
+
+## Report
+
+- Use a table with the columns Check, Result and Status.
+- Add one sentence that says whether the data can be used.
+
+## Edge cases
+
+- Never change or delete rows. This check only reads.
+
+## Examples
+
+- "Check the data quality of samples.bakehouse.media_customer_reviews"
+- "Is the table bestrun_ml.procurement.supplier_contacts complete and up to date?"
+--- out
+name: data-quality-check
+description: Checks whether a table can be trusted: size, missing values, copies of rows, outliers and the age of the data. Use it for a data quality check or a data quality report, or when somebody asks whether a table is complete, clean, up to date or can be trusted.
+note: The folder has another name: my-skill.
+1. Find the table that the user means. Ask for it when the request names none.
+2. Count the rows and the copies of rows:
+   sql: SELECT count(*) AS rows, count(*) - (SELECT count(*) FROM (SELECT DISTINCT * FROM {table})) AS copies FROM {table}
+3. Count the missing values of every column.
+4. Look for outliers.
+5. If the table has a date column, check the age of the newest row:
+   sql: SELECT max({date_column}) AS newest_row, datediff(current_date(), max({date_column})) AS days_old, CASE WHEN datediff(current_date(), max({date_column})) <= 31 THEN 'OK' ELSE 'Look at it' END AS status FROM {table}
+6. Write the report.
+rule: The report is for people who do not know SQL.
+rule: Use a table with the columns Check, Result and Status.
+rule: Add one sentence that says whether the data can be used.
+rule: Never change or delete rows. This check only reads.
+data: The report is for people who do not know SQL.
+example: Check the data quality of samples.bakehouse.media_customer_reviews
+example: Is the table bestrun_ml.procurement.supplier_contacts complete and up to date?
+
+--- in
+---
+name: sales-update
+description: "Writes the update about the sales of the bakeries for the team. Use it when somebody asks for the \"sales update\" or the \"weekly update\"."
+---
+
+# Sales update of the bakeries
+
+## Data
+
+- The sales are in samples.bakehouse.sales_transactions.
+- "Sales" means the sum of totalPrice.
+
+## Steps
+
+1. Show the total sales per week.
+2. Show the top 3 products by sales.
+3. Show the top 3 cities by sales.
+4. Write the update as a message to the team.
+
+## Message
+
+- Start with "Hi team,".
+- At most 7 sentences.
+- End with "Ask me if you want to see the numbers of one shop."
+--- out
+name: sales-update
+description: Writes the update about the sales of the bakeries for the team. Use it when somebody asks for the "sales update" or the "weekly update".
+note: The folder has another name: my-skill.
+1. Show the total sales per week.
+2. Show the top 3 products by sales.
+3. Show the top 3 cities by sales.
+4. Write the update as a message to the team.
+rule: The sales are in samples.bakehouse.sales_transactions.
+rule: "Sales" means the sum of totalPrice.
+rule: Start with "Hi team,".
+rule: At most 7 sentences.
+rule: End with "Ask me if you want to see the numbers of one shop."
+data: The sales are in samples.bakehouse.sales_transactions.
+data: "Sales" means the sum of totalPrice.
+
+--- in
+---
+name: Weekly Minutes
+description: Writes minutes from meeting notes. Use it for: notes, minutes
+---
+Write the minutes like this:
+
+```
+Topic: <topic>
+Decisions:
+- <decision>
+```
+--- out
+name: Weekly Minutes
+description: Writes minutes from meeting notes. Use it for: notes, minutes
+wrong: The name Weekly Minutes is not allowed. Use lower-case letters, digits and single hyphens.
+rule: Write the minutes like this:
+
+--- in
+# Count days
+
+1. Count the rows per day.
+2. Then show the three days with the most rows.
+   - Leave out days without a date.
+3. If there are fewer than 10 rows, say so.
+
+Always answer in German. Never delete rows.
+--- out
+name: my-skill
+description:
+wrong: SKILL.md needs a header with a name and a description between two lines with ---.
+1. Count the rows per day.
+2. Then show the three days with the most rows.
+   - Leave out days without a date.
+3. If there are fewer than 10 rows, say so.
+rule: Always answer in German. Never delete rows.
+
+--- in
+---
+name: big-orders
+description: Finds big orders
+---
+Show the 5 orders with the highest total price in samples.tpch.orders. Then show the number of orders per priority.
+--- out
+name: big-orders
+description: Finds big orders
+note: The folder has another name: my-skill.
+rule: Show the 5 orders with the highest total price in samples.tpch.orders. Then show the number of orders per priority.

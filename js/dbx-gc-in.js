@@ -59,7 +59,7 @@
     const A = GC.work(w, B.c, { t: v.t, refs: [me, ...v.refs], files: [], on: null }, { id: uid('m'), parts: [] }); B.A = A; B.st = 'run'; B.msg = ''; B.say = ''; B.doing = 'Reading the code'; render(); let r = null; let S = null; let x = null; const t0 = Date.now();
     const doing = t => { if (B.A === A) { B.doing = t; render(); } };
     try {
-      if (o.t === 'file' && !(await A.race(ED.ready(w, o)))) throw new Error('The file could not be read.'); S = GC.subject(A); x = S.k === 'nb' ? NB.cellOf(S.h, B.id) : W.main(S); r = await answer(A, B, S, x, A.q.trim(), doing); await A.wait(Math.max(0, 700 - (Date.now() - t0)));
+      if (o.t === 'file' && !(await A.race(ED.ready(w, o)))) throw new Error('The file could not be read.'); await A.race(GC.ready()); A.on = { k: o.t, id: o.id }; if (GC.learn) await GC.learn(A); A.on = null; S = GC.subject(A); x = S.k === 'nb' ? NB.cellOf(S.h, B.id) : W.main(S); r = await answer(A, B, S, x, A.q.trim(), doing); await A.wait(Math.max(0, 700 - (Date.now() - t0)));
     } catch (e) { if (e === GC.CUT) r = { cut: 1 }; else { console.error(e); r = { msg: 'I could not do this. Say it in another way, or ask in the Genie Code pane.' }; } }
     A.end(); if (B.A !== A) return; B.A = null; B.st = ''; if (BOX.get(B.k) !== B) return; r = r || {};
     if (r.pane) { toPane(B, w, h, v); return; } if (r.done) { drop(B, false); return; }

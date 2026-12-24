@@ -8,7 +8,9 @@
   // text stays text; everything else is kept as bytes
   WF.text = c => { if (typeof c === 'string') return c; try { const t = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(c); return t.includes('\0') ? null : t; } catch (e) { return null; } };
   WF.bytes = c => typeof c === 'string' ? enc.encode(c) : c;
-  WF.now = o => DX.store.get('f:' + key(o)); WF.load = async o => { const c = await DX.store.load('f:' + key(o)); return c === undefined ? '' : c; };
+  // the text of a sample file (o.sam) comes from the program until somebody changes the file
+  WF.sam = {}; const sam = o => o.sam && !o.rev ? WF.sam[o.sam] : undefined;
+  WF.now = o => sam(o) ?? DX.store.get('f:' + key(o)); WF.load = async o => { if (sam(o) !== undefined) return sam(o); const c = await DX.store.load('f:' + key(o)); return c === undefined ? '' : c; };
   WF.read = o => { const c = WF.now(o); if (c === undefined) throw Object.assign(new Error('file'), { need: 'file:' + key(o) }); return c; };
   WF.put = (w, o, c) => { const t = WF.text(c); const v = t === null ? c : t; DX.store.put('f:' + key(o), v); o.size = sizeOf(v); o.rev = (o.rev || 0) + 1; OB.touch(w, o); };
   WF.make = (w, p, n, c = '') => { const o = OB.mk(w, 'file', { p, n, size: 0 }); WF.put(w, o, c); return o; };

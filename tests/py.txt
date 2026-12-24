@@ -1469,7 +1469,7 @@ policies, attempt 0: SUCCESS
    Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
    26 chunks, the longest has 363 characters
    ONLINE_NO_PENDING_UPDATE 26 rows
-   The limit per night is 150 EUR in Germany, 180 GBP in London, 220 USD in New York and 6,500 INR in Indian cities.
+   The limit per night is 150 EUR in Germany, **180 GBP** in London, 220 USD in New York and 6,500 INR in Indian cities.
    Source: travel_expense_policy.txt
    When does a customer get a delivery block?
    35 days after the due date a second notice follows. Sales sets a delivery block.
@@ -1608,11 +1608,6 @@ There is no column `produkt`. The column is called `product`.
    = |       Tokyo Tidbits|12840|
    = +--------------------+-----+
    = only showing top 3 rows
-[cell 3, edit, err]
-   import pandas as pd
-
-   pdf = sales.select("paymentMethod", "quantity").toPandas()
-   print(pd.Series(pdf["quantity"]).mean().round(2))
 > accept
 [cell 2, ok]
 [cell 3, err]
@@ -1703,6 +1698,8 @@ The analysis is in [Cell 4: Total price by product], with a chart.
 **Orchard Oasis** has the highest total price with 15,408 (24% of the total), followed by **Pearly Pies** with 13,419.
 
 The 6 groups are close together, no single one dominates.
+
+I used the column totalPrice.
 [cell 4, Total price by product, new, ok]
    import matplotlib.pyplot as plt
 

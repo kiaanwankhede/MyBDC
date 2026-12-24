@@ -1,5 +1,5 @@
 // The parts of CodeMirror 6 that MyBDC uses, in one file for the browser (window.CM)
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, placeholder, Decoration, ViewPlugin, WidgetType, hoverTooltip, showTooltip, gutter, GutterMarker } from '@codemirror/view';
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, placeholder, Decoration, ViewPlugin, WidgetType, hoverTooltip, showTooltip, tooltips, gutter, GutterMarker } from '@codemirror/view';
 import { EditorState, Compartment, StateField, StateEffect, Prec, EditorSelection, RangeSetBuilder, RangeSet } from '@codemirror/state';
 import { history, historyKeymap, defaultKeymap, indentWithTab, toggleComment, undo, redo, indentMore, indentLess, copyLineDown, deleteLine, moveLineUp, moveLineDown } from '@codemirror/commands';
 import { syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput, foldGutter, foldKeymap, codeFolding, foldAll, unfoldAll, StreamLanguage, syntaxTree, indentUnit, LanguageSupport } from '@codemirror/language';
@@ -25,7 +25,7 @@ import { cursorCharBackward, cursorCharForward, cursorCharLeft, cursorDocEnd, cu
 import { ensureSyntaxTree, foldCode, matchBrackets, StringStream } from '@codemirror/language';
 import { completionStatus } from '@codemirror/autocomplete';
 import { RegExpCursor, SearchQuery, setSearchQuery } from '@codemirror/search';
-window.CM = { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, placeholder, Decoration, ViewPlugin, WidgetType, hoverTooltip, showTooltip, gutter, GutterMarker,
+window.CM = { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, placeholder, Decoration, ViewPlugin, WidgetType, hoverTooltip, showTooltip, tooltips, gutter, GutterMarker,
   EditorState, Compartment, StateField, StateEffect, Prec, EditorSelection, RangeSetBuilder, RangeSet,
   history, historyKeymap, defaultKeymap, indentWithTab, toggleComment, undo, redo, indentMore, indentLess, copyLineDown, deleteLine, moveLineUp, moveLineDown,
   syntaxHighlighting, HighlightStyle, bracketMatching, indentOnInput, foldGutter, foldKeymap, codeFolding, foldAll, unfoldAll, StreamLanguage, syntaxTree, indentUnit, LanguageSupport,

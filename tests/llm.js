@@ -4,8 +4,7 @@
 const fs = require('fs'); const path = require('path'); const JS = path.resolve(__dirname, '..', 'js'); const src = f => fs.readFileSync(path.join(JS, f), 'utf8').replace("'use strict';", '');
 
 // the SQL engine and the module for questions, for the model as a SQL agent
-const t = fs.readFileSync(path.join(__dirname, 'sql.js'), 'utf8'); const a = t.indexOf('const ME ='); const b = t.indexOf('\n}\n', t.indexOf('function session()')) + 3;
-const E = new Function(['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file', 'dbx-df', 'dbx-nl'].map(f => src(f + '.js')).join('\n') + '\n' + t.slice(a, b) + '\nreturn { DXG, DXL, DXF, DXNL, session };')();
+const E = new Function(['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file', 'dbx-df', 'dbx-nl'].map(f => src(f + '.js')).join('\n') + '\nreturn { DXG, DXL, DXF, DXNL, DXUC, DXFI, DXSQL };')(); E.session = require('./sample')(E);
 Object.assign(global, { DXF: E.DXF, DXNL: E.DXNL });
 const L = global.DXLM = require(path.join(JS, 'dbx-llm.js')); for (const f of ['kb', 'tr', 'chat', 'sql', 'judge']) require(path.join(JS, `dbx-llm-${f}.js`)); Object.assign(L.FX, E.DXG.FX);
 
@@ -129,5 +128,18 @@ test('two questions in one request, amounts with a currency, a second question a
   [t] = agent('Convert 5k USD to EUR'); same(t, 'to_eur 5000 USD');
 });
 test('subjects of many comments', () => { const G = L.themes('The delivery was three days late.\nGreat taste, we order again.\nThe parcel came late and the box was broken.\nTasty cookies and friendly staff.\nLate delivery again, second time this month.').G; const g = G.find(x => /delivery/.test(x.n)); same([g.p, g.m], [0, 3]); });
+test('tools: urgent tickets, how-to questions, a ticket that is closed, words that only look alike', () => {
+  same(calls('Create a ticket: the printer in Pune does not work, urgent', DESK), 'create_ticket {"title":"The printer in Pune does not work","description":"The printer in Pune does not work","priority":"high"}'); has(calls('Create a ticket: the door is stuck. It is not urgent.', DESK), /"priority":"low"/);
+  for (const q of ['How do I create a ticket?', 'What is a ticket?', 'Which tickets were created by dana?', 'Which tickets are slow?']) if (/create_ticket|close_ticket|add_comment/.test(calls(q, DESK))) throw new Error(`"${q}" must not change anything: ${calls(q, DESK)}`);
+  const CLOSE = def('close_ticket', 'Closes a ticket with a text about the solution.', { ticket_id: S1('The id of the ticket'), resolution: S1('How the ticket was solved') }, ['ticket_id', 'resolution']); same(calls('Close the ticket SD-1009, the cable was replaced', [...DESK, CLOSE]), 'close_ticket {"ticket_id":"SD-1009","resolution":"The cable was replaced"}');
+});
+test('minutes of a meeting: decisions, tasks with a person and a date, nothing invented', () => {
+  const T = 'Alex opened the meeting about the payment run. We decided to move the payment run to Tuesday. Dana checks the bank details until Friday. Sam sends the new file to the bank on 12 January. We agreed to skip the test in December.'; const M = L.meeting(T);
+  same([M.topic, M.who, M.dec, M.todo.map(x => [x.who, x.what, x.due || x.on || ''])], ['the payment run', ['Alex', 'Dana', 'Sam'], ['Move the payment run to Tuesday', 'Skip the test in December'], [['Dana', 'Check the bank details', 'Friday'], ['Sam', 'Send the new file to the bank', '12 January']]]);
+  has(say(`Write the minutes of this meeting: ${T}`).text, /\*\*Decisions\*\*[\s\S]*- Move the payment run to Tuesday[\s\S]*\| Dana \| Check the bank details \| Friday \|/); has(say('Write the minutes of this meeting: We looked at the new dashboard. It shows the sales per region and the costs.').text, /names no decisions/);
+});
+test('replies to reviews: sorry for the right thing, thanks for the praise', () => {
+  has(say('Write a reply to this review: "The bread was stale and nobody answered my mail. I will not come back."').text, /sorry/i); const good = say('Write a reply to this review: "Best croissants in town, and the staff was so friendly!"').text; has(good, /thank/i); if (/sorry|apolog/i.test(good)) throw new Error(`no excuse for a good review: ${good}`);
+});
 
 const only = process.argv[2]; let bad = 0; for (const [n, f] of tests) if (!only || n.includes(only)) { try { f(); console.log('ok   ' + n); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + e.message.split('\n')[0]); } } console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

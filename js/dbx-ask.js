@@ -7,9 +7,9 @@
   // a table for DXNL: columns, comments, keys and up to 1000 rows. Columns with a mask give no values
   const DC = new Map();
   const desc = (w, p) => DX.withData(() => {
-    const u = DX.uc(w); const t = u.get('TABLE', p); if (!t) throw new Error(`The table ${p.join('.')} does not exist.`); const k = `${w.key}|${p.join('.')}`; const rev = `${t.upd || ''}|${t.cols.length}|${t.hist ? t.hist.length : 0}|${t.gen || ''}|${u.uc.rev || 0}`; const c = DC.get(k); if (c && c.rev === rev) return c.T;
-    let rows = []; if (u.has('SELECT', 'TABLE', p) && t.type !== 'VIEW') { rows = u.rowsOf(t).rows.slice(0, 1000); const pol = u.policies(t, p); const m = t.cols.map((x, i) => x.mask || pol.masks[x.n] || pol.masks[x.n.toLowerCase()] ? i : -1).filter(i => i >= 0); if (t.rf || pol.filters.length || pol.err.length) rows = []; else if (m.length) rows = rows.map(r => r.map((v, i) => m.includes(i) ? null : v)); }
-    const T = DXNL.table({ p, cols: t.cols, rows, pk: t.pk && t.pk.cols, fks: t.fks, cmt: t.cmt }); DC.set(k, { rev, T }); if (DC.size > 120) DC.delete(DC.keys().next().value); return T;
+    const u = DX.uc(w); const t = u.get('TABLE', p); if (!t) throw new Error(`The table ${p.join('.')} does not exist.`); const far = []; const k = `${w.key}|${p.join('.')}`; const rev = `${t.upd || ''}|${t.cols.length}|${t.hist ? t.hist.length : 0}|${t.gen || ''}|${u.uc.rev || 0}`; const c = DC.get(k); if (c && c.rev === rev) return c.T;
+    let rows = []; if (u.has('SELECT', 'TABLE', p) && t.type !== 'VIEW') { rows = u.rowsOf(t).rows; t.cols.forEach((x, i) => { const top = /^date$/i.test(x.t) ? 106751 : /^timestamp/i.test(x.t) ? 9223372036854 : 0; if (top && rows.some(r => r[i] !== null && Math.abs(r[i]) > top)) far.push(x.n); }); rows = rows.slice(0, 1000); const pol = u.policies(t, p); const m = t.cols.map((x, i) => x.mask || pol.masks[x.n] || pol.masks[x.n.toLowerCase()] ? i : -1).filter(i => i >= 0); if (t.rf || pol.filters.length || pol.err.length) rows = []; else if (m.length) rows = rows.map(r => r.map((v, i) => m.includes(i) ? null : v)); }
+    const T = DXNL.table({ p, cols: t.cols, rows, pk: t.pk && t.pk.cols, fks: t.fks, cmt: t.cmt }); T.cols.forEach(x => { if (!x.x && far.includes(x.n)) x.far = true; /* dates that pandas cannot hold, such as 9999-12-31 */ }); DC.set(k, { rev, T }); if (DC.size > 120) DC.delete(DC.keys().next().value); return T;
   });
   const mdText = s => DX.md(s.replace(/\n- /, '\n\n- '), { breaks: true });
   DX.nl = { desc, md: mdText, clear: () => DC.clear() };

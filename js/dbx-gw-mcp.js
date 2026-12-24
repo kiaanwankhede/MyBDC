@@ -117,7 +117,8 @@
   const fits = (sel, n) => !(sel || []).length || sel.some(s => s === '*' || (s.endsWith('*') ? n.startsWith(s.slice(0, -1)) : s === n)); MC.fits = fits; const listOf = X => X.sys ? X.S.tools() : specs(X.S);
   // all tools of the server behind a connection (for the dialog that registers a server)
   MC.offers = (w, C) => { const bad = MC.bad(C); return bad ? { err: bad } : !MC.signed(w, C) ? { login: true } : { tools: specs(MC.serverAt(MC.url(C))) }; };
-  MC.tools = (w, V, who) => { const X = MC.src(w, V); if (X.bad || (X.C && !MC.signed(w, X.C, who))) return []; return listOf(X).filter(t => fits(V.cfg.include_tool_selectors, t.name)); };
+  // all: also when the user is not signed in yet (Genie Code asks for the sign-in when it needs a tool)
+  MC.tools = (w, V, who, all) => { const X = MC.src(w, V); if (X.bad || (!all && X.C && !MC.signed(w, X.C, who))) return []; return listOf(X).filter(t => fits(V.cfg.include_tool_selectors, t.name)); };
 
   /* ---------- approvals of a call (policies with ASK) ----------
      One question: { id, key, who, f: service, tool, args, pol, why, at, st: 'wait' | 'yes' | 'no', end }. A yes counts for one hour for the same call of the same user */

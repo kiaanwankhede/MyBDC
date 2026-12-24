@@ -1584,3 +1584,683 @@
    ... 100 rows
    **100** rows are more than three standard deviations away from the average amount in company code currency.
    not found: unusual
+? samples.nyctaxi.trips: How long does a trip take on average?
+   SELECT AVG(timestampdiff(SECOND, tpep_pickup_datetime, tpep_dropoff_datetime) / 60) AS average_duration FROM samples.nyctaxi.trips
+   average_duration:double
+   13.503294444444418
+   The average duration in minutes is **13.5033**.
+? samples.nyctaxi.trips: Which 3 trips took the longest?
+   SELECT *, timestampdiff(SECOND, tpep_pickup_datetime, tpep_dropoff_datetime) / 60 AS duration FROM samples.nyctaxi.trips WHERE timestampdiff(SECOND, tpep_pickup_datetime, tpep_dropoff_datetime) / 60 IS NOT NULL ORDER BY timestampdiff(SECOND, tpep_pickup_datetime, tpep_dropoff_datetime) / 60 DESC LIMIT 3
+   tpep_pickup_datetime:timestamp | tpep_dropoff_datetime:timestamp | trip_distance:double | fare_amount:double | pickup_zip:int | dropoff_zip:int | duration:double
+   2016-02-09 20:39:06 | 2016-02-09 22:25:34 | 17.06 | 72.0 | 10003 | 11422 | 106.46666666666667
+   2016-01-05 14:20:30 | 2016-01-05 15:49:35 | 15.64 | 64.0 | 11238 | 10036 | 89.08333333333333
+   2016-01-04 10:44:11 | 2016-01-04 12:08:56 | 15.14 | 61.5 | 10028 | 11101 | 84.75
+   Here are **3** rows, sorted by duration in minutes.
+? samples.nyctaxi.trips: How many trips took more than half an hour?
+   SELECT COUNT(*) AS count FROM samples.nyctaxi.trips WHERE timestampdiff(SECOND, tpep_pickup_datetime, tpep_dropoff_datetime) / 60 > 30
+   count:bigint
+   200
+   There are **200** trips that match.
+? samples.nyctaxi.trips: average speed per hour of the day
+   SELECT hour(tpep_pickup_datetime) AS hour, AVG(try_divide(trip_distance, timestampdiff(SECOND, tpep_pickup_datetime, tpep_dropoff_datetime) / 3600)) AS average_speed FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY hour ORDER BY hour
+   hour:int | average_speed:double
+   0 | 10.55921671997321
+   1 | 10.33825884288805
+   2 | 10.264035975389769
+   3 | 10.261875419914302
+   4 | 10.55598027057438
+   5 | 10.146130358590732
+   6 | 10.075378580827197
+   7 | 10.319400133859324
+   ... 24 rows
+   The average speed (distance per hour) by hour goes from **0** to **23**. The highest value is **10.7494** (16), the lowest is **9.9694** (8).
+? samples.nyctaxi.trips: Which trip has the highest fare?
+   SELECT * FROM samples.nyctaxi.trips WHERE fare_amount IS NOT NULL ORDER BY fare_amount DESC LIMIT 1
+   tpep_pickup_datetime:timestamp | tpep_dropoff_datetime:timestamp | trip_distance:double | fare_amount:double | pickup_zip:int | dropoff_zip:int
+   2016-02-09 20:39:06 | 2016-02-09 22:25:34 | 17.06 | 72.0 | 10003 | 11422
+   This is the row.
+? samples.tpch.lineitem: What is the maximum number of days between commit date and receipt date per ship mode?
+   SELECT l_shipmode, MAX(datediff(l_receiptdate, l_commitdate)) AS max_duration FROM samples.tpch.lineitem WHERE l_shipmode IS NOT NULL GROUP BY l_shipmode ORDER BY max_duration DESC LIMIT 1
+   l_shipmode:string | max_duration:int
+   MAIL | 116
+   **MAIL** has the highest duration in days: **116**.
+? samples.tpch.lineitem: average delivery time per ship mode
+   SELECT l_shipmode, AVG(datediff(l_receiptdate, l_shipdate)) AS average_duration FROM samples.tpch.lineitem GROUP BY l_shipmode ORDER BY average_duration DESC
+   l_shipmode:string | average_duration:double
+   FOB | 15.584440227703984
+   REG AIR | 15.509578544061302
+   SHIP | 15.452898550724637
+   TRUCK | 15.272211720226844
+   RAIL | 15.177480916030534
+   MAIL | 14.970856102003642
+   AIR | 14.547709923664122
+   **FOB** has the highest average duration in days: **15.5844**. REG AIR follows with 15.5096.
+? samples.tpch.orders: How many months are between the first and the last order?
+   SELECT MIN(o_orderdate) AS min_order_date, MAX(o_orderdate) AS max_order_date, ROUND(MONTHS_BETWEEN(MAX(o_orderdate), MIN(o_orderdate)), 1) AS months FROM samples.tpch.orders
+   min_order_date:date | max_order_date:date | months:double
+   1992-01-01 | 1998-07-25 | 78.8
+   There are **78.8 months** between the first order date, **1992-01-01**, and the last, **1998-07-25**.
+? samples.tpch.orders: Which years are in the data?
+   SELECT DISTINCT year(o_orderdate) AS year FROM samples.tpch.orders ORDER BY year LIMIT 1000
+   year:int
+   1992
+   1993
+   1994
+   1995
+   1996
+   1997
+   1998
+   There are **7** different years: 1992, 1993, 1994, 1995, 1996, 1997, 1998.
+? samples.tpch.orders: On how many days were orders placed?
+   SELECT COUNT(DISTINCT o_orderdate) AS distinct_order_dates FROM samples.tpch.orders
+   distinct_order_dates:bigint
+   1118
+   There are **1,118** different order dates.
+? samples.tpch.orders: What is the oldest order?
+   SELECT * FROM samples.tpch.orders ORDER BY o_orderdate LIMIT 1
+   o_orderkey:bigint | o_custkey:bigint | o_orderstatus:string | o_totalprice:decimal(18,2) | o_orderdate:date | o_orderpriority:string | o_clerk:string | o_shippriority:int | o_comment:string
+   778 | 137 | F | 92874.08 | 1992-01-01 | 2-HIGH | Clerk#000000355 | 0 | express packages sleep near the regular accounts
+   This is the row.
+? samples.tpch.orders: top 5 orders by total price
+   SELECT o_orderkey, o_totalprice FROM samples.tpch.orders WHERE o_totalprice IS NOT NULL ORDER BY o_totalprice DESC LIMIT 5
+   o_orderkey:bigint | o_totalprice:decimal(18,2)
+   944 | 255100.85
+   1230 | 227378.29
+   130 | 226781.95
+   1096 | 225380.68
+   734 | 222430.06
+   **944** has the highest total price: **255,100.85**. 1230 follows with 227,378.29.
+? samples.tpch.orders: which months have more than 25 orders?
+   SELECT date_trunc('MONTH', o_orderdate) AS month, COUNT(*) AS count FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY month HAVING COUNT(*) > 25 ORDER BY month
+   month:timestamp | count:bigint
+   1992-07-01 00:00:00 | 26
+   1992-12-01 00:00:00 | 28
+   1995-09-01 00:00:00 | 26
+   1995-10-01 00:00:00 | 26
+   1996-08-01 00:00:00 | 26
+   1997-03-01 00:00:00 | 26
+   **6** months fit the condition. The highest value is **28** (December 1992).
+? samples.tpch.customer: How many customers have a negative balance per market segment?
+   SELECT c_mktsegment, COUNT(*) AS count FROM samples.tpch.customer WHERE c_acctbal < 0 GROUP BY c_mktsegment ORDER BY count DESC
+   c_mktsegment:string | count:bigint
+   FURNITURE | 6
+   MACHINERY | 6
+   HOUSEHOLD | 3
+   AUTOMOBILE | 3
+   BUILDING | 2
+   **FURNITURE** and **MACHINERY** have the most customers: **6** each. HOUSEHOLD follows with 3.
+? samples.tpch.customer: Which customers have a negative account balance?
+   SELECT c_name, c_acctbal FROM samples.tpch.customer WHERE c_acctbal < 0 LIMIT 100
+   c_name:string | c_acctbal:decimal(18,2)
+   Customer#000000001 | -721.78
+   Customer#000000009 | -450.46
+   Customer#000000033 | -983.59
+   Customer#000000044 | -66.02
+   Customer#000000046 | -613.53
+   Customer#000000077 | -872.37
+   Customer#000000092 | -168.43
+   Customer#000000108 | -950.68
+   ... 20 rows
+   Here are **20** rows.
+? samples.bakehouse.sales_transactions: What is the first and the last date?
+   SELECT MIN(dateTime) AS min_date_time, MAX(dateTime) AS max_date_time FROM samples.bakehouse.sales_transactions
+   min_date_time:timestamp | max_date_time:timestamp
+   2024-05-01 07:04:58 | 2024-05-17 21:58:12
+   The first sales transaction is from **2024-05-01 07:04:58**, the last from **2024-05-17 21:58:12**.
+? samples.bakehouse.sales_transactions: How many days lie between the first and the last transaction?
+   SELECT MIN(dateTime) AS min_date_time, MAX(dateTime) AS max_date_time, DATEDIFF(MAX(dateTime), MIN(dateTime)) AS days FROM samples.bakehouse.sales_transactions
+   min_date_time:timestamp | max_date_time:timestamp | days:int
+   2024-05-01 07:04:58 | 2024-05-17 21:58:12 | 16
+   There are **16 days** between the first transaction, **2024-05-01**, and the last, **2024-05-17**.
+? samples.bakehouse.sales_transactions: How many days does the data cover?
+   SELECT MIN(dateTime) AS min_date_time, MAX(dateTime) AS max_date_time, DATEDIFF(MAX(dateTime), MIN(dateTime)) + 1 AS days FROM samples.bakehouse.sales_transactions
+   min_date_time:timestamp | max_date_time:timestamp | days:int
+   2024-05-01 07:04:58 | 2024-05-17 21:58:12 | 17
+   The data covers **17 days**, from **2024-05-01** to **2024-05-17**.
+? samples.bakehouse.sales_transactions: Show the first and the last transaction date per product
+   SELECT product, MIN(dateTime) AS min_date_time, MAX(dateTime) AS max_date_time FROM samples.bakehouse.sales_transactions GROUP BY product ORDER BY product LIMIT 1000
+   product:string | min_date_time:timestamp | max_date_time:timestamp
+   Austin Almond Biscotti | 2024-05-01 07:14:02 | 2024-05-17 21:37:39
+   Golden Gate Ginger | 2024-05-01 07:13:23 | 2024-05-17 21:56:40
+   Orchard Oasis | 2024-05-01 07:05:19 | 2024-05-17 21:23:38
+   Outback Oatmeal | 2024-05-01 08:42:03 | 2024-05-17 21:58:12
+   Pearly Pies | 2024-05-01 07:04:58 | 2024-05-17 21:57:26
+   Tokyo Tidbits | 2024-05-01 07:36:15 | 2024-05-17 21:33:08
+   **6** products, each with the first and the last transaction.
+? samples.bakehouse.sales_transactions: how many days had more than 200 transactions?
+   SELECT to_date(dateTime) AS day, COUNT(*) AS count FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY day HAVING COUNT(*) > 200 ORDER BY day
+   day:date | count:bigint
+   2024-05-01 | 214
+   2024-05-05 | 207
+   2024-05-07 | 219
+   2024-05-12 | 238
+   2024-05-15 | 209
+   2024-05-16 | 202
+   2024-05-17 | 218
+   **7** days fit the condition. The highest value is **238** (2024-05-12).
+? samples.bakehouse.sales_customers: How many customers from Japan are women?
+   SELECT COUNT(*) AS count FROM samples.bakehouse.sales_customers WHERE country = 'Japan' AND gender = 'female'
+   count:bigint
+   23
+   There are **23** customers that match.
+? samples.bakehouse.media_customer_reviews: How many reviews mention the coffee?
+   SELECT COUNT(*) AS count FROM samples.bakehouse.media_customer_reviews WHERE review ILIKE '%coffee%'
+   count:bigint
+   27
+   There are **27** reviews that match.
+? samples.bakehouse.sales_transactions: products by revenue
+   SELECT product, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions GROUP BY product ORDER BY total_price DESC
+   product:string | total_price:bigint
+   Orchard Oasis | 15408
+   Pearly Pies | 13419
+   Tokyo Tidbits | 12840
+   Austin Almond Biscotti | 10017
+   Outback Oatmeal | 7554
+   Golden Gate Ginger | 5886
+   **Orchard Oasis** has the highest total price: **15,408**. Pearly Pies follows with 13,419.
+? samples.bakehouse.sales_transactions: payment methods by average price
+   SELECT paymentMethod, AVG(totalPrice) AS average_price FROM samples.bakehouse.sales_transactions GROUP BY paymentMethod ORDER BY average_price DESC
+   paymentMethod:string | average_price:double
+   amex | 20.11764705882353
+   mastercard | 19.535911602209946
+   visa | 18.965333333333334
+   **amex** has the highest average total price: **20.1176**. mastercard follows with 19.5359.
+? samples.bakehouse.sales_transactions: rank the products by revenue
+   SELECT product, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions GROUP BY product ORDER BY total_price DESC
+   product:string | total_price:bigint
+   Orchard Oasis | 15408
+   Pearly Pies | 13419
+   Tokyo Tidbits | 12840
+   Austin Almond Biscotti | 10017
+   Outback Oatmeal | 7554
+   Golden Gate Ginger | 5886
+   **Orchard Oasis** has the highest total price: **15,408**. Pearly Pies follows with 13,419.
+? samples.bakehouse.sales_transactions: top 3 products by quantity
+   SELECT product, SUM(quantity) AS total_quantity FROM samples.bakehouse.sales_transactions WHERE product IS NOT NULL GROUP BY product ORDER BY total_quantity DESC LIMIT 3
+   product:string | total_quantity:bigint
+   Orchard Oasis | 5136
+   Pearly Pies | 4473
+   Tokyo Tidbits | 4280
+   **Orchard Oasis** has the highest total quantity: **5,136**. Pearly Pies follows with 4,473.
+? samples.bakehouse.sales_transactions: average number of transactions per day
+   SELECT ROUND(AVG(count), 2) AS average_transactions_per_day, MIN(count) AS lowest, MAX(count) AS highest, COUNT(*) AS days FROM ( SELECT to_date(dateTime) AS day, COUNT(*) AS count FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY day )
+   average_transactions_per_day:double | lowest:bigint | highest:bigint | days:bigint
+   196.06 | 165 | 238 | 17
+   On average, there are **196.06** transactions per day (17 days). The lowest number is 165, the highest 238.
+? samples.bakehouse.sales_transactions: average number of transactions per customer
+   SELECT ROUND(AVG(count), 2) AS average_transactions_per_customer, MIN(count) AS lowest, MAX(count) AS highest, COUNT(*) AS customers FROM ( SELECT customerID, COUNT(*) AS count FROM samples.bakehouse.sales_transactions GROUP BY customerID )
+   average_transactions_per_customer:double | lowest:bigint | highest:bigint | customers:bigint
+   11.11 | 3 | 20 | 300
+   On average, there are **11.11** transactions per customer (300 customers). The lowest number is 3, the highest 20.
+? samples.bakehouse.sales_transactions: average revenue per customer
+   SELECT ROUND(AVG(total_price), 2) AS average_total_price_per_customer, MIN(total_price) AS lowest, MAX(total_price) AS highest, COUNT(*) AS customers FROM ( SELECT customerID, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions GROUP BY customerID )
+   average_total_price_per_customer:double | lowest:bigint | highest:bigint | customers:bigint
+   217.08 | 63 | 453 | 300
+   On average, the total price per customer is **217.08** (300 customers). The lowest value is 63, the highest 453.
+? samples.bakehouse.sales_transactions: How many transactions does each customer make on average?
+   SELECT ROUND(AVG(count), 2) AS average_transactions_per_customer, MIN(count) AS lowest, MAX(count) AS highest, COUNT(*) AS customers FROM ( SELECT customerID, COUNT(*) AS count FROM samples.bakehouse.sales_transactions GROUP BY customerID )
+   average_transactions_per_customer:double | lowest:bigint | highest:bigint | customers:bigint
+   11.11 | 3 | 20 | 300
+   On average, there are **11.11** transactions per customer (300 customers). The lowest number is 3, the highest 20.
+? samples.bakehouse.sales_transactions: average daily revenue per product
+   SELECT product, ROUND(AVG(total_price), 2) AS average_total_price_per_day, MIN(total_price) AS lowest, MAX(total_price) AS highest FROM ( SELECT to_date(dateTime) AS day, product, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY day, product ) GROUP BY product ORDER BY average_total_price_per_day DESC
+   product:string | average_total_price_per_day:double | lowest:bigint | highest:bigint
+   Orchard Oasis | 906.35 | 696 | 1278
+   Pearly Pies | 789.35 | 549 | 966
+   Tokyo Tidbits | 755.29 | 507 | 957
+   Austin Almond Biscotti | 589.24 | 393 | 774
+   Outback Oatmeal | 444.35 | 219 | 702
+   Golden Gate Ginger | 346.24 | 207 | 537
+   **Orchard Oasis** has the highest average: **906.35** per day. Pearly Pies follows with 789.35.
+? samples.bakehouse.sales_transactions: what is the average revenue per franchise and day
+   SELECT ROUND(AVG(total_price), 2) AS average_total_price_per_day_and_franchise, MIN(total_price) AS lowest, MAX(total_price) AS highest FROM ( SELECT to_date(dateTime) AS day, franchiseID, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY day, franchiseID )
+   average_total_price_per_day_and_franchise:double | lowest:bigint | highest:bigint
+   81.0 | 3 | 237
+   On average, the total price per day and franchise is **81**. The lowest value is 3, the highest 237.
+? samples.bakehouse.sales_transactions: average number of transactions per weekday
+   SELECT date_format(dateTime, 'EEEE') AS weekday, ROUND(COUNT(*) / COUNT(DISTINCT to_date(dateTime)), 2) AS average_per_day FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY date_format(dateTime, 'EEEE') ORDER BY MIN(dayofweek(dateTime))
+   weekday:string | average_per_day:double
+   Sunday | 222.5
+   Monday | 175.0
+   Tuesday | 202.5
+   Wednesday | 196.0
+   Thursday | 188.33
+   Friday | 193.67
+   Saturday | 199.5
+   The average number of transactions per weekday goes from **Sunday** to **Saturday**. The highest value is **222.5** (Sunday), the lowest is **175** (Monday).
+? samples.bakehouse.sales_transactions: average weekly sales
+   SELECT ROUND(AVG(total_price), 2) AS average_total_price_per_week, MIN(total_price) AS lowest, MAX(total_price) AS highest, COUNT(*) AS weeks FROM ( SELECT date_trunc('WEEK', dateTime) AS week, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY week )
+   average_total_price_per_week:double | lowest:bigint | highest:bigint | weeks:bigint
+   21708.0 | 18849 | 26808 | 3
+   On average, the total price per week is **21,708** (3 weeks). The lowest value is 18,849, the highest 26,808.
+? samples.bakehouse.sales_transactions: How many products per transaction on average?
+   SELECT AVG(quantity) AS average_quantity FROM samples.bakehouse.sales_transactions
+   average_quantity:double
+   6.513051305130513
+   The average quantity is **6.5131**.
+? samples.bakehouse.sales_transactions: revenue per transaction
+   SELECT AVG(totalPrice) AS average_price FROM samples.bakehouse.sales_transactions
+   average_price:double
+   19.539153915391537
+   The average total price is **19.5392**.
+? samples.bakehouse.sales_transactions: price per piece
+   SELECT AVG(unitPrice) AS average_unit_price FROM samples.bakehouse.sales_transactions
+   average_unit_price:double
+   3.0
+   The average unit price is **3**.
+? samples.bakehouse.sales_transactions: how many transactions per quantity
+   SELECT quantity, COUNT(*) AS count FROM samples.bakehouse.sales_transactions GROUP BY quantity ORDER BY quantity
+   quantity:bigint | count:bigint
+   1 | 259
+   2 | 283
+   3 | 268
+   4 | 306
+   5 | 283
+   6 | 277
+   7 | 274
+   8 | 272
+   ... 12 rows
+   The most frequent quantity is **4**, with **306** transactions. The values of the quantity go from 1 to 12. About 80% of them lie between 2 and 11.
+? samples.bakehouse.sales_transactions: most common quantity
+   SELECT quantity, COUNT(*) AS count FROM samples.bakehouse.sales_transactions GROUP BY quantity ORDER BY count DESC LIMIT 10
+   quantity:bigint | count:bigint
+   4 | 306
+   12 | 289
+   5 | 283
+   2 | 283
+   9 | 278
+   6 | 277
+   11 | 274
+   7 | 274
+   ... 10 rows
+   The most frequent quantity is **4**, with **306** sales transactions.
+? samples.bakehouse.sales_transactions: total price by quantity
+   SELECT quantity, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions GROUP BY quantity ORDER BY quantity
+   quantity:bigint | total_price:bigint
+   1 | 777
+   2 | 1698
+   3 | 2412
+   4 | 3672
+   5 | 4245
+   6 | 4986
+   7 | 5754
+   8 | 6528
+   ... 12 rows
+   The highest total price is **10,404**, for a quantity of **12**. The values of the quantity go from 1 to 12.
+? samples.bakehouse.sales_transactions: revenue by product and month
+   SELECT date_trunc('MONTH', dateTime) AS month, product, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY month, product ORDER BY month, product
+   month:timestamp | product:string | total_price:bigint
+   2024-05-01 00:00:00 | Austin Almond Biscotti | 10017
+   2024-05-01 00:00:00 | Golden Gate Ginger | 5886
+   2024-05-01 00:00:00 | Orchard Oasis | 15408
+   2024-05-01 00:00:00 | Outback Oatmeal | 7554
+   2024-05-01 00:00:00 | Pearly Pies | 13419
+   2024-05-01 00:00:00 | Tokyo Tidbits | 12840
+   All rows are in **May 2024**. The highest total price is **15,408** (Orchard Oasis), the lowest is **5,886** (Golden Gate Ginger).
+? samples.tpch.orders: How many orders per priority are in samples.tpch.orders?
+   SELECT o_orderpriority, COUNT(*) AS count FROM samples.tpch.orders GROUP BY o_orderpriority ORDER BY count DESC
+   o_orderpriority:string | count:bigint
+   3-MEDIUM | 327
+   5-LOW | 320
+   2-HIGH | 301
+   1-URGENT | 282
+   4-NOT SPECIFIED | 270
+   **3-MEDIUM** has the most orders: **327**. 5-LOW follows with 320.
+   not found: samples, tpch
+? samples.tpch.orders: years by revenue
+   SELECT year(o_orderdate) AS year, SUM(o_totalprice) AS total_price FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY year ORDER BY total_price DESC LIMIT 10
+   year:int | total_price:decimal(28,2)
+   1997 | 21278166.16
+   1996 | 20838509.34
+   1992 | 20562807.80
+   1994 | 18526306.90
+   1995 | 18302145.80
+   1993 | 16551236.78
+   1998 | 10680484.20
+   **1997** has the highest total price: **21,278,166.16**. 1996 follows with 20,838,509.34.
+? samples.tpch.orders: average monthly revenue by order priority
+   SELECT o_orderpriority, ROUND(AVG(total_price), 2) AS average_total_price_per_month, MIN(total_price) AS lowest, MAX(total_price) AS highest FROM ( SELECT date_trunc('MONTH', o_orderdate) AS month, o_orderpriority, SUM(o_totalprice) AS total_price FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY month, o_orderpriority ) GROUP BY o_orderpriority ORDER BY average_total_price_per_month DESC
+   o_orderpriority:string | average_total_price_per_month:decimal(29,2) | lowest:decimal(28,2) | highest:decimal(28,2)
+   3-MEDIUM | 348511.38 | 52150.03 | 856708.61
+   5-LOW | 342307.95 | 7396.49 | 834833.99
+   2-HIGH | 337306.78 | 13786.73 | 891368.73
+   4-NOT SPECIFIED | 329933.14 | 31992.56 | 830116.12
+   1-URGENT | 304999.95 | 63882.17 | 750968.81
+   **3-MEDIUM** has the highest average: **348,511.38** per month. 5-LOW follows with 342,307.95.
+? samples.tpch.orders: average number of orders per customer by year
+   SELECT year, ROUND(AVG(count), 2) AS average_orders_per_customer, MIN(count) AS lowest, MAX(count) AS highest FROM ( SELECT year(o_orderdate) AS year, o_custkey, COUNT(*) AS count FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY year, o_custkey ) GROUP BY year ORDER BY year
+   year:int | average_orders_per_customer:double | lowest:bigint | highest:bigint
+   1992 | 1.45 | 1 | 4
+   1993 | 1.33 | 1 | 4
+   1994 | 1.42 | 1 | 4
+   1995 | 1.43 | 1 | 4
+   1996 | 1.45 | 1 | 4
+   1997 | 1.45 | 1 | 5
+   1998 | 1.2 | 1 | 3
+   The average number of orders per customer is highest in **1992** with **1.45** and lowest in 1998 with 1.2.
+? samples.tpch.orders: How often does a customer order on average?
+   SELECT ROUND(AVG(count), 2) AS average_orders_per_customer, MIN(count) AS lowest, MAX(count) AS highest, COUNT(*) AS customers FROM ( SELECT o_custkey, COUNT(*) AS count FROM samples.tpch.orders GROUP BY o_custkey )
+   average_orders_per_customer:double | lowest:bigint | highest:bigint | customers:bigint
+   5.05 | 1 | 12 | 297
+   On average, there are **5.05** orders per customer (297 customers). The lowest number is 1, the highest 12.
+? samples.tpch.orders: how many orders do we get per week on average since 1997
+   SELECT ROUND(AVG(count), 2) AS average_orders_per_week, MIN(count) AS lowest, MAX(count) AS highest, COUNT(*) AS weeks FROM ( SELECT date_trunc('WEEK', o_orderdate) AS week, COUNT(*) AS count FROM samples.tpch.orders WHERE o_orderdate >= '1997-01-01' GROUP BY week )
+   average_orders_per_week:double | lowest:bigint | highest:bigint | weeks:bigint
+   4.65 | 1 | 10 | 81
+   On average, there are **4.65** orders per week (81 weeks). The lowest number is 1, the highest 10.
+? samples.tpch.orders: average order value per year
+   SELECT year(o_orderdate) AS year, AVG(o_totalprice) AS average_price FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY year ORDER BY year
+   year:int | average_price:decimal(22,6)
+   1992 | 86762.902110
+   1993 | 79957.665604
+   1994 | 82706.727232
+   1995 | 87153.075238
+   1996 | 85055.140163
+   1997 | 84773.570359
+   1998 | 84765.747619
+   The average total price per year goes from **1992** to **1998**. The highest value is **87,153.08** (1995), the lowest is **79,957.67** (1993).
+   I used the column o_totalprice.
+? samples.tpch.lineitem: average number of line items per order
+   SELECT ROUND(AVG(count), 2) AS average_line_items_per_order, MIN(count) AS lowest, MAX(count) AS highest, COUNT(*) AS orders FROM ( SELECT l_orderkey, COUNT(*) AS count FROM samples.tpch.lineitem GROUP BY l_orderkey )
+   average_line_items_per_order:double | lowest:bigint | highest:bigint | orders:bigint
+   2.48 | 1 | 4 | 1500
+   On average, there are **2.48** line items per order (1,500 orders). The lowest number is 1, the highest 4.
+? samples.tpch.lineitem: distribution of discount
+   SELECT l_discount, COUNT(*) AS count FROM samples.tpch.lineitem GROUP BY l_discount ORDER BY l_discount
+   l_discount:decimal(18,2) | count:bigint
+   0.00 | 344
+   0.01 | 351
+   0.02 | 340
+   0.03 | 349
+   0.04 | 342
+   0.05 | 318
+   0.06 | 381
+   0.07 | 323
+   ... 11 rows
+   The most frequent discount is **0.06**, with **381** lineitems. The values of the discount go from 0 to 0.1. About 80% of them lie between 0.01 and 0.09.
+? samples.tpch.customer: customers by balance
+   SELECT c_name, c_acctbal FROM samples.tpch.customer WHERE c_acctbal IS NOT NULL ORDER BY c_acctbal DESC LIMIT 10
+   c_name:string | c_acctbal:decimal(18,2)
+   Customer#000000087 | 9968.68
+   Customer#000000105 | 9966.48
+   Customer#000000145 | 9958.42
+   Customer#000000078 | 9923.50
+   Customer#000000024 | 9890.55
+   Customer#000000295 | 9827.54
+   Customer#000000210 | 9814.52
+   Customer#000000072 | 9808.43
+   ... 10 rows
+   **Customer#000000087** has the highest account balance: **9,968.68**. Customer#000000105 follows with 9,966.48.
+? samples.tpch.customer: market segments by average balance
+   SELECT c_mktsegment, AVG(c_acctbal) AS average_account_balance FROM samples.tpch.customer GROUP BY c_mktsegment ORDER BY average_account_balance DESC
+   c_mktsegment:string | average_account_balance:decimal(22,6)
+   HOUSEHOLD | 4988.171698
+   FURNITURE | 4781.643284
+   AUTOMOBILE | 4577.568551
+   BUILDING | 4402.244231
+   MACHINERY | 4283.313898
+   **HOUSEHOLD** has the highest average account balance: **4,988.17**. FURNITURE follows with 4,781.64.
+? samples.tpch.part: how many parts per size
+   SELECT floor(p_size / 5) * 5 AS size_from, COUNT(*) AS count FROM samples.tpch.part GROUP BY size_from ORDER BY size_from
+   size_from:bigint | count:bigint
+   0 | 10
+   5 | 15
+   10 | 20
+   15 | 15
+   20 | 26
+   25 | 24
+   30 | 23
+   35 | 26
+   ... 11 rows
+   The most frequent size is **20 to 25**, with **26** parts. The values of the size go from 0 to 55. About 80% of them lie between 5 and 45.
+   The size is grouped in steps of 5.
+? samples.nyctaxi.trips: average fare per mile
+   SELECT try_divide(SUM(fare_amount), SUM(trip_distance)) AS average_fare_amount_per_mile FROM samples.nyctaxi.trips
+   average_fare_amount_per_mile:double
+   4.909437233699244
+   The average fare amount per mile is **4.9094**.
+? samples.nyctaxi.trips: average fare per kilometer
+   SELECT try_divide(SUM(fare_amount), SUM(trip_distance * 1.609344)) AS average_fare_amount_per_kilometer FROM samples.nyctaxi.trips
+   average_fare_amount_per_kilometer:double
+   3.050582867118061
+   The average fare amount per kilometer is **3.0506**.
+? samples.nyctaxi.trips: which pickup zip has the highest fare per mile
+   SELECT pickup_zip, try_divide(SUM(fare_amount), SUM(trip_distance)) AS average_fare_amount_per_mile FROM samples.nyctaxi.trips GROUP BY pickup_zip ORDER BY average_fare_amount_per_mile DESC LIMIT 1
+   pickup_zip:int | average_fare_amount_per_mile:double
+   10011 | 5.201062727968659
+   **10011** has the highest average fare amount per mile: **5.2011**.
+? samples.nyctaxi.trips: fare per minute by hour
+   SELECT hour(tpep_pickup_datetime) AS hour, try_divide(SUM(fare_amount), SUM(timestampdiff(SECOND, tpep_pickup_datetime, tpep_dropoff_datetime) / 60)) AS average_fare_amount_per_minute FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY hour ORDER BY hour
+   hour:int | average_fare_amount_per_minute:double
+   0 | 0.930201030328853
+   1 | 0.901250361077869
+   2 | 0.9007153696076303
+   3 | 0.9207721459024157
+   4 | 0.9208288901057728
+   5 | 0.9297218155197657
+   6 | 0.8635368912032969
+   7 | 0.8780300473635821
+   ... 24 rows
+   The average fare amount per minute by hour goes from **0** to **23**. The highest value is **0.9302** (0), the lowest is **0.8635** (6).
+? samples.nyctaxi.trips: trips with the highest fare per mile
+   SELECT *, try_divide(fare_amount, trip_distance) AS fare_amount_per_mile FROM samples.nyctaxi.trips WHERE try_divide(fare_amount, trip_distance) IS NOT NULL ORDER BY try_divide(fare_amount, trip_distance) DESC LIMIT 10
+   tpep_pickup_datetime:timestamp | tpep_dropoff_datetime:timestamp | trip_distance:double | fare_amount:double | pickup_zip:int | dropoff_zip:int | fare_amount_per_mile:double
+   2016-02-03 05:42:39 | 2016-02-03 05:46:36 | 0.32 | 4.5 | 10171 | 10003 | 14.0625
+   2016-02-23 20:00:04 | 2016-02-23 20:03:53 | 0.32 | 4.5 | 10002 | 11201 | 14.0625
+   2016-01-16 23:44:45 | 2016-01-16 23:48:39 | 0.33 | 4.5 | 10001 | 10282 | 13.636363636363635
+   2016-02-01 05:12:20 | 2016-02-01 05:16:19 | 0.33 | 4.5 | 10011 | 10001 | 13.636363636363635
+   2016-01-03 14:44:44 | 2016-01-03 14:48:06 | 0.3 | 4.0 | 10021 | 10103 | 13.333333333333334
+   2016-01-08 19:11:49 | 2016-01-08 19:14:55 | 0.3 | 4.0 | 10282 | 10021 | 13.333333333333334
+   2016-01-09 05:16:40 | 2016-01-09 05:19:59 | 0.3 | 4.0 | 11422 | 11101 | 13.333333333333334
+   2016-01-12 23:55:24 | 2016-01-12 23:58:44 | 0.3 | 4.0 | 10016 | 11371 | 13.333333333333334
+   ... 10 rows
+   Here are **10** rows, sorted by fare amount per mile.
+? samples.nyctaxi.trips: average number of trips per hour of the day
+   SELECT hour(tpep_pickup_datetime) AS hour, ROUND(COUNT(*) / COUNT(DISTINCT to_date(tpep_pickup_datetime)), 2) AS average_per_day FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY hour ORDER BY hour
+   hour:int | average_per_day:double
+   0 | 1.78
+   1 | 1.58
+   2 | 1.62
+   3 | 1.71
+   4 | 1.44
+   5 | 1.77
+   6 | 1.73
+   7 | 2.13
+   ... 24 rows
+   The average number of trips per hour goes from **0** to **23**. The highest value is **4.25** (19), the lowest is **1.44** (4).
+? samples.nyctaxi.trips: distribution of the fare amount
+   SELECT floor(fare_amount / 2) * 2 AS fare_amount_from, COUNT(*) AS count FROM samples.nyctaxi.trips GROUP BY fare_amount_from ORDER BY fare_amount_from
+   fare_amount_from:bigint | count:bigint
+   4 | 325
+   6 | 650
+   8 | 542
+   10 | 390
+   12 | 284
+   14 | 180
+   16 | 140
+   18 | 127
+   ... 29 rows
+   The most frequent fare amount is **6 to 8**, with **650** trips. The values of the fare amount go from 4 to 74. About 80% of them lie between 4 and 22.
+   The fare amount is grouped in steps of 2.
+? samples.nyctaxi.trips: trips by distance
+   SELECT round(floor(trip_distance / 0.5) * 0.5, 1) AS trip_distance_from, COUNT(*) AS count FROM samples.nyctaxi.trips GROUP BY trip_distance_from ORDER BY trip_distance_from
+   trip_distance_from:decimal(22,1) | count:bigint
+   0.0 | 107
+   0.5 | 506
+   1.0 | 584
+   1.5 | 447
+   2.0 | 339
+   2.5 | 227
+   3.0 | 167
+   3.5 | 131
+   ... 32 rows
+   The most frequent trip distance is **1 to 1.5**, with **584** trips. The values of the trip distance go from 0 to 17.5. About 80% of them lie between 0.5 and 5.
+   The trip distance is grouped in steps of 0.5.
+? samples.bakehouse.media_customer_reviews: average number of reviews per month
+   SELECT ROUND(AVG(count), 2) AS average_reviews_per_month, MIN(count) AS lowest, MAX(count) AS highest, COUNT(*) AS months FROM ( SELECT date_trunc('MONTH', review_date) AS month, COUNT(*) AS count FROM samples.bakehouse.media_customer_reviews WHERE review_date IS NOT NULL GROUP BY month )
+   average_reviews_per_month:double | lowest:bigint | highest:bigint | months:bigint
+   204.0 | 204 | 204 | 1
+   There is only one month in the data, with **204** reviews.
+? samples.bakehouse.media_customer_reviews: average number of reviews per franchise
+   SELECT ROUND(AVG(count), 2) AS average_reviews_per_franchise, MIN(count) AS lowest, MAX(count) AS highest, COUNT(*) AS franchises FROM ( SELECT franchiseID, COUNT(*) AS count FROM samples.bakehouse.media_customer_reviews GROUP BY franchiseID )
+   average_reviews_per_franchise:double | lowest:bigint | highest:bigint | franchises:bigint
+   4.43 | 1 | 8 | 46
+   On average, there are **4.43** reviews per franchise (46 franchises). The lowest number is 1, the highest 8.
+? samples.bakehouse.sales_transactions: What is the total quantity?
+   SELECT SUM(quantity) AS total_quantity FROM samples.bakehouse.sales_transactions
+   total_quantity:bigint
+   21708
+   The total quantity is **21,708**.
+? samples.bakehouse.sales_transactions: total quantity for visa
+   SELECT SUM(quantity) AS total_quantity FROM samples.bakehouse.sales_transactions WHERE paymentMethod = 'visa'
+   total_quantity:bigint
+   7112
+   The total quantity is **7,112**.
+? samples.bakehouse.sales_transactions: revenue and number of transactions per day
+   SELECT to_date(dateTime) AS day, SUM(totalPrice) AS total_price, COUNT(*) AS count FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY day ORDER BY day
+   day:date | total_price:bigint | count:bigint
+   2024-05-01 | 4062 | 214
+   2024-05-02 | 3159 | 166
+   2024-05-03 | 3792 | 186
+   2024-05-04 | 3789 | 200
+   2024-05-05 | 4047 | 207
+   2024-05-06 | 3177 | 171
+   2024-05-07 | 4452 | 219
+   2024-05-08 | 3225 | 165
+   ... 17 rows
+   The total price per day goes from **2024-05-01** to **2024-05-17**. The highest value is **4,518** (2024-05-12), the lowest is **3,159** (2024-05-02). The highest number of sales transactions is **238** (2024-05-12).
+? samples.bakehouse.sales_transactions: min, max and average price per product
+   SELECT product, MIN(totalPrice) AS min_price, MAX(totalPrice) AS max_price, AVG(totalPrice) AS average_price FROM samples.bakehouse.sales_transactions GROUP BY product ORDER BY min_price DESC
+   product:string | min_price:bigint | max_price:bigint | average_price:double
+   Golden Gate Ginger | 3 | 36 | 19.68561872909699
+   Austin Almond Biscotti | 3 | 36 | 20.074148296593187
+   Tokyo Tidbits | 3 | 36 | 19.425113464447808
+   Outback Oatmeal | 3 | 36 | 18.93233082706767
+   Orchard Oasis | 3 | 36 | 19.728553137003843
+   Pearly Pies | 3 | 36 | 19.335734870317
+   The lowest total price is the same for all 6: **3**. The highest total price is the same everywhere: 36. The highest average total price is **20.0741** (Austin Almond Biscotti).
+? samples.bakehouse.sales_transactions: revenue, quantity and number of transactions per product
+   SELECT product, SUM(totalPrice) AS total_price, SUM(quantity) AS total_quantity, COUNT(*) AS count FROM samples.bakehouse.sales_transactions GROUP BY product ORDER BY total_price DESC
+   product:string | total_price:bigint | total_quantity:bigint | count:bigint
+   Orchard Oasis | 15408 | 5136 | 781
+   Pearly Pies | 13419 | 4473 | 694
+   Tokyo Tidbits | 12840 | 4280 | 661
+   Austin Almond Biscotti | 10017 | 3339 | 499
+   Outback Oatmeal | 7554 | 2518 | 399
+   Golden Gate Ginger | 5886 | 1962 | 299
+   **Orchard Oasis** has the highest total price: **15,408**. Pearly Pies follows with 13,419. Orchard Oasis also has the highest total quantity (5,136) and the highest number of sales transactions (781).
+? samples.bakehouse.sales_transactions: revenue and quantity for visa
+   SELECT SUM(totalPrice) AS total_price, SUM(quantity) AS total_quantity FROM samples.bakehouse.sales_transactions WHERE paymentMethod = 'visa'
+   total_price:bigint | total_quantity:bigint
+   21336 | 7112
+   The total price is **21,336**, the total quantity is **7,112**.
+? samples.bakehouse.sales_transactions: which product has the highest revenue and quantity
+   SELECT product, SUM(totalPrice) AS total_price, SUM(quantity) AS total_quantity FROM samples.bakehouse.sales_transactions WHERE product IS NOT NULL GROUP BY product ORDER BY total_price DESC LIMIT 1
+   product:string | total_price:bigint | total_quantity:bigint
+   Orchard Oasis | 15408 | 5136
+   **Orchard Oasis** has the highest total price: **15,408**. Next to it: the total quantity 5,136.
+? samples.bakehouse.sales_transactions: transactions per day and payment method
+   SELECT to_date(dateTime) AS day, paymentMethod, COUNT(*) AS count FROM samples.bakehouse.sales_transactions WHERE dateTime IS NOT NULL GROUP BY day, paymentMethod ORDER BY day, paymentMethod
+   day:date | paymentMethod:string | count:bigint
+   2024-05-01 | amex | 73
+   2024-05-01 | mastercard | 72
+   2024-05-01 | visa | 69
+   2024-05-02 | amex | 58
+   2024-05-02 | mastercard | 58
+   2024-05-02 | visa | 50
+   2024-05-03 | amex | 59
+   2024-05-03 | mastercard | 60
+   ... 51 rows
+   The number of transactions per day and payment method goes from **2024-05-01** to **2024-05-17**. The highest value is **86** (2024-05-05, amex), the lowest is **44** (2024-05-08, visa).
+? samples.bakehouse.sales_transactions: compare visa and amex by revenue
+   SELECT paymentMethod, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE paymentMethod IN ('visa', 'amex') GROUP BY paymentMethod ORDER BY total_price DESC
+   paymentMethod:string | total_price:bigint
+   amex | 22572
+   visa | 21336
+   **amex** has the highest total price: **22,572**. visa follows with 21,336.
+? samples.tpch.orders: total price per year and order priority
+   SELECT year(o_orderdate) AS year, o_orderpriority, SUM(o_totalprice) AS total_price FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY year, o_orderpriority ORDER BY year, o_orderpriority
+   year:int | o_orderpriority:string | total_price:decimal(28,2)
+   1992 | 1-URGENT | 3801287.94
+   1992 | 2-HIGH | 4218729.93
+   1992 | 3-MEDIUM | 4142990.99
+   1992 | 4-NOT SPECIFIED | 3790522.67
+   1992 | 5-LOW | 4609276.27
+   1993 | 1-URGENT | 3058501.64
+   1993 | 2-HIGH | 3578550.17
+   1993 | 3-MEDIUM | 4158755.79
+   ... 35 rows
+   The total price per year and order priority goes from **1992** to **1998**. The highest value is **4,848,335.34** (1994, 3-MEDIUM), the lowest is **1,452,649.96** (1998, 3-MEDIUM).
+? samples.tpch.orders: number of orders and customers per year
+   SELECT year(o_orderdate) AS year, COUNT(*) AS count, COUNT(DISTINCT o_custkey) AS distinct_customer_keys FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY year ORDER BY year
+   year:int | count:bigint | distinct_customer_keys:bigint
+   1992 | 237 | 163
+   1993 | 207 | 156
+   1994 | 224 | 158
+   1995 | 210 | 147
+   1996 | 245 | 169
+   1997 | 251 | 173
+   1998 | 126 | 105
+   The number of orders per year goes from **1992** to **1998**. The highest value is **251** (1997), the lowest is **126** (1998). The highest number of different customer keys is **173** (1997).
+? samples.tpch.orders: revenue per year and quarter
+   SELECT date_trunc('QUARTER', o_orderdate) AS quarter, SUM(o_totalprice) AS total_price FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY quarter ORDER BY quarter
+   quarter:timestamp | total_price:decimal(28,2)
+   1992-01-01 00:00:00 | 4468335.12
+   1992-04-01 00:00:00 | 4495841.56
+   1992-07-01 00:00:00 | 4805464.37
+   1992-10-01 00:00:00 | 6793166.75
+   1993-01-01 00:00:00 | 4216231.30
+   1993-04-01 00:00:00 | 4356930.61
+   1993-07-01 00:00:00 | 3819005.92
+   1993-10-01 00:00:00 | 4159068.95
+   ... 27 rows
+   The total price per quarter goes from **Q1 1992** to **Q3 1998**. The highest value is **6,793,166.75** (Q4 1992), the lowest is **1,432,131.76** (Q3 1998).
+? samples.nyctaxi.trips: number of trips by weekday and hour
+   SELECT hour(tpep_pickup_datetime) AS hour, date_format(tpep_pickup_datetime, 'EEEE') AS weekday, COUNT(*) AS count FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY hour, weekday ORDER BY hour, MIN(dayofweek(tpep_pickup_datetime))
+   hour:int | weekday:string | count:bigint
+   0 | Sunday | 4
+   0 | Monday | 9
+   0 | Tuesday | 11
+   0 | Wednesday | 14
+   0 | Thursday | 12
+   0 | Friday | 6
+   0 | Saturday | 15
+   1 | Sunday | 6
+   ... 168 rows
+   The number of trips per hour and weekday goes from **0** to **23**. The highest value is **46** (19, Sunday), the lowest is **2** (4, Wednesday).
+? samples.nyctaxi.trips: average fare and distance per hour
+   SELECT hour(tpep_pickup_datetime) AS hour, AVG(fare_amount) AS average_fare_amount, AVG(trip_distance) AS average_trip_distance FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY hour ORDER BY hour
+   hour:int | average_fare_amount:double | average_trip_distance:double
+   0 | 11.274647887323944 | 2.2932394366197184
+   1 | 11.555555555555555 | 2.353015873015872
+   2 | 10.992063492063492 | 2.1742857142857135
+   3 | 11.107142857142858 | 2.241714285714286
+   4 | 10.86734693877551 | 2.1714285714285713
+   5 | 10.026315789473685 | 1.9460526315789481
+   6 | 11.855263157894736 | 2.378815789473685
+   7 | 12.32843137254902 | 2.520980392156863
+   ... 24 rows
+   The average fare amount per hour goes from **0** to **23**. The highest value is **13.984** (10), the lowest is **10.0263** (5). The highest average trip distance is **2.985** (10).
+? cashflow_share.cashflow.cashflow: inflows and outflows per month in 2026
+   SELECT date_trunc('MONTH', PostingDate) AS month, SUM(GREATEST(AmountInCompanyCodeCurrency, 0)) AS total_inflow, SUM(GREATEST(-AmountInCompanyCodeCurrency, 0)) AS total_outflow FROM cashflow_share.cashflow.cashflow WHERE PostingDate >= '2026-01-01' AND PostingDate < '2027-01-01' GROUP BY month ORDER BY month
+   month:timestamp | total_inflow:decimal(33,2) | total_outflow:decimal(33,2)
+   2026-01-01 00:00:00 | 3957587387.57 | 2790792592.41
+   2026-02-01 00:00:00 | 4570693433.25 | 3492468072.80
+   2026-03-01 00:00:00 | 5387300670.33 | 3276281528.99
+   2026-04-01 00:00:00 | 4073660572.41 | 3263605150.92
+   2026-05-01 00:00:00 | 4957582532.44 | 3270780575.39
+   2026-06-01 00:00:00 | 5253960553.79 | 3370680937.92
+   2026-07-01 00:00:00 | 4829349413.69 | 3219068977.16
+   2026-08-01 00:00:00 | 4357822227.01 | 3119439841.43
+   ... 12 rows
+   The total inflow per month goes from **January 2026** to **December 2026**. The highest value is **5,387,300,670.33** (March 2026), the lowest is **2,373,600,026.29** (December 2026). The highest total outflow is **3,545,746,736.8** (November 2026).
+? samples.bakehouse.media_customer_reviews: average length of the reviews
+   SELECT AVG(LENGTH(review)) AS average_length FROM samples.bakehouse.media_customer_reviews
+   average_length:double
+   148.11764705882354
+   The average length of the review in characters is **148.1176**.
+? samples.bakehouse.media_customer_reviews: What is the longest review?
+   SELECT *, LENGTH(review) AS review_length FROM samples.bakehouse.media_customer_reviews WHERE LENGTH(review) IS NOT NULL ORDER BY LENGTH(review) DESC LIMIT 1
+   review:string | franchiseID:bigint | review_date:timestamp | new_id:int | review_length:int
+   The Austin Almond Biscotti is wonderful, warm and full of flavour. The team remembered my order from last week. The barista explained which cookies are vegan. The Austin Almond Biscotti tasted just as good. | 3000027 | 2024-05-22 18:00:00 | 93 | 206
+   This is the row.

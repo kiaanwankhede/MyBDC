@@ -737,5 +737,5 @@ publish|veröffentlichen|publicar|publier|pubblicare|publicar|प्रकाश
     for (let i = 0; i <= w.length; i++) { for (let k = 97; k < 123; k++) see(w.slice(0, i) + String.fromCharCode(k) + w.slice(i)); if (i < w.length) see(w.slice(0, i) + w.slice(i + 1)); if (i < w.length - 1) see(w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2)); }
     const T = [...C].filter(([c]) => c.length > 4).sort((a, b) => b[1] - a[1]); return T.length && (T.length < 2 || T[0][1] >= 3 * T[1][1]) ? T[0][0] : '';
   };
-  L.LN = LN;
+  L.LN = LN; L.knows = w => known(voc(), low(w)); // is this an English word that the model has seen (so hardly the name of a person)?
 })(typeof DXLM !== 'undefined' ? DXLM : require('./dbx-llm.js'));

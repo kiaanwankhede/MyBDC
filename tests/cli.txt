@@ -673,11 +673,13 @@ supplier_feedback.json
 === workspace files
 > databricks workspace list /
 ID                Type       Language  Path
+<id>  DIRECTORY            /.assistant
 <id>  DIRECTORY            /Project_Artifacts
 <id>  DIRECTORY            /Shared
 <id>  DIRECTORY            /Users
 > databricks workspace mkdirs $H/proj/sub; databricks workspace list $H
 ID                Type       Language  Path
+<id>  DIRECTORY            /Users/alex.archer@bestrun.example/.assistant
 <id>  DIRECTORY            /Users/alex.archer@bestrun.example/Drafts
 <id>  DIRECTORY            /Users/alex.archer@bestrun.example/proj
 > databricks workspace mkdirs $H/proj; databricks workspace get-status $H/proj
@@ -738,6 +740,7 @@ out/src/nb.py
 > databricks workspace delete $H/proj; databricks workspace delete $H/proj --recursive; databricks workspace list $H
 Error: Folder (/Users/alex.archer@bestrun.example/proj) is not empty
 ID                Type       Language  Path
+<id>  DIRECTORY            /Users/alex.archer@bestrun.example/.assistant
 <id>  DIRECTORY            /Users/alex.archer@bestrun.example/Drafts
 > mkdir s; cd s; echo 1 > one.txt; echo 2 > two.txt; databricks sync . $H/s; ls $H/s
 Action: PUT: one.txt, two.txt
