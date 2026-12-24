@@ -1520,6 +1520,122 @@ True
 BasicLinearModel          14.17
 SeasonalityMotif          15.41
 
+=== publish a data product with SAP's SDK
+--- job
+{"files": {}, "tasks": [{"task_key": "publish", "notebook_task": {"notebook_path": "/Workspace/Project_Artifacts/Publish Data Product"}}]}
+--- result
+SUCCESS
+publish, attempt 0: SUCCESS
+   Collecting sap-bdc-connect-sdk
+   Installing collected packages: sap-bdc-connect-sdk
+   Successfully installed sap-bdc-connect-sdk-1.1.21
+   Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+   SAP Business Data Cloud knows the share cash_flow_forecast_share
+   {
+     "kind": "entity",
+     "@EndUserText.label": "Net Cash Flow Forecast",
+     "doc": "Forecast of the cash flow for the next months, made by the model cash_flow_forecaster",
+     "elements": {
+       "date": {
+         "type": "cds.Date",
+         "@EndUserText.label": "Month",
+         "doc": "First day of the month",
+         "key": true
+       },
+       "value": {
+         "type": "cds.Double",
+         "@EndUserText.label": "Net Cash Flow in EUR",
+         "doc": "Expected net cash flow in EUR"
+       },
+       "lower": {
+         "type": "cds.Double",
+         "@EndUserText.label": "Lower Limit in EUR",
+         "doc": "Lower end of the range that holds the real value in 9 of 10 cases"
+       },
+       "upper": {
+         "type": "cds.Double",
+         "@EndUserText.label": "Upper Limit in EUR",
+         "doc": "Upper end of this range"
+       },
+       "created_at": {
+         "type": "cds.Timestamp",
+         "@EndUserText.label": "Created At",
+         "doc": "When the forecast was made"
+       }
+     }
+   }
+   SAP Business Data Cloud knows the schema now
+   Published. The catalog shows it after a short while
+--- cell
+%pip install sap-bdc-connect-sdk -q
+--- result
+ok
+Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+--- cell
+from bdc_connect_sdk.auth import BdcConnectClient, DatabricksClient
+from bdc_connect_sdk.exceptions import ApiException
+from bdc_connect_sdk.utils import csn_generator
+
+SHARE = "cash_flow_forecast_share"
+text = {"@openResourceDiscoveryV1": {"title": "Forecast", "shortDescription": "Forecast of the cash flow", "description": "Made by a model"}}
+
+
+def attempt(call):
+    try:
+        print("fine:", call())
+    except (ValueError, ApiException) as e:
+        print(type(e).__name__, str(e).strip().replace("\n", " | "))
+
+
+def bdc(recipient=None):
+    return BdcConnectClient(DatabricksClient(dbutils, recipient))
+
+
+with bdc() as client:
+    attempt(lambda: client.create_or_update_share(SHARE, text)["provider"])
+    attempt(lambda: client.publish_data_product(SHARE))
+attempt(lambda: BdcConnectClient(dbutils))
+attempt(lambda: bdc().create_or_update_share("no_share", text))
+attempt(lambda: bdc().create_or_update_share(SHARE, '{"@openResourceDiscoveryV1": {"title": "Forecast"}}'))
+attempt(lambda: bdc().create_or_update_share(SHARE, text, alias="cash_forecast"))
+attempt(lambda: bdc("somebody").publish_data_product(SHARE))
+--- result
+ok
+fine: {'type': 'FEDERATION', 'name': 'databricks'}
+ValueError This BdcConnectClient was used already. Create a new one for each request.
+ValueError BdcConnectClient needs a DatabricksClient.
+NotFoundException (404) | Reason: Not Found | HTTP response body: {"errorCode": 404, "message": "The share \"no_share\" does not exist in this metastore."}
+BadRequestException (400) | Reason: Bad Request | HTTP response body: {"errorCode": 400, "message": "\"shortDescription\" is missing in \"@openResourceDiscoveryV1\"."}
+ConflictException (409) | Reason: Conflict | HTTP response body: {"errorCode": 409, "message": "The share cash_flow_forecast_share is published already. Set the alias before the first time you publish it."}
+NotFoundException (404) | Reason: Not Found | HTTP response body: {"errorCode": 404, "message": "The recipient \"somebody\" does not exist in this metastore."}
+--- cell
+csn = csn_generator.generate_csn_template(SHARE)
+print(list(csn), list(csn["definitions"]))
+attempt(lambda: bdc().create_or_update_share_csn(SHARE, csn))
+csn["definitions"]["cash_flow.costs"] = csn["definitions"].pop("cash_flow.history")
+attempt(lambda: bdc().create_or_update_share_csn(SHARE, csn))
+--- result
+ok
+['csnInteropEffective', '$version', 'meta', 'definitions'] ['cash_flow', 'cash_flow.history', 'cash_flow.forecast']
+BadRequestException (400) | Reason: Bad Request | HTTP response body: {"errorCode": 400, "message": "The entity cash_flow.history has no key. Add a primary key to the table, or set \"key\": true for an element of the CSN."}
+BadRequestException (400) | Reason: Bad Request | HTTP response body: {"errorCode": 400, "message": "The CSN describes cash_flow.costs, but the share cash_flow_forecast_share has no such table. It has cash_flow.history and cash_flow.forecast."}
+--- cell
+%sql
+DROP SHARE cash_flow_forecast_share
+--- result
+err
+ERROR AnalysisException: [DELTA_SHARING_SECURABLE_DELETE_BLOCKED] Share cash_flow_forecast_share cannot be deleted because it is published as a data product in SAP Business Data Cloud. Unpublish the data product first. SQLSTATE: 55006; line 1 pos 0
+--- cell
+attempt(lambda: bdc().delete_share(SHARE))
+attempt(lambda: bdc().delete_share(SHARE))
+spark.sql(f"DROP SHARE {SHARE}")
+print([row.name for row in spark.sql("SHOW SHARES").collect()])
+--- result
+ok
+fine: None
+NotFoundException (404) | Reason: Not Found | HTTP response body: {"errorCode": 404, "message": "SAP Business Data Cloud does not know the share cash_flow_forecast_share."}
+['company_code_clustering_share']
+
 === the AI Gateway from a notebook
 --- cell
 %pip install databricks-mcp
@@ -2280,6 +2396,154 @@ Register the model as bestrun_ml.default.trip_fares
    = <time> WARNING mlflow.tracking._model_registry.fluent: Run with id <run> has no artifacts at artifact path 'model', registering model based on models:/<model> instead
    = 🔗 Created version '1' of model 'bestrun_ml.default.trip_fares': https://dbc-ec594ced-c4db.cloud.databricks.example/explore/data/models/bestrun_ml/default/trip_fares/version/1?o=2625772741951927
    = bestrun_ml.default.trip_fares, version 1
+
+=== a table as a data product, by Genie Code
+--- genie
+Publish bestrun_ml.procurement.supplier_contacts without personal data as a data product called "Suppliers"
+--- result
+> Publish bestrun_ml.procurement.supplier_contacts without personal data as a data product called "Suppliers"
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+**Suppliers** is published. SAP Business Data Cloud reads new data products at fixed intervals, so the catalog shows it in about 20 seconds. There you can put it into the cart and request it for another system, for example SAP Datasphere.
+
+- **Key**: `supplier`
+- **Personal data**: `contact_name`, `email`, `phone`, `street`, `iban` and `date_of_birth` are not shared. Other systems read the view `bestrun_ml.default.supplier_contacts_shared`
+- **Readers** see the current rows. Nothing has to be copied after you change the table
+- **After a change** of columns or texts, run the last three steps of the notebook again
+[cell 2, Install the SDK for SAP Business Data Cloud, new, ok]
+   %pip install sap-bdc-connect-sdk -q
+   = Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+[cell 3, new]
+   %md
+   ## Share
+
+   The share `supplier_contacts_share` contains what other systems can read. The recipient `sap-business-data-cloud` stands for SAP Business Data Cloud. `contact_name`, `email`, `phone`, `street`, `iban` and `date_of_birth` stay in this workspace.
+[cell 4, A view without personal data, new, ok]
+   %sql
+   CREATE VIEW bestrun_ml.default.supplier_contacts_shared COMMENT 'Contact persons of the suppliers (invented people), without personal data' AS
+   SELECT supplier, supplier_name, postal_code, city, country, language, updated_at
+   FROM bestrun_ml.procurement.supplier_contacts
+   = OK
+[cell 5, Create the share and let SAP Business Data Cloud read it, new, ok]
+   %sql
+   CREATE SHARE IF NOT EXISTS supplier_contacts_share COMMENT 'Contact persons of the suppliers (invented people)';
+   ALTER SHARE supplier_contacts_share ADD VIEW bestrun_ml.default.supplier_contacts_shared AS procurement.supplier_contacts;
+   GRANT SELECT ON SHARE supplier_contacts_share TO RECIPIENT `sap-business-data-cloud`;
+   SHOW ALL IN SHARE supplier_contacts_share
+   = TABLE name:string | type:string | shared_object:string | added_at:timestamp | added_by:string | comment:string | partitions:string
+   = procurement.supplier_contacts | VIEW | bestrun_ml.default.supplier_contacts_shared | <time> | alex.archer@bestrun.example | null | null
+[cell 6, new]
+   %md
+   ## Title and description
+[cell 7, Title and description, new, ok]
+   from bdc_connect_sdk.auth import BdcConnectClient, DatabricksClient
+
+   SHARE = "supplier_contacts_share"
+
+
+   def bdc():
+       """A new client: one client makes one request."""
+       return BdcConnectClient(DatabricksClient(dbutils))
+
+
+   response = bdc().create_or_update_share(SHARE, {
+       "@openResourceDiscoveryV1": {
+           "title": "Suppliers",
+           "shortDescription": "Contact persons of the suppliers (invented people)",
+           "description": """- **Supplier Contacts**: Contact persons of the suppliers (invented people). One row per supplier, with Supplier Name, Postal Code, City, Country and 2 more.
+
+   The data comes from Unity Catalog in SAP Databricks (bestrun_ml.procurement.supplier_contacts). Readers always see the current rows.""",
+       }
+   })
+   print("SAP Business Data Cloud knows the share", response["name"])
+   = SAP Business Data Cloud knows the share supplier_contacts_share
+[cell 8, new]
+   %md
+   ## Schema
+
+   The SDK writes a first version from the tables: labels from the names, descriptions from the comments. Change a label here when business users know another word.
+
+   - `procurement.supplier_contacts`: the primary key is `supplier`
+[cell 9, Labels, types and the key of every table, new, ok]
+   from bdc_connect_sdk.utils import csn_generator
+
+   KEYS = {
+       "procurement.supplier_contacts": ["supplier"],
+   }
+
+   csn = csn_generator.generate_csn_template(SHARE)
+   for table, columns in KEYS.items():
+       for column in columns:
+           element = csn["definitions"][table]["elements"][column]
+           if element["type"] == "cds.LargeString":
+               element.update({"type": "cds.String", "length": 255})  # a key needs a limited length
+           element["key"] = True
+
+   bdc().create_or_update_share_csn(SHARE, csn)
+   for table in KEYS:
+       print(table)
+       for column, element in csn["definitions"][table]["elements"].items():
+           print(f"  {column:<24} {element['type']:<16} {element['@EndUserText.label']}{' (key)' if element.get('key') else ''}")
+   = procurement.supplier_contacts
+   =   supplier                 cds.String       Supplier (key)
+   =   supplier_name            cds.LargeString  Supplier Name
+   =   postal_code              cds.LargeString  Postal Code
+   =   city                     cds.LargeString  City
+   =   country                  cds.LargeString  Country
+   =   language                 cds.LargeString  Language
+   =   updated_at               cds.Timestamp    Updated At
+[cell 10, new]
+   %md
+   ## Publish
+[cell 11, Put it into the catalog, new, ok]
+   bdc().publish_data_product(SHARE)
+   print("Published")
+   = Published
+--- genie
+Which tables are in the data product Suppliers?
+--- result
+> Which tables are in the data product Suppliers?
+**Suppliers** is a data product of this SAP Databricks. Contact persons of the suppliers (invented people).
+
+- View `bestrun_ml.default.supplier_contacts_shared`, shared as `procurement.supplier_contacts`, key `supplier`
+- Share `supplier_contacts_share`, ORD ID `sap.databricks:dataProduct:supplier_contacts_share:v1`
+- Published on <day> by Alex Archer
+- No other system has an agreement for it yet
+--- cell
+from bdc_connect_sdk.utils import csn_generator
+csn = csn_generator.generate_csn_template("supplier_contacts_share")
+print({name: e["type"] for name, e in csn["definitions"]["procurement.supplier_contacts"]["elements"].items()})
+--- result
+ok
+{'supplier': 'cds.LargeString', 'supplier_name': 'cds.LargeString', 'postal_code': 'cds.LargeString', 'city': 'cds.LargeString', 'country': 'cds.LargeString', 'language': 'cds.LargeString', 'updated_at': 'cds.Timestamp'}
+--- genie
+Unpublish the data product
+--- result
+> Unpublish the data product
+(Run 1 cell: ok)
+(Run 1 cell: ok)
+**Suppliers** is not in the catalog of SAP Business Data Cloud any more. The share `supplier_contacts_share` and its tables are still here. You can publish it again at any time.
+[cell 12, Install the SDK for SAP Business Data Cloud, new, ok]
+   %pip install sap-bdc-connect-sdk -q
+   = Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+[cell 13, Take the data product back, new, ok]
+   from bdc_connect_sdk.auth import BdcConnectClient, DatabricksClient
+
+   SHARE = "supplier_contacts_share"
+
+
+   def bdc():
+       """A new client: one client makes one request."""
+       return BdcConnectClient(DatabricksClient(dbutils))
+
+
+   bdc().delete_share(SHARE)
+   print("Unpublished")
+   = Unpublished
 
 === an assistant over documents, by Genie Code
 --- genie

@@ -138,6 +138,7 @@
     let L; try { L = DXL.split(sql).map(s => DXL.parse(s.sql)); } catch (e) { return ''; } const t = lc(words(A)); const nm = p => (p || []).join('.');
     for (const x of L) {
       const k = x.s || (x.q ? 'read' : ''); if (x.s === 'explain' || ['show', 'desc', 'use', 'setvar', 'declare', 'set'].includes(k)) continue; const p = x.name || (x.on && x.on.name) || []; const kind = lc(x.k || (x.on && x.on.k) || 'table');
+      if (A.pub && kind === 'share' && ['create', 'alter', 'grant'].includes(k) && lc(p[0]) === lc(A.pub)) continue; // a data product needs a share
       if (k === 'drop') {
         if (kind === 'catalog') return `It would delete the whole catalog ${nm(p)} with everything in it. Auto-approve never runs that.`; if (!named(A, p) || !VERB.drop.test(t)) return `It would delete the ${kind} ${nm(p)}, which you did not ask for.`;
         if (x.cascade && !/\bcascade\b|everything|with all|including|all (?:tables|objects)|mit allem/.test(t)) return `CASCADE also deletes every object in the ${kind} ${nm(p)}. You asked only for the ${kind} itself.`; continue;

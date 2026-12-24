@@ -354,19 +354,34 @@ Share data with others
 3. Choose or create a **recipient** and grant the share.
 
 To send results back to SAP Business Data Cloud, share them with the recipient \`sap-business-data-cloud\` and publish them as a data product.
-# bdc-in | s:share-data, s:read-share | explore:Open the Catalog | sap data product products business data cloud s/4hana datasphere bring get use
+# bdc-in | s:share-data, s:read-share | explore:Open the Catalog | sap data product products business data cloud s/4hana bring get use mount
 Use SAP data products
 1. In the cockpit of SAP Business Data Cloud, open a data product and share it with this workspace.
 2. In SAP Databricks it appears under *OpenSharing* as shared with you. Click **Mount to catalog**.
 3. The tables are now in a read-only catalog, for example \`cashflow_share\`, and can be used like all others.
 
 Nothing is copied: the data stays in SAP and is always up to date.
-# bdc-out | s:publish-data-bdc | explore/sharing:Open OpenSharing | publish data product back bdc sdk csn ord own result sap
+# bdc-out | s:publish-data-bdc | explore/sharing:Open OpenSharing | publish data product products back business cloud bdc sdk csn ord own result sap unpublish
 Publish an own data product to SAP Business Data Cloud
+The quickest way is to ask me: *Publish @table as a data product*. I write a notebook with all steps and run it. By hand:
 1. Write the result to a table and add it to a **share**.
 2. Grant the share to the recipient \`sap-business-data-cloud\`.
-3. In a notebook install \`sap-bdc-connect-sdk\` and describe the share with its **CSN** (columns and meaning) and its title.
-4. Publish it. The data product appears in the catalog of SAP Business Data Cloud and can be used in SAP Datasphere.
+3. In a notebook install SAP's SDK with \`%pip install sap-bdc-connect-sdk\`. \`create_or_update_share\` sends the title and the descriptions, \`create_or_update_share_csn\` sends the columns with their labels (CSN).
+4. \`publish_data_product\` puts it into the catalog of SAP Business Data Cloud, \`delete_share\` takes it back.
+
+- Every table needs a **key**: a primary key in Unity Catalog, or a column with \`"key": True\` in the CSN.
+- Create a new \`BdcConnectClient\` for each call, because one client makes one request.
+- The notebook *Publish Data Product* in the folder *Project_Artifacts* is a complete example.
+# bdc-use | s:publish-data-bdc | #/bdc/catalog?c=dp:Open the catalog of SAP Business Data Cloud | datasphere analytics cloud consume use published own data product other another system request cart install agreement sap business
+Use a data product in SAP Datasphere or in another system
+This happens in the cockpit of SAP Business Data Cloud, not in SAP Databricks:
+1. Open **Catalog & Marketplace > Search** and choose the data product. A new one is visible shortly after it was published.
+2. Click **Add to Cart** and choose the target system, for example SAP Datasphere. Then open the cart and click **Proceed**.
+3. Choose the space, write why you need the data and send the request.
+4. An administrator approves it under **Governance > Access Management**.
+5. Under **Data Product Access** open the agreement and click **Install Data Product**. The tables are in the space after a short time.
+
+The data stays in Unity Catalog. SAP Datasphere reads the current rows through the share.
 # extern | s:external-data, s:external-locations | explore/external:Open External data | external location s3 azure storage bucket credential connect cloud data source
 Connect cloud storage
 1. Open *Catalog > External data > Credentials* and create a **credential** with a role of your cloud account.

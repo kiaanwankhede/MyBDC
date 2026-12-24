@@ -39,7 +39,8 @@ const DP_ENT = {
 };
 const COL_TYPE = c => /^TSNE/.test(c) ? 'Decimal(38, 18)' : c === 'labels' ? 'Integer64' : c === 'NumberOfEntries' ? 'Integer' : /LongText|CaseText|ReasonText/.test(c) ? 'String(1000)' : /Unit$/.test(c) ? 'String(3)' : /Amount|Salary|Weight|Quantity|Score|TSNE|FTE/.test(c) ? 'Decimal(23, 2)' : /Date$|^Date/.test(c) ? 'Date' : /^Is|IsBlocked/.test(c) ? 'Boolean' : /Cluster$|Decimals/.test(c) ? 'Integer' : /Name|Text|Description|Title/.test(c) ? 'String(80)' : /Currency|Language|Country/.test(c) ? 'String(5)' : 'String(10)';
 const colLabel = c => dpLabel(c.replace(/_/g, ' ')).replace(/ID$/, ' ID').replace(/\s+/g, ' ');
-const entsOf = n => { const m = DP_ENT[n] || { [n]: `*${n} ${n}Type CompanyCode CreationDate LastChangeDate CreatedByUser!`, [n + 'Text']: `*${n} *Language ${n}Name` };
+// entsOf.more knows the data products that SAP Databricks published (js/dbx-bdc.js)
+const entsOf = n => { const own = entsOf.more && entsOf.more(n); if (own) return own; const m = DP_ENT[n] || { [n]: `*${n} ${n}Type CompanyCode CreationDate LastChangeDate CreatedByUser!`, [n + 'Text']: `*${n} *Language ${n}Name` };
   return Object.entries(m).map(([e, cols]) => ({ n: e, label: colLabel(e), cols: cols.split(' ').map(c => ({ key: c[0] === '*', sens: c.endsWith('!!'), pers: c.endsWith('!'), n: c.replace(/[*!]/g, '') })).map(c => ({ ...c, label: colLabel(c.n), type: COL_TYPE(c.n) })) })); };
 const LOB = p => ({ Finance: 'Finance', Sales: 'Sales', 'Human Resources': 'Human Resources' }[p.cat] || { src: 'Sourcing and Procurement', sup: 'Supply Chain', man: 'Manufacturing', ast: 'Asset Management', rnd: 'R&D / Engineering', ser: 'Service', ret: 'Sales' }[p.key.split('-')[0]] || 'Cross-Topic');
 /* data products made inside the formation (not by an SAP source system) */

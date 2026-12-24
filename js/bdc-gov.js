@@ -7,7 +7,7 @@ const Acc = {
   isAgr: r => ['Current', 'Expired', 'Ended'].includes(Acc.st(r)),
   who: id => { const u = S.users.find(x => x.id === id); return u ? u.name : id; },
   get: id => S.acc.find(r => r.id === id),
-  dpName: r => { const x = r.dp.split('@'); const o = OWN_DPS.find(d => d.n === x[0]); return o ? o.label : dpLabel(x[0]); },
+  dpName: r => r.dpn || Cat.nameOf(r.dp.split('@')[0]), // dpn: the last name of a data product that is no longer published
   ic(r) { const s = this.st(r); return `<span class="ostatus ${{ Current: 'ok', 'Awaiting Approval': 'warn', Rejected: 'err', Expired: 'warn' }[s] || ''}"><ui5-icon name="${{ Current: 'sys-enter-2', 'Awaiting Approval': 'pending', Rejected: 'error', Expired: 'alert', Ended: 'cancel' }[s]}"></ui5-icon>${s}</span>`; },
   add: (r, t, c, by) => r.act.unshift({ by: by || S.me.id, t, at: now(), c: c || '' }),
   approve(r, c, by) { r.status = 'Current'; r.start = now(); this.add(r, 'approved the access request.', c, by); if (by !== 'System') B.log('Approve access request', this.dpName(r), r.id); if ((S.set || {}).nDec !== false) B.note('Access request approved', `${this.dpName(r)}: you can install the data product to ${r.loc}.`, 'Low', '#/bdc/access?tab=agr&id=' + r.id); },

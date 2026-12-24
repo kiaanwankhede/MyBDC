@@ -445,7 +445,98 @@ JOIN last_month USING (Period)
 WHERE abs(ActualAmount / PlannedAmount - 1) * 100 > :tolerance
 ORDER BY abs(deviation_percent) DESC`);
 
-  DX.samNb = { CASH, CLUSTER, PLAN, FORECAST }; DX.SAM.fcst = { k: 'NOTEBOOK', n: 'Cash Flow Forecast', id: '2817394405126793' };
+  /* ---------- a data product for SAP Business Data Cloud ---------- */
+  const PUBLISH = src('python', md(`# Publish a data product
+
+The forecast is useful for more people than the users of this workspace. This notebook publishes it as a **data product**. It then stands in the catalog of SAP Business Data Cloud, and other systems can request it, for example SAP Datasphere.
+
+1. A **share** says which tables can be read from outside.
+2. A **description** says what the data product is good for.
+3. A **schema** says what the columns mean.
+4. **Publishing** puts everything into the catalog.
+
+The data stays in this workspace. Readers in other systems see the current rows, nothing is copied.
+
+**You need:** a formation of SAP Business Data Cloud that contains this SAP Databricks system, and the right to create shares.`), `
+# DBTITLE 1,Install the SDK for SAP Business Data Cloud
+%pip install sap-bdc-connect-sdk
+%restart_python`, `
+# DBTITLE 1,Settings
+SHARE = "cash_flow_forecast_share"
+RECIPIENT = "sap-business-data-cloud"  # stands for SAP Business Data Cloud, every workspace has it
+TABLES = {  # name in the data product: table in this workspace
+    "cash_flow.history": "bestrun_ml.cash_flow.prepared_cash_flow_time_series",
+    "cash_flow.forecast": "bestrun_ml.cash_flow.cash_flow_forecast",
+}`, md(`## Step 1: Share
+
+A share is an object of Unity Catalog. Everything below works in Catalog Explorer as well: open a table and choose **Share**.`), `
+spark.sql(f"CREATE SHARE IF NOT EXISTS {SHARE} COMMENT 'Net cash flow per month: history and forecast'")
+
+shared = {row.name for row in spark.sql(f"SHOW ALL IN SHARE {SHARE}").collect()}
+for name, table in TABLES.items():
+    if name not in shared:
+        spark.sql(f"ALTER SHARE {SHARE} ADD TABLE {table} AS {name}")
+
+spark.sql(f"GRANT SELECT ON SHARE {SHARE} TO RECIPIENT \`{RECIPIENT}\`")
+display(spark.sql(f"SHOW ALL IN SHARE {SHARE}"))`, md(`## Step 2: Description
+
+The SDK talks to SAP Business Data Cloud. A client makes one request only, so the function \`bdc()\` below creates a new one each time.
+
+Title and descriptions follow the standard *Open Resource Discovery* (ORD). The long description may use Markdown.`), `
+from bdc_connect_sdk.auth import BdcConnectClient, DatabricksClient
+
+
+def bdc():
+    return BdcConnectClient(DatabricksClient(dbutils, RECIPIENT))
+
+
+response = bdc().create_or_update_share(SHARE, {
+    "@openResourceDiscoveryV1": {
+        "title": "Net Cash Flow with Forecast",
+        "shortDescription": "Net cash flow per month in EUR with a forecast for the next three months",
+        "description": """Shows how much cash came in or went out per month, and what a time series model expects for the next months.
+
+- **History**: one row per month, made from the data product Cash Flow of SAP S/4HANA
+- **Forecast**: expected value with a lower and an upper limit, made by the model *cash_flow_forecaster*
+
+All amounts are in EUR and contain all company codes.""",
+    }
+})
+print("SAP Business Data Cloud knows the share", response["name"])`, md(`## Step 3: Schema
+
+*Core Schema Notation* (CSN) describes tables and columns in a way that all SAP products understand. The SDK writes a first version from the tables of the share. Two things are worth adding:
+
+- **Labels**, because business users read them instead of the column names.
+- A **key** for every table. SAP Business Data Cloud needs it, and these two tables have no primary key in Unity Catalog.`), `
+import json
+from bdc_connect_sdk.utils import csn_generator
+
+LABELS = {"date": "Month", "value": "Net Cash Flow in EUR", "lower": "Lower Limit in EUR", "upper": "Upper Limit in EUR"}
+
+csn = csn_generator.generate_csn_template(SHARE)
+for name in TABLES:
+    entity = csn["definitions"][name]
+    entity["elements"]["date"]["key"] = True  # one row per month
+    for column, element in entity["elements"].items():
+        element["@EndUserText.label"] = LABELS.get(column, element["@EndUserText.label"])
+
+csn["definitions"]["cash_flow.history"]["@EndUserText.label"] = "Net Cash Flow per Month"
+csn["definitions"]["cash_flow.forecast"]["@EndUserText.label"] = "Net Cash Flow Forecast"
+print(json.dumps(csn["definitions"]["cash_flow.forecast"], indent=2))`, `
+bdc().create_or_update_share_csn(SHARE, csn)
+print("SAP Business Data Cloud knows the schema now")`, md('## Step 4: Publish'), `
+bdc().publish_data_product(SHARE)
+print("Published. The catalog shows it after a short while")`, md(`SAP Business Data Cloud reads new data products at fixed intervals. Here it takes about 20 seconds, in reality often longer.
+
+Then open [Data Products in the catalog](#/bdc/catalog?c=dp) and search for *Net Cash Flow with Forecast*. There you can see the description and the columns, put the data product into the cart and request it for another system.
+
+After a change of the title, the texts or the tables, run the steps from 2 on again.`), `
+# DBTITLE 1,Take the data product back (remove the first line to run this cell)
+%skip
+bdc().delete_share(SHARE)
+print("Unpublished. The share itself is still in Unity Catalog")`);
+
+  DX.samNb = { CASH, CLUSTER, PLAN, FORECAST, PUBLISH }; DX.SAM.fcst = { k: 'NOTEBOOK', n: 'Cash Flow Forecast', id: '2817394405126793' }; DX.SAM.pub = { k: 'NOTEBOOK', n: 'Publish Data Product', id: '2817394405126814' };
   const kit = w => {
     const D = DX.SAM; const at = d => new Date(Date.now() - d * 864e5).toISOString(); const who = n => { const u = DX.accOf(w).users.find(x => x.mail.startsWith(n)); return u ? u.mail : S.me.email; };
     const folder = (key, n, own, acl, d) => { const id = OB.sid(w, key); return OB.all(w)[id] || OB.mk(w, 'folder', { id, n, p: '0', own, by: own, at: at(d), upd: at(d), acl }); };
@@ -458,4 +549,5 @@ ORDER BY abs(deviation_percent) DESC`);
     if (w.name === 'bestrun-finance') { const f = folder('Cost_Planning', 'Cost_Planning', who('dana'), [{ who: 'users', l: 'RUN' }], 90); mk('plan', PLAN, f.id, who('dana'), 88, 4, { prm: [{ n: 'tolerance', l: '', w: 'text', t: 'DECIMAL', v: '20', d: '20', opts: [] }] }); }
   });
   OB.seed('notebook-forecast', w => { if (!w.sample || w.name !== 'bestrun-ml') return; const { mk, project } = kit(w); mk('fcst', FORECAST, project(), S.me.email, 70, 11); });
+  OB.seed('notebook-publish', w => { if (!w.sample || w.name !== 'bestrun-ml') return; const { mk, project } = kit(w); mk('pub', PUBLISH, project(), S.me.email, 9, 9); });
 })();
