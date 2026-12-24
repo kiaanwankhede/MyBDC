@@ -1488,6 +1488,38 @@ policies, attempt 0: SUCCESS
    relevance_to_query/mean 1.0
    retrieval_groundedness/mean 1.0
 
+=== the sample model that forecasts the cash flow
+--- cell
+%pip install autots==1.0.5 -q
+--- result
+ok
+Note: you may need to restart the kernel using %restart_python or dbutils.library.restartPython() to use updated packages.
+--- cell
+import mlflow, pandas as pd
+MODEL = "bestrun_ml.cash_flow.cash_flow_forecaster"
+model = mlflow.pyfunc.load_model(f"models:/{MODEL}@champion")
+forecast = model.predict(pd.DataFrame({"months": [3]}))
+print(forecast.assign(value=forecast.value.round(-3)).to_string(index=False))
+--- result
+ok
+VARIABLES forecast: DataFrame [date: datetime64[ns], value: float64, lower: float64, upper: float64]
+      date      value       lower       upper
+2027-01-01 24071000.0 20021323.51 27221969.90
+2027-02-01 25184000.0 21545620.56 29002981.51
+2027-03-01 24345000.0 20967905.01 28591014.80
+--- cell
+saved = spark.table("bestrun_ml.cash_flow.cash_flow_forecast").orderBy("date").toPandas()
+print((abs(saved.value - forecast.value) < 1).all())
+found = mlflow.search_runs(experiment_names=["/Users/alex.archer@bestrun.example/Time Series"], order_by=["start_time"])[["params.model", "metrics.smape"]]
+print(found.round(2).to_string(index=False))
+--- result
+ok
+VARIABLES saved: DataFrame [date: object, value: float64, lower: float64, upper: float64, created_at: datetime64[ns]]; found: DataFrame [params.model: object, metrics.smape: float64]
+True
+    params.model  metrics.smape
+BasicLinearModel          14.17
+SeasonalityMotif          15.41
+
 === the AI Gateway from a notebook
 --- cell
 %pip install databricks-mcp

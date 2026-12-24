@@ -12,7 +12,7 @@
 <body data-ui5-compact-size>
 <div id="app"></div>
 <noscript>MyBDC needs JavaScript.</noscript>
-<script>const STAMP = {"vendor/cm.js":"74b6b351","vendor/term.js":"8f5425b4","vendor/doc.js":"7b6d08ab","js/dbx-job-out.js":"548cc565","js/dbx-maps.js":"b1a6dc99","js/dbx-pyw.js":"8ccf1a0f","js/dbx-llm.js":"8b9fe121","js/dbx-llm-kb.js":"2bfda5bb","js/dbx-llm-tr.js":"ef4c28a7","js/dbx-llm-chat.js":"f84bb95e","js/dbx-llm-sql.js":"145cfd09","js/dbx-llm-judge.js":"c7ee574d","js/dbx-gc-kb.js":"01dda64f","js/dbx-gc-fix.js":"b0201f82","js/dbx-gc-fixpy.js":"c43f15e9","js/dbx-gc-conv.js":"88fcb8f3","js/dbx-gc-code.js":"457d2c20","js/dbx-gc-doc.js":"d0607c77","js/dbx-gc-lib.js":"6bc80ff0","js/dbx-gc-next.js":"4f6e3b39","js/dbx-gc-nextpy.js":"be7c1986","js/dbx-gc-ds.js":"b207cf72","js/dbx-gc-ds2.js":"e421eed7","js/dbx-gc-ds3.js":"dcd02cac","js/dbx-gc-skmk.js":"2fa412ee","py":"2e00737a","vendor/py-mlflow.zip":"f1a8fe19","vendor/py-dbsdk.zip":"6ebaecd0"};</script>
+<script>const STAMP = {"vendor/cm.js":"74b6b351","vendor/term.js":"8f5425b4","vendor/doc.js":"7b6d08ab","js/dbx-job-out.js":"548cc565","js/dbx-ml-rec.js":"7f134cdc","js/dbx-maps.js":"b1a6dc99","js/dbx-pyw.js":"bbb29c3a","js/dbx-llm.js":"8b9fe121","js/dbx-llm-kb.js":"2bfda5bb","js/dbx-llm-tr.js":"ef4c28a7","js/dbx-llm-chat.js":"f84bb95e","js/dbx-llm-sql.js":"145cfd09","js/dbx-llm-judge.js":"c7ee574d","js/dbx-gc-kb.js":"01dda64f","js/dbx-gc-fix.js":"b0201f82","js/dbx-gc-fixpy.js":"c43f15e9","js/dbx-gc-conv.js":"88fcb8f3","js/dbx-gc-code.js":"457d2c20","js/dbx-gc-doc.js":"d0607c77","js/dbx-gc-lib.js":"6bc80ff0","js/dbx-gc-next.js":"4f6e3b39","js/dbx-gc-nextpy.js":"be7c1986","js/dbx-gc-ds.js":"37d270a4","js/dbx-gc-ds2.js":"e421eed7","js/dbx-gc-ds3.js":"dcd02cac","js/dbx-gc-skmk.js":"2fa412ee","py":"2e00737a","vendor/py-mlflow.zip":"f1a8fe19","vendor/py-dbsdk.zip":"6ebaecd0"};</script>
 <script src="vendor/ui5.js?v=dfd551ad"></script>
 <script src="js/core.js?v=8d0466d3"></script>
 <script src="js/fiori.js?v=e5877a5a"></script>
@@ -100,7 +100,7 @@
 <script src="js/dbx-nb-ui.js?v=5b025be7"></script>
 <script src="js/dbx-wf.js?v=31e8ef7c"></script>
 <script src="js/dbx-nbio.js?v=3bd32a61"></script>
-<script src="js/dbx-nbs.js?v=d0b653f4"></script>
+<script src="js/dbx-nbs.js?v=1176c274"></script>
 <script src="js/dbx-sh.js?v=726fd777"></script>
 <script src="js/dbx-qfile.js?v=e94a4645"></script>
 <script src="js/dbx-git.js?v=ed43ffbf"></script>
@@ -116,7 +116,7 @@
 <script src="js/dbx-grep.js?v=fde81d5f"></script>
 <script src="js/gitsite.js?v=23e5bae7"></script>
 <script src="js/dbx-py.js?v=a6efe992"></script>
-<script src="js/dbx-api.js?v=d3b9744d"></script>
+<script src="js/dbx-api.js?v=0b6c70a2"></script>
 <script src="js/dbx-api-ws.js?v=dcb85c23"></script>
 <script src="js/dbx-cli.js?v=bbcb0405"></script>
 <script src="js/dbx-tty.js?v=c643018e"></script>
@@ -137,7 +137,7 @@
 <script src="js/yaml-lite.js?v=adaff364"></script>
 <script src="js/dbx-job-code.js?v=1a4aa970"></script>
 <script src="js/dbx-job-sys.js?v=b81416b7"></script>
-<script src="js/dbx-ml.js?v=64cf7c3d"></script>
+<script src="js/dbx-ml.js?v=9ebf4d8a"></script>
 <script src="js/dbx-ml-ui.js?v=e539977a"></script>
 <script src="js/dbx-ml-ch.js?v=1a3d1a24"></script>
 <script src="js/dbx-ml-run.js?v=fa014e27"></script>
@@ -149,7 +149,7 @@
 <script src="js/dbx-api-srv.js?v=957c4d8b"></script>
 <script src="js/dbx-srv-ui.js?v=e83523b3"></script>
 <script src="js/dbx-fm-ui.js?v=6d2b480d"></script>
-<script src="js/dbx-aifn.js?v=1b85dbda"></script>
+<script src="js/dbx-aifn.js?v=585cc62e"></script>
 <script src="js/dbx-ai.js?v=a12b475c"></script>
 <script src="js/dbx-tool.js?v=5643ddb5"></script>
 <script src="js/dbx-api-ai.js?v=c1cf83bb"></script>
@@ -165,6 +165,7 @@
 <script src="js/dbx-play.js?v=cf066645"></script>
 <script src="js/dbx-agent.js?v=9b6d7031"></script>
 <script src="js/dbx-vs-sam.js?v=306cc93d"></script>
+<script src="js/dbx-ml-sam.js?v=249c92c4"></script>
 <script src="js/dbx-vs-tool.js?v=48ef24a1"></script>
 <script src="js/dbx-doc.js?v=01b148b9"></script>
 <script src="js/dbx-agents.js?v=a58de259"></script>
@@ -175,7 +176,7 @@
 <script src="js/dbx-api-agents.js?v=57bd9bc5"></script>
 <script src="js/dbx-api-aif.js?v=d14812a6"></script>
 <script src="js/dbx-agents-sui.js?v=6dab4a63"></script>
-<script src="js/dbx-agents-sam.js?v=f21d73f6"></script>
+<script src="js/dbx-agents-sam.js?v=a41a79e8"></script>
 <script src="js/dbx-gw-ui.js?v=04600596"></script>
 <script src="js/dbx-gw-add.js?v=46019899"></script>
 <script src="js/dbx-gw-polui.js?v=ac55c121"></script>
@@ -205,6 +206,7 @@
 <script src="js/dbx-gc-sched.js?v=bba67fb5"></script>
 <script src="js/dbx-gc-task.js?v=71e206c5"></script>
 <script src="js/dbx-gc-watch.js?v=cbb55a82"></script>
+<script src="js/dbx-gc-mdl.js?v=4cd902c1"></script>
 <script src="js/dbx-gc-btw.js?v=6ae172b0"></script>
 <script src="js/dbx-gc-page.js?v=afcebe90"></script>
 <script src="js/dbx-feat.js?v=94c85452"></script>

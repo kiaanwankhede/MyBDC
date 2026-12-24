@@ -40,8 +40,17 @@
   ML.wipe = (w, id) => { CX.delete(String(id)); ['mr:', 'mh:', 'mm:', 'f:ml/'].forEach(p => DX.store.drop(`${p}${id}/`)); if (w.ml) delete w.ml.x[id]; };
 
   /* ---------- runs and logged models in the browser store ---------- */
+  // the runs of the sample experiment (js/dbx-ml-sam.js) come from a file and go into the store once, before anything else is read from it
+  const FULL = 'ml-sample'; let fill = null; ML.fill = () => {
+    if (fill && fill.b === S.born) return fill.p; if (!ML.SAM || !DX.allWs().some(z => z.w.ml && z.w.ml.x[ML.SAM.e])) return Promise.resolve();
+    const job = fill = { b: S.born, p: (async () => {
+      if (await DX.store.load(FULL)) return; if (!ML.rec) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = hashed('js/dbx-ml-rec.js'); s.onload = ok; s.onerror = () => no(new Error('The sample runs could not be loaded.')); document.head.append(s); });
+      const { e, F, L } = ML.rec; const enc = new TextEncoder(); const files = F.map(x => typeof x === 'string' ? enc.encode(x) : DXF.unb64(x.b)); const put = (k, v) => DX.store.put(k, v); const copy = x => JSON.parse(JSON.stringify(x));
+      await Promise.all(L.flatMap(({ r, h, m, f }, i) => [put(`mr:${e}/${r.id}`, copy(r)), put(`mh:${e}/${r.id}`, copy(h)), put(`mm:${e}/${m.id}`, copy(m)), ...Object.entries(f).flatMap(([p, n]) => [put(`f:ml/${e}/${m.id}/${p}`, files[n]), put(`f:mv/${ML.SAM.mid}/${i + 1}/${p}`, files[n])])])); await put(FULL, 1);
+    })().catch(x => { console.error(x); if (fill === job) fill = null; }) }; return job.p;
+  };
   const CX = new Map(); const box = id => { let b = CX.get(id); if (!b) CX.set(id, b = { runs: new Map(), mods: new Map(), ok: false, p: null, n: 0 }); return b; };
-  const open = ML.open = id => { id = String(id); const b = box(id); if (b.ok) return Promise.resolve(b); if (!b.p) b.p = Promise.all([DX.store.many(`mr:${id}/`), DX.store.many(`mm:${id}/`)]).then(([R, M]) => { R.forEach((v, k) => { const i = k.split('/')[1]; if (!b.runs.has(i) && v) b.runs.set(i, v); }); M.forEach((v, k) => { const i = k.split('/')[1]; if (!b.mods.has(i) && v) b.mods.set(i, v); }); b.ok = true; b.p = null; b.runs.forEach(r => { if (r.del && Date.now() - r.del > 30 * DAY) drop(r); }); return b; }); return b.p; };
+  const open = ML.open = id => { id = String(id); const b = box(id); if (b.ok) return Promise.resolve(b); if (!b.p) b.p = ML.fill().then(() => Promise.all([DX.store.many(`mr:${id}/`), DX.store.many(`mm:${id}/`)])).then(([R, M]) => { R.forEach((v, k) => { const i = k.split('/')[1]; if (!b.runs.has(i) && v) b.runs.set(i, v); }); M.forEach((v, k) => { const i = k.split('/')[1]; if (!b.mods.has(i) && v) b.mods.set(i, v); }); b.ok = true; b.p = null; b.runs.forEach(r => { if (r.del && Date.now() - r.del > 30 * DAY) drop(r); }); return b; }); return b.p; };
   // for a page: the data when they are there, otherwise nothing now and a new drawing later
   ML.box = id => { const b = box(String(id)); return b.ok ? b : null; };
   ML.see = id => { const b = box(String(id)); if (b.ok) return b; open(id).then(() => render()); return null; };
@@ -54,7 +63,7 @@
   // for a chart: the history when it is there, otherwise nothing now and a new drawing later
   const HW = new Set(); ML.histNow = r => { const h = HI.get(r.id); if (h) return h; if (!HW.has(r.id)) { HW.add(r.id); hist(r).then(() => { HW.delete(r.id); render(); }); } return null; };
   // which experiment a run or a logged model belongs to
-  const WHERE = new Map(); let scan = null; const where = async id => { const h = WHERE.get(id); if (h) return h; if (!scan) scan = Promise.all([DX.store.keys('mr:'), DX.store.keys('mm:')]).then(L => { L.flat().forEach(k => { const [e, i] = k.slice(3).split('/'); WHERE.set(i, e); }); setTimeout(() => { scan = null; }, 1500); }); await scan; return WHERE.get(id) || ''; };
+  const WHERE = new Map(); let scan = null; const where = async id => { const h = WHERE.get(id); if (h) return h; if (!scan) scan = ML.fill().then(() => Promise.all([DX.store.keys('mr:'), DX.store.keys('mm:')])).then(L => { L.flat().forEach(k => { const [e, i] = k.slice(3).split('/'); WHERE.set(i, e); }); setTimeout(() => { scan = null; }, 1500); }); await scan; return WHERE.get(id) || ''; };
   DX.stale.push(k => { const m = /^m([rhm]):(\w+)\/(.+)$/.exec(k); if (!m) return; const [, t, e, id] = m; WHERE.set(id, e); if (t === 'h') { HI.delete(id); return; } const b = CX.get(e); if (!b || !b.ok) return; DX.store.fresh(k).then(v => { const M = t === 'r' ? b.runs : b.mods; if (v) M.set(id, v); else M.delete(id); b.n++; render(); }); });
   // { e: experiment, r: run } of a run id
   ML.run = async (w, id, l = 'VIEW', del) => { const e0 = await where(String(id || '')); const b = e0 && await open(e0); const r = b && b.runs.get(id); const e = r && wrap(w, r.e); if (!r || !e || !ML.may(w, e, 'VIEW')) gone(`Run '${id}' not found.`); if (r.del && !del) stop(400, 'INVALID_PARAMETER_VALUE', `The run ${id} must be in the 'active' state. Current state is deleted.`); if (l !== 'VIEW') ML.need(w, e.id, l); return { e, r }; };
@@ -92,7 +101,7 @@
   // what is directly in a folder: [{ path, dir, size }]
   ML.ls = (art, dir = '') => { const d = norm(dir); const m = new Map(); Object.keys(art).forEach(k => { if (d && !k.startsWith(d + '/')) return; const rest = d ? k.slice(d.length + 1) : k; const i = rest.indexOf('/'); const p = (d ? d + '/' : '') + (i < 0 ? rest : rest.slice(0, i)); if (i < 0) m.set(p, { path: p, dir: false, size: art[k] }); else if (!m.has(p)) m.set(p, { path: p, dir: true, size: 0 }); }); return [...m.values()].sort((a, b) => a.path < b.path ? -1 : 1); };
   // files of a version of a registered model: y = { m: model of Unity Catalog, v: version }
-  const verKey = (m, v, p) => `f:mv/${m.id}/${v.v}/${p}`; ML.writeVer = (m, v, p, d) => { p = norm(p); v.art = v.art || {}; v.art[p] = bytes(d).length; save(); return DX.store.put(verKey(m, v, p), d); }; ML.readVer = async (m, v, p) => { p = norm(p); if (!v.art || !has(v.art, p)) return null; const d = await DX.store.load(verKey(m, v, p)); return d === undefined ? null : d; }; ML.dropVer = (m, v) => DX.store.drop(`f:mv/${m.id}/${v ? v.v + '/' : ''}`);
+  const verKey = (m, v, p) => `f:mv/${m.id}/${v.v}/${p}`; ML.writeVer = (m, v, p, d) => { p = norm(p); v.art = v.art || {}; v.art[p] = bytes(d).length; save(); return DX.store.put(verKey(m, v, p), d); }; ML.readVer = async (m, v, p) => { p = norm(p); if (!v.art || !has(v.art, p)) return null; if (m.sam) await ML.fill(); const d = await DX.store.load(verKey(m, v, p)); return d === undefined ? null : d; }; ML.dropVer = (m, v) => DX.store.drop(`f:mv/${m.id}/${v ? v.v + '/' : ''}`);
   // the place that an address of MLflow means: { y (run or logged model), sub } or { vol: path in a volume } or { m, v, sub }
   ML.at = async (w, uri, l = 'VIEW') => {
     const u = String(uri); let k = /^dbfs:\/+databricks\/mlflow-tracking\/(\w+)\/(?:logged_models\/)?([\w-]+)\/artifacts\/?(.*)$/.exec(u); if (k) { const y = k[2][0] === 'm' ? (await ML.mod(w, k[2], l)).m : k[2].startsWith('tr-') ? { tr: k[2], e: k[1] } : (await ML.run(w, k[2], l, true)).r; return { y, sub: norm(k[3]) }; }

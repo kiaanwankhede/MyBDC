@@ -86,6 +86,167 @@ ax.set_ylabel("Net cash flow in million EUR")
 ax.spines[["top", "right"]].set_visible(False)
 plt.show()`);
 
+  /* ---------- forecast of the cash flow with AutoTS and MLflow ---------- */
+  const FORECAST = src('python', md(`# Cash flow forecast
+
+How much cash comes in or goes out in the next three months? This notebook lets the library **AutoTS** try many time series models, keeps the best one in **MLflow** and writes its forecast to a table.
+
+- **Reads** the table \`bestrun_ml.cash_flow.prepared_cash_flow_time_series\`, made by the notebook *Cash Flow Preparation*
+- **Logs** the training to the experiment *Time Series* in your home folder
+- **Registers** the model \`bestrun_ml.cash_flow.cash_flow_forecaster\` in Unity Catalog
+- **Writes** the table \`bestrun_ml.cash_flow.cash_flow_forecast\`
+
+A complete run takes about one to two minutes.`), `
+# DBTITLE 1,Install AutoTS, which is not part of the base environment
+%pip install autots==1.0.5 -q`, `
+# DBTITLE 1,Settings
+SOURCE = "bestrun_ml.cash_flow.prepared_cash_flow_time_series"
+TARGET = "bestrun_ml.cash_flow.cash_flow_forecast"
+MODEL = "bestrun_ml.cash_flow.cash_flow_forecaster"
+EXPERIMENT = f"/Users/{spark.sql('SELECT current_user()').first()[0]}/Time Series"
+MONTHS = 3`, md(`## Step 1: Data preparation
+
+The heavy part is already done: one row per month, amounts in EUR, no gaps. AutoTS works with pandas, so the 36 rows are loaded into a pandas DataFrame.`), `
+import pandas as pd
+
+history = spark.table(SOURCE).orderBy("date").toPandas()
+history["date"] = pd.to_datetime(history["date"])
+history["value"] = history["value"].astype(float)
+
+print(f"{len(history)} months, from {history['date'].min():%B %Y} to {history['date'].max():%B %Y}")
+display(history.tail(6))`, md(`## Step 2: Model training
+
+AutoTS combines ways to prepare a series (remove the trend, smooth, round) with forecasting models and compares them. To be fair, it hides the last months during the training and measures how far each forecast is away from them.
+
+The search is kept small here. More \`max_generations\`, more \`num_validations\` and a larger \`model_list\` find better models, but take much longer.`), `
+# DBTITLE 1,Let AutoTS search the best model
+from autots import AutoTS
+
+search = AutoTS(
+    forecast_length=MONTHS,
+    frequency="MS",  # the first day of every month
+    prediction_interval=0.9,
+    model_list="superfast",
+    transformer_list="superfast",
+    max_generations=1,
+    num_validations=1,
+    validation_method="backwards",
+    n_jobs=1,
+    verbose=-1,
+    random_seed=42,
+).fit(history, date_col="date", value_col="value")
+
+tested = search.results("validation")
+ranking = tested[tested["Runs"] == tested["Runs"].max()].sort_values("Score")  # passed every test
+best = ranking.iloc[0]
+
+print("Best model:", search.best_model_name)
+display(ranking[["Model", "smape", "mae", "rmse", "Score"]].head(5))`, md(`**smape** is the average error in percent, **mae** and **rmse** are errors in EUR: smaller is better. Cash flows jump a lot from month to month, so a large error is no surprise.
+
+### A Python class for the forecast
+
+MLflow logs many libraries by itself, but not AutoTS. The class below tells MLflow how to load the model and how to ask it for a forecast. It needs two small files: the history and the *template*, which is the recipe of the best model.`), `
+import json
+import mlflow
+from mlflow.models import infer_signature
+
+
+class CashFlowForecaster(mlflow.pyfunc.PythonModel):
+    """Repeats the best AutoTS recipe for the months after the history."""
+
+    def load_context(self, context):
+        self.history = pd.read_csv(context.artifacts["history"], parse_dates=["date"])
+        with open(context.artifacts["template"]) as file:
+            self.template = json.load(file)
+
+    def predict(self, context, model_input: pd.DataFrame, params=None):
+        from autots import model_forecast
+
+        result = model_forecast(
+            model_name=self.template["model"],
+            model_param_dict=self.template["parameters"],
+            model_transform_dict=self.template["transformations"],
+            df_train=self.history.set_index("date")[["value"]],
+            forecast_length=int(model_input["months"].iloc[0]),
+            frequency="MS",
+            prediction_interval=0.9,
+            random_seed=42,
+            n_jobs=1,
+        )
+        return pd.DataFrame({
+            "date": result.forecast.index,
+            "value": result.forecast["value"].round(2).values,
+            "lower": result.lower_forecast["value"].round(2).values,
+            "upper": result.upper_forecast["value"].round(2).values,
+        })`, `
+# DBTITLE 1,Log the model and register it in Unity Catalog
+import os
+from mlflow.data.delta_dataset_source import DeltaDatasetSource
+
+os.makedirs("/tmp/cash_flow", exist_ok=True)
+history.to_csv("/tmp/cash_flow/history.csv", index=False)
+with open("/tmp/cash_flow/template.json", "w") as file:
+    json.dump({
+        "model": search.best_model_name,
+        "parameters": search.best_model_params,
+        "transformations": search.best_model_transformation_params,
+    }, file, indent=2)
+
+question = pd.DataFrame({"months": [MONTHS]})
+answer = search.predict().forecast.reset_index(names="date").assign(lower=0.0, upper=0.0)
+
+mlflow.set_registry_uri("databricks-uc")
+mlflow.set_experiment(EXPERIMENT)
+dataset = mlflow.data.from_pandas(history, source=DeltaDatasetSource(delta_table_name=SOURCE), name="cash_flow_per_month")
+
+with mlflow.start_run(run_name="AutoTS") as run:
+    mlflow.log_input(dataset, context="training")  # draws the line from the table to the model in Unity Catalog
+    mlflow.log_params({"model": search.best_model_name, "months": MONTHS, "months_of_history": len(history)})
+    mlflow.log_metrics({name: float(best[name]) for name in ["smape", "mae", "rmse"]})
+    logged = mlflow.pyfunc.log_model(
+        name="forecaster",
+        python_model=CashFlowForecaster(),
+        artifacts={"history": "/tmp/cash_flow/history.csv", "template": "/tmp/cash_flow/template.json"},
+        signature=infer_signature(question, answer),
+        pip_requirements=["mlflow", "autots==1.0.5"],
+        registered_model_name=MODEL,
+    )
+
+mlflow.MlflowClient().set_registered_model_alias(MODEL, "champion", logged.registered_model_version)
+print(f"Version {logged.registered_model_version} of {MODEL} is the champion now")`, md(`## Step 3: Forecast
+
+From here on only the registered model is needed. A job that runs every month could start with this cell: it always takes the version with the alias *champion*, whoever trained it.`), `
+champion = mlflow.pyfunc.load_model(f"models:/{MODEL}@champion")
+forecast = champion.predict(pd.DataFrame({"months": [MONTHS]}))
+display(forecast)`, `
+# DBTITLE 1,Save the forecast as a Delta table
+(
+    spark.createDataFrame(forecast)
+    .selectExpr("to_date(date) AS date", "value", "lower", "upper", "current_timestamp() AS created_at")
+    .write.mode("overwrite")
+    .option("overwriteSchema", "true")
+    .saveAsTable(TARGET)
+)
+display(spark.table(TARGET).orderBy("date"))`, `
+# DBTITLE 1,History and forecast in one picture
+import matplotlib.pyplot as plt
+
+saved = spark.table(TARGET).orderBy("date").toPandas()
+fig, ax = plt.subplots(figsize=(10, 3.6))
+ax.bar(history["date"], history["value"] / 1e6, width=22, color="#2272b4", label="History")
+ax.bar(saved["date"], saved["value"] / 1e6, width=22, color="#cf7a00", label="Forecast")
+ax.vlines(saved["date"], saved["lower"] / 1e6, saved["upper"] / 1e6, color="#5f7281", linewidth=1.5)
+ax.axhline(0, color="#5f7281", linewidth=0.8)
+ax.set_ylabel("Net cash flow in million EUR")
+ax.legend(frameon=False)
+ax.spines[["top", "right"]].set_visible(False)
+plt.show()`, md(`## What to do next
+
+- Open **Experiments** > *Time Series* to compare this run with your next ones.
+- Open **Models** > *cash_flow_forecaster*: every run adds a version, the alias *champion* moves to it.
+- Serve the model: on its page choose **Serve this model**. The endpoint takes \`{"dataframe_records": [{"months": 6}]}\`.
+- Schedule this notebook, so that the forecast is made again after every month end.`));
+
   /* ---------- clusters of company codes ---------- */
   const CLUSTER = src('python', md(`# Company code clustering
 
@@ -284,12 +445,17 @@ JOIN last_month USING (Period)
 WHERE abs(ActualAmount / PlannedAmount - 1) * 100 > :tolerance
 ORDER BY abs(deviation_percent) DESC`);
 
-  DX.samNb = { CASH, CLUSTER, PLAN };
-  OB.seed('notebook', w => {
-    if (!w.sample) return; const D = DX.SAM; const at = d => new Date(Date.now() - d * 864e5).toISOString(); const who = n => { const u = DX.accOf(w).users.find(x => x.mail.startsWith(n)); return u ? u.mail : S.me.email; };
+  DX.samNb = { CASH, CLUSTER, PLAN, FORECAST }; DX.SAM.fcst = { k: 'NOTEBOOK', n: 'Cash Flow Forecast', id: '2817394405126793' };
+  const kit = w => {
+    const D = DX.SAM; const at = d => new Date(Date.now() - d * 864e5).toISOString(); const who = n => { const u = DX.accOf(w).users.find(x => x.mail.startsWith(n)); return u ? u.mail : S.me.email; };
     const folder = (key, n, own, acl, d) => { const id = OB.sid(w, key); return OB.all(w)[id] || OB.mk(w, 'folder', { id, n, p: '0', own, by: own, at: at(d), upd: at(d), acl }); };
     const mk = (k, text, p, own, d0, d1, x = {}) => { if (OB.all(w)[D[k].id]) return; const y = DX.nbio.parse(`${D[k].n}.${text[0] === '#' ? 'py' : 'sql'}`, text); OB.mk(w, 'notebook', { id: D[k].id, n: D[k].n, p, own, by: own, at: at(d0), upd: at(d1), lang: y.lang, fmt: 'ipynb', com: '', cm: [], prm: [], cells: y.cells.map(c => ({ id: DX.nb.cid(), ...c })), ...x }); };
-    if (w.name === 'bestrun-ml') { const f = folder('Project_Artifacts', 'Project_Artifacts', S.me.email, [{ who: 'users', l: 'RUN' }], 105); mk('clu', CLUSTER, f.id, S.me.email, 104, 21); mk('cash', CASH, f.id, S.me.email, 77, 12); }
+    return { who, folder, mk, project: () => { const f = folder('Project_Artifacts', 'Project_Artifacts', S.me.email, [{ who: 'users', l: 'RUN' }], 105); return OB.binned(w, f) ? OB.home(w, S.me.email).id : f.id; } };
+  };
+  OB.seed('notebook', w => {
+    if (!w.sample) return; const { who, folder, mk, project } = kit(w);
+    if (w.name === 'bestrun-ml') { const p = project(); mk('clu', CLUSTER, p, S.me.email, 104, 21); mk('cash', CASH, p, S.me.email, 77, 12); }
     if (w.name === 'bestrun-finance') { const f = folder('Cost_Planning', 'Cost_Planning', who('dana'), [{ who: 'users', l: 'RUN' }], 90); mk('plan', PLAN, f.id, who('dana'), 88, 4, { prm: [{ n: 'tolerance', l: '', w: 'text', t: 'DECIMAL', v: '20', d: '20', opts: [] }] }); }
   });
+  OB.seed('notebook-forecast', w => { if (!w.sample || w.name !== 'bestrun-ml') return; const { mk, project } = kit(w); mk('fcst', FORECAST, project(), S.me.email, 70, 11); });
 })();

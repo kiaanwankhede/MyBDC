@@ -1243,6 +1243,7 @@ Error: Node named 'Rates' already exists
               Name                                                            Location
 /Users/alex.archer@bestrun.example/Rates                        dbfs:/databricks/mlflow-tracking/<id>
 /Users/alex.archer@bestrun.example/mas-7c41f0d2-dev-experiment  dbfs:/databricks/mlflow-tracking/<id>
+/Users/alex.archer@bestrun.example/Time Series                  dbfs:/databricks/mlflow-tracking/<id>
 > R=$(databricks experiments create-run --experiment-id $E --run-name one | grep '"run_id"' | cut -d'"' -f4)
 > databricks experiments log-param depth 4 --run-id $R
 > databricks experiments log-param depth 5 --run-id $R
@@ -1320,6 +1321,7 @@ Use "databricks model-versions [command] --help" for more information about a co
 > databricks experiments list-experiments
 ID                Name                                                            Location
 <id>  /Users/alex.archer@bestrun.example/mas-7c41f0d2-dev-experiment  dbfs:/databricks/mlflow-tracking/<id>
+<id>  /Users/alex.archer@bestrun.example/Time Series                  dbfs:/databricks/mlflow-tracking/<id>
 
 === AI Search
 > databricks vector-search-endpoints list-endpoints

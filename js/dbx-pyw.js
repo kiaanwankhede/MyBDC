@@ -104,11 +104,11 @@ let models = []; const KER_ML = () => ZIPS.mlflow && ZIPS.mlflow.on; // librarie
 // the libraries that a text needs: what it imports, and what methods of DataFrames load by themselves
 const needs = (src, seen = new Set()) => {
   let l = []; try { const x = P.pyimport('pyodide.code').find_imports(src); l = x.toJs(); x.destroy(); } catch (e) { l = [...src.matchAll(/^\s*(?:import|from)\s+([A-Za-z_]\w*)/gm)].map(m => m[1]); }
-  if (/\bfeature_(engineering|store)\b/.test(src)) l.push('mlflow', 'databricks'); if (/toPandas|andas_udf|InPandas|pandas_api|\bps\.|toArrow|InArrow|createDataFrame/.test(src)) l.push('pandas'); if (/toArrow|InArrow|arrow_udf/.test(src)) l.push('pyarrow'); if (/\.(plot|hist|boxplot)\b/.test(src)) l.push('matplotlib');
+  if (/\bfeature_(engineering|store)\b/.test(src)) l.push('mlflow', 'databricks'); if (/toPandas|andas_udf|InPandas|pandas_api|\bps\.|toArrow|InArrow|createDataFrame/.test(src)) l.push('pandas'); if (/toArrow|InArrow|arrow_udf/.test(src)) l.push('pyarrow'); if (/\.(plot|hist|boxplot)\b|\bautots\b/.test(src) || (/load_model|spark_udf/.test(src) && extra.some(x => /^autots\b/i.test(x)))) l.push('matplotlib');
   // a model that comes back from its file needs the library it was made with
   if (/mlflow\.openai|get_open_ai_client|databricks_openai/.test(src)) l.push('openai');
   const ml = src.replace(/mlflow\.(openai|langchain|anthropic)\.autolog|genai\.evaluate/g, ''); // these need no libraries of classic machine learning
-  if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(ml)) l.push('sklearn', 'scipy', ...models); else if (/log_model|save_model|input_example|infer_signature/.test(src)) l.push('scipy'); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(ml)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } // an own file that the cell imports, or that becomes the code of a model, brings its imports along
+  if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(ml)) l.push('sklearn', 'scipy', ...models); else if (/log_model|save_model|input_example|infer_signature|log_input|mlflow\.data|load_delta/.test(src)) l.push('scipy'); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(ml)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } // an own file that the cell imports, or that becomes the code of a model, brings its imports along
   if (KER) [...l.filter(n => !LIBS[n]), ...[...src.matchAll(/python_model\s*=\s*["']([^"']+\.py)["']/g)].map(m => m[1])].forEach(n => { if (seen.has(n)) return; seen.add(n); JSON.parse(KER.own_files(n)).forEach(t => l.push(...needs(t, seen))); });
   return [...new Set(l)].filter(n => LIBS[n]);
 };
@@ -151,6 +151,7 @@ const init = async m => {
   ID = m.id; BASE = m.base; PYO = m.py; await script(PYO + 'pyodide.js'); await script(PYO + 'pyodide.asm.js');
   const files = Promise.all(FILES.map(f => fetch(`${BASE}py/${f}?v=${m.v}`).then(r => { if (!r.ok) throw new Error(`${f} is missing (${r.status})`); return r.text(); })));
   P = await Promise.race([broken, loadPyodide({ indexURL: PYO, stdout: t => say('out', t + '\n'), stderr: t => say('err', t + '\n'), env: { HOME: '/home/spark', MPLBACKEND: 'module://dbruntime.mpl', PLOTLY_RENDERER: 'databricks', DATABRICKS_RUNTIME_VERSION: 'client.5.7', IS_SERVERLESS: 'TRUE', PYTHONDONTWRITEBYTECODE: '1', TZ: 'UTC' } })]);
+  const quietly = P.loadPackage; P.loadPackage = (names, o) => quietly(names, { messageCallback() {}, ...(o || {}) }); // micropip would print every library that it loads
   (await files).forEach((t, i) => { const p = '/mybdc/' + FILES[i]; P.FS.mkdirTree(p.slice(0, p.lastIndexOf('/'))); P.FS.writeFile(p, t); });
   ['/Volumes', '/Workspace', '/tmp', '/home/spark', '/root', '/local_disk0'].forEach(fileSystem);
   P.runPython("import sys\nsys.path.insert(0, '/mybdc')\nsys.dont_write_bytecode = True"); extra = [...(m.pkgs || [])];

@@ -127,7 +127,7 @@ async function book(browser, b, base) {
   } catch (e) { b.err = e.message.split('\n')[0]; } finally { await ctx.close(); }
 }
 (async () => {
-  await new Promise(ok => server.listen(0, '127.0.0.1', ok)); const base = `http://127.0.0.1:${server.address().port}/index.html`; const browser = await chromium.launch();
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok)); const base = `http://127.0.0.1:${server.address().port}/index.html`; const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1' } : undefined });
   const L = books.filter(b => b.name.includes(only)); const queue = [...L]; await Promise.all(Array.from({ length: 3 }, async () => { while (queue.length) await book(browser, queue.shift(), base); }));
   await browser.close(); server.close(); let cells = 0; let bad = 0;
   L.forEach(b => {
