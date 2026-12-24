@@ -46,7 +46,7 @@
   // the same key when a cell is chosen, but the cursor is not in its code
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || lc(e.key) !== 'i' || DX.LAYERS.length || document.body.dataset.shell !== 'dbx') return; const t = e.target; if (t.closest && t.closest('.cm-editor') || t.matches && t.matches('input,textarea,select,[contenteditable=true]')) return;
-    const c = DX.ctx(); if (!c || !c.ws || !/^(?:sql\/)?editor$/.test(c.route)) return; const o = FR.cur(c.ws, FR.gOf(c)); if (!o || !/^(?:notebook|query|alert|file)$/.test(o.t)) return; const h = o.t === 'file' ? ED.of(c.ws, o) : o; const id = o.t === 'notebook' ? NB.rt(o).sel || o.cells[0].id : 'main'; if (h.t === 'notebook' && !cellOf(h, id)) return; if (DX.genieInline(edKey(h, id))) e.preventDefault();
+    const c = DX.ctx(); if (!FR.at(c)) return; const o = FR.cur(c.ws, FR.gOf(c)); if (!o || !/^(?:notebook|query|alert|file)$/.test(o.t)) return; const h = o.t === 'file' ? ED.of(c.ws, o) : o; const id = o.t === 'notebook' ? NB.rt(o).sel || o.cells[0].id : 'main'; if (h.t === 'notebook' && !cellOf(h, id)) return; if (DX.genieInline(edKey(h, id))) e.preventDefault();
   });
 
   /* ---------- the work ---------- */
@@ -140,7 +140,7 @@
 
   /* ---------- code of a chat goes into the open notebook, query or file ---------- */
   // what is open and may be changed: { w, o, h, id }
-  const target = () => { if (document.body.dataset.shell !== 'dbx') return null; const c = DX.ctx(); if (!c || !c.ws || !/^(?:sql\/)?editor$/.test(c.route)) return null; const o = FR.cur(c.ws, FR.gOf(c)); if (!o || !/^(?:notebook|query|file)$/.test(o.t) || o.t === 'file' && !DX.fe.runs(o) || OB.lvl(c.ws, o) < 3) return null; const h = ED.of(c.ws, o); if (!free(h)) return null; return { w: c.ws, o, h, id: o.t === 'notebook' ? NB.rt(o).sel || o.cells[0].id : 'main' }; };
+  const target = () => { if (document.body.dataset.shell !== 'dbx') return null; const c = DX.ctx(); if (!c || !c.ws || !FR.at(c)) return null; const o = FR.cur(c.ws, FR.gOf(c)); if (!o || !/^(?:notebook|query|file)$/.test(o.t) || o.t === 'file' && !DX.fe.runs(o) || OB.lvl(c.ws, o) < 3) return null; const h = ED.of(c.ws, o); if (!free(h)) return null; return { w: c.ws, o, h, id: o.t === 'notebook' ? NB.rt(o).sel || o.cells[0].id : 'main' }; };
   GC.intoBtn = p => { const t = target(); if (!t || !/^(?:sql|python)$/.test(p.lang) || t.o.t === 'query' && p.lang !== 'sql' || t.o.t === 'file' && DX.fe.mode(t.o.n) !== p.lang) return ''; return t.o.t === 'notebook' ? `${V.icb('into', p.id, 'replace', 'Replace the code of the current cell')}${V.icb('inew', p.id, 'square-plus', 'Insert in a new cell')}` : V.icb('icur', p.id, 'text-cursor-input', 'Insert at the cursor'); };
   const codeOf = (c, el) => { for (const m of GC.msgs(c) || []) for (const p of m.parts || []) if (p.id === el.dataset.gi) return p; return null; };
   Object.assign(GC.act, {

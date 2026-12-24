@@ -39,5 +39,5 @@
   /* ---------- the plan in the chat ---------- */
   GC.partV.plan = (C, m, p) => `<section class="gnpl" data-k="${p.id}"><b>${esc(p.t)}</b><ol>${p.L.map((s, i) => `<li class="s-${s.st || 'new'}" data-k="${p.id}-${i}">${s.st === 'run' ? spin(14) : svg({ ok: 'circle-check', err: 'circle-x', skip: 'circle-minus' }[s.st] || 'circle', 14)}<span>${esc(s.t)}</span></li>`).join('')}</ol></section>`;
   // opens an object that Genie Code made: as a tab beside the chat on the full page, on its own page otherwise
-  GC.openObj = (w, o) => { if (GC.pageOpen && GC.pageOpen(w, o)) return; go(DX.ob.href(w, o)); };
+  GC.openObj = (w, o, c) => { const A = c && GC.run(c); if (A && A.sch) return; if (GC.pageOpen(w, o, c)) return; go(DX.ob.href(w, o)); };
 })();

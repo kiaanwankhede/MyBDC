@@ -23,7 +23,7 @@
   const load = GC.load = c => { if (BOX.has(c.id)) return Promise.resolve(BOX.get(c.id).m); if (!LOAD.has(c.id)) LOAD.set(c.id, DX.store.load('gc:' + c.id).then(v => { LOAD.delete(c.id); if (!BOX.has(c.id)) BOX.set(c.id, v && v.m ? v : { m: [] }); GC.draw(); return BOX.get(c.id).m; })); return LOAD.get(c.id); };
   DX.stale.push(k => { const m = /^gc:(.+)$/.exec(String(k)); if (m && !RUN.has(m[1])) { BOX.delete(m[1]); GC.draw(); } });
   const LATE = new Map(); // a chat is written at most twice a second while an answer grows
-  const keep = GC.keep = (c, quick) => { const put = () => { LATE.delete(c.id); const b = BOX.get(c.id); if (b) DX.store.put('gc:' + c.id, b); }; if (LATE.has(c.id)) { if (!quick) return; clearTimeout(LATE.get(c.id)); } if (quick) put(); else LATE.set(c.id, setTimeout(put, 500)); };
+  const keep = GC.keep = (c, quick) => { if (c.side) return; const put = () => { LATE.delete(c.id); const b = BOX.get(c.id); if (b) DX.store.put('gc:' + c.id, b); }; if (LATE.has(c.id)) { if (!quick) return; clearTimeout(LATE.get(c.id)); } if (quick) put(); else LATE.set(c.id, setTimeout(put, 500)); };
   // the title of a chat: the first request without polite words
   GC.title = t => {
     let s = String(t || '').replace(/@\[([^\]]+)\]/g, (m, p) => p.split('.').pop()).replace(/\s+/g, ' ').trim(); const cmd = /^\/(\w+)\s*(.*)$/.exec(s); if (cmd) { const n = cmd[1].replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^get /, ''); s = `${n} ${cmd[2]}`.trim(); }
@@ -42,10 +42,11 @@
   GC.copy = async (w, c, upto, name) => { const L = await load(c); const i = upto ? L.findIndex(m => m.id === upto) : L.length - 1; const n = GC.make(w, { t: name || `Copy of ${c.t}`, n: 1, mdl: c.mdl, eff: c.eff, ...(upto ? { fork: { id: c.id, t: c.t } } : {}) }); const M = clone(L.slice(0, i + 1)).filter(m => !m.wait); M.forEach(m => { m.id = uid('m'); if (m.st === 'run') m.st = 'stop'; (m.parts || []).forEach(p => { if (p.st === 'ask' || p.st === 'run') p.st = 'skip'; delete p.open; }); }); if (upto && M.length) M[M.length - 1].cut = 1; BOX.set(n.id, { m: M }); keep(n, true); save(); return n; };
 
   /* ---------- the page that is open: the chip in a chat, and what "this table" or "this notebook" means ---------- */
-  const PAGES = { home: ['house', 'Home page'], recents: ['clock', 'Recents'], search: ['search', 'Search'], workspace: ['folder', 'Workspace'], editor: ['folder-open', 'Workspace editor'], 'sql/editor': ['sqled', 'SQL editor'], 'sql/queries': ['queries', 'Queries'], 'sql/history': ['history', 'Query History'], 'sql/warehouses': ['server', 'SQL Warehouses'], 'sql/alerts': ['bell', 'Alerts'], explore: ['shapes', 'Catalog'], 'explore/data': ['shapes', 'Catalog'], jobs: ['jobs', 'Jobs & Pipelines'], 'jobs/runs': ['jobs', 'Runs'], 'ml/experiments': ['flask-conical', 'Experiments'], 'ml/models': ['models', 'Models'], 'ml/serving': ['cloud-model', 'Serving'], 'ml/playground': ['sparkles', 'Playground'], 'ml/agents': ['agents', 'Agents'], 'ml/gateway': ['gateway', 'AI Gateway'], 'ml/features': ['layers', 'Features'], 'ml/forecast': ['flask-conical', 'Forecasting'], settings: ['settings', 'Settings'], 'compute/ai-search': ['scan-search', 'AI Search'], genie: ['asst', 'Genie Code'] };
+  const PAGES = { home: ['house', 'Home page'], recents: ['clock', 'Recents'], search: ['search', 'Search'], workspace: ['folder', 'Workspace'], editor: ['folder-open', 'Workspace editor'], 'sql/editor': ['sqled', 'SQL editor'], 'sql/queries': ['queries', 'Queries'], 'sql/history': ['history', 'Query History'], 'sql/warehouses': ['server', 'SQL Warehouses'], 'sql/alerts': ['bell', 'Alerts'], explore: ['shapes', 'Catalog'], 'explore/data': ['shapes', 'Catalog'], jobs: ['jobs', 'Jobs & Pipelines'], 'jobs/runs': ['jobs', 'Runs'], 'ml/experiments': ['flask-conical', 'Experiments'], 'ml/models': ['models', 'Models'], 'ml/serving': ['cloud-model', 'Serving'], 'ml/playground': ['sparkles', 'Playground'], 'ml/agents': ['agents', 'Agents'], 'ml/gateway': ['gateway', 'AI Gateway'], 'ml/features': ['layers', 'Features'], 'ml/forecast': ['flask-conical', 'Forecasting'], settings: ['settings', 'Settings'], 'compute/ai-search': ['scan-search', 'AI Search'], 'genie-code': ['asst', 'Genie Code'] };
   GC.page = c => {
     c = c || DX.ctx(); if (!c) return null; const w = c.ws; const r = c.route; const p = c.parts; const at = (k, l, icon, x) => ({ k, l, icon, href: location.hash.replace(/^#?/, '#'), ...x }); const t = (k, id) => { const d = DX.types[k]; const x = d && d.get && d.get(w, id); return x ? at(k, x.n, x.icon || d.icon, { id }) : null; };
-    if ((r === 'editor' || r === 'sql/editor') && DX.fr) { const o = DX.fr.cur(w, DX.fr.gOf(c)); if (o) return at(o.t, o.n, DX.ob.icon(o), { id: o.id }); }
+    if (DX.fr && DX.fr.at(c)) { const o = DX.fr.cur(w, DX.fr.gOf(c)); if (o) return at(o.t, o.n, DX.ob.icon(o), { id: o.id, ...(r === 'genie-code' ? { href: DX.ob.href(w, o) } : {}) }); }
+    if (r === 'genie-code') return null; // the chat fills the page and nothing is open beside it
     if (r === 'explore/data' && p.length) { const k = ['CATALOG', 'SCHEMA', 'TABLE'][p.length - 1]; const o = k && DX.uc(w).get(k, p.slice(0, 3)); return o ? at(lc(k), p[p.length - 1], k === 'TABLE' ? DX.cat.tblIcon(o) : k === 'SCHEMA' ? 'schema' : DX.cat.catIcon(o), { p: p.join('.') }) : at('page', 'Catalog', 'shapes'); }
     if (/^explore\/(volumes|functions|models|services|connections)$/.test(r) && p.length > 2) return at({ volumes: 'volume', functions: 'function', models: 'model', services: 'service', connections: 'connection' }[r.slice(8)], p[2], { volumes: 'volume', functions: 'fx', models: 'models', services: 'gateway', connections: 'plug' }[r.slice(8)], { p: p.slice(0, 3).join('.'), ...(p.length > 3 ? { dir: p.slice(3).join('/') } : {}) });
     if (r === 'jobs' && p[0]) { const J = DX.jobs.get(w, p[0]); if (J) return p[1] === 'runs' && p[2] ? at('run', `Run of ${J.set.name}`, 'jobs', { id: p[2], job: p[0] }) : at('job', J.set.name, 'jobs', { id: p[0] }); }
@@ -64,18 +65,21 @@
   GC.wants = c => { const A = RUN.get(c.id); return !!A && A.m.parts.some(p => p.st === 'ask'); };
   const last = L => { for (let i = L.length - 1; i >= 0; i--) if (L[i].ctx) return L[i].ctx; return null; };
   GC.send = async (w, c, q) => {
-    const L = await load(c); const u = { id: uid('m'), who: 'u', at: Date.now(), t: q.t || '' }; if ((q.refs || []).length) u.refs = q.refs; if ((q.files || []).length) u.files = q.files; if (q.hid) u.hid = q.hid;
-    const pg = q.ctx || GC.page(); const old = last(L); if (pg && !same(pg, old)) u.ctx = pg; u.on = pg; L.push(u); if (!c.n) c.t = GC.title(q.t); c.n = (c.n || 0) + 1; c.upd = Date.now(); delete c.done; const H = my(w); if (q.t && !q.hid) H.hist = [q.t, ...(H.hist || []).filter(t => t !== q.t)].slice(0, 30); save(); keep(c);
+    const L = await load(c); const u = { id: uid('m'), who: 'u', at: Date.now(), t: q.t || '' }; if ((q.refs || []).length) u.refs = q.refs; if ((q.files || []).length) u.files = q.files; if (q.hid) u.hid = q.hid; if (q.sch) { u.sch = 1; if (q.q && q.q !== q.t) u.q = q.q; }
+    const pg = q.ctx === undefined ? GC.page() : q.ctx; const old = last(L); if (pg && !same(pg, old)) u.ctx = pg; if (pg) u.on = pg; L.push(u); if (!c.n && !c.nm) c.t = GC.title(q.t); c.n = (c.n || 0) + 1; c.upd = Date.now(); delete c.done; const H = my(w); if (q.t && !q.hid && !q.sch) H.hist = [q.t, ...(H.hist || []).filter(t => t !== q.t)].slice(0, 30); save(); keep(c);
     if (RUN.has(c.id)) { u.wait = 1; GC.draw(); return u; } return answer(w, c, u);
   };
   const answer = async (w, c, u) => {
     const L = BOX.get(c.id).m; const m = { id: uid('m'), who: 'g', at: Date.now(), st: 'run', tab: TAB, beat: Date.now(), to: u.id, parts: [] }; const i = L.indexOf(u); L.splice(i + 1, 0, m); const A = work(w, c, u, m); RUN.set(c.id, A); GC.draw(true);
     const beat = setInterval(() => { m.beat = Date.now(); keep(c); }, 5000);
     try { await GC.brain(A); m.st = 'ok'; if (!m.parts.length) A.push({ k: 'text', t: 'I have nothing to add to this.' }); } catch (e) { if (e === CUT || A.cut) m.st = 'stop'; else { console.error(e); m.st = 'err'; m.err = DX.cat.msg(e); } }
-    clearInterval(beat); A.end(); m.end = Date.now(); m.parts.forEach(p => { if (p.st === 'ask' || p.st === 'run') p.st = 'skip'; if (p.k === 'plan') p.L.forEach(s => { if (!s.st || s.st === 'run') s.st = 'skip'; }); delete p.live; }); RUN.delete(c.id); if (!get(w, c.id)) return null;
-    c.upd = Date.now(); if (!GC.seen(w, c)) c.done = 1; keep(c, true); save(); GC.draw(true); if (GC.after) GC.after(w, c, m);
+    clearInterval(beat); A.end(); m.end = Date.now(); m.parts.forEach(p => { if (p.st === 'ask' || p.st === 'run') p.st = 'skip'; if (p.k === 'plan') p.L.forEach(s => { if (!s.st || s.st === 'run') s.st = 'skip'; }); delete p.live; }); RUN.delete(c.id); if (c.side) { GC.draw(true); return m; } if (!get(w, c.id)) return null;
+    c.upd = Date.now(); if (!GC.seen(w, c)) c.done = m.st === 'err' ? 2 : 1; keep(c, true); save(); GC.draw(true); if (GC.after) GC.after(w, c, m);
     const n = L.find(x => x.who === 'u' && x.wait); if (n && m.st !== 'stop') { delete n.wait; answer(w, c, n); } else if (n) L.filter(x => x.wait).forEach(x => { delete x.wait; }); return m;
   };
+  // a side question (/btw): it knows the messages of the chat, but neither the question nor the answer becomes part of it. The answer: { c, u, m, p }
+  GC.side = async (w, c, t, x = {}) => { const L = clone(await load(c)).filter(m => !m.wait); L.forEach(m => { if (m.st === 'run') m.st = 'stop'; }); const s = { ...c, id: 'bt-' + uid('c'), of: c.id, side: 1, made: [...(c.made || [])], ed: [...(c.ed || [])] }; const u = { id: uid('m'), who: 'u', at: Date.now(), t, ...x }; const pg = GC.page(); if (pg) u.on = pg; L.push(u); BOX.set(s.id, { m: L }); const p = answer(w, s, u); return { c: s, u, m: L[L.indexOf(u) + 1], p }; };
+  GC.unside = s => { GC.stop(s); BOX.delete(s.id); };
   GC.seen = () => false; // the pane says whether a chat is visible right now
   GC.stop = c => { const A = RUN.get(c.id); if (A) A.stop(); };
   // the same request once more: the old answer goes away
@@ -86,10 +90,10 @@
 
   // what the functions in js/dbx-gc-do.js use to write an answer
   const work = GC.work = (w, c, u, m) => {
-    const A = { w, c, m, u, q: String(u.t).replace(/@\[([^\]]+)\]/g, '$1'), refs: u.refs || [], files: u.files || [], on: u.on || null, me: DX.me(w), uc: DX.uc(w), cut: false, off: new Set() }; const parts = m.parts;
+    const A = { w, c, m, u, q: String(u.q || u.t).replace(/@\[([^\]]+)\]/g, '$1'), sch: !!u.sch, refs: u.refs || [], files: u.files || [], on: u.on || null, me: DX.me(w), uc: DX.uc(w), cut: false, off: new Set() }; const parts = m.parts;
     A.stop = () => { if (A.cut) return; A.cut = true; [...A.off].forEach(f => { try { f(); } catch (e) { console.error(e); } }); }; A.end = () => { A.off.clear(); A.done = true; };
     A.race = p => new Promise((ok, no) => { if (A.cut) { no(CUT); return; } const f = () => no(CUT); A.off.add(f); Promise.resolve(p).then(v => { A.off.delete(f); ok(v); }, e => { A.off.delete(f); no(e); }); });
-    A.wait = ms => new Promise((ok, no) => { if (A.cut) { no(CUT); return; } const f = () => { clearTimeout(t); no(CUT); }; const t = setTimeout(() => { A.off.delete(f); ok(); }, ms * GC.pace); A.off.add(f); });
+    A.wait = ms => new Promise((ok, no) => { if (A.cut) { no(CUT); return; } const f = () => { clearTimeout(t); no(CUT); }; const t = setTimeout(() => { A.off.delete(f); ok(); }, ms * GC.pace * (A.sch ? .25 : 1)); A.off.add(f); });
     A.push = p => { parts.push(p); keep(c); GC.draw(true); return p; }; A.draw = () => { keep(c); GC.draw(true); };
     // text that appears word by word
     const flow = async (p, t, ms = 14) => { const W = String(t).match(/\S+\s*|\s+/g) || []; const n = Math.max(1, Math.ceil(W.length / 90)); p.live = 1; for (let i = 0; i < W.length; i += n) { p.t += W.slice(i, i + n).join(''); GC.draw(true); await A.wait(ms); } delete p.live; p.t = String(t); keep(c); GC.draw(true); };
@@ -101,7 +105,11 @@
     A.code = (lang, t, x) => A.push({ k: 'code', id: uid('p'), lang, code: t, ...x });
     A.cards = (t, L, x) => A.push({ k: 'cards', t, L, ...x }); A.src = L => L.length ? A.push({ k: 'src', L }) : null; A.sug = L => { const X = [...new Set(L.filter(Boolean))].slice(0, 4); return X.length ? A.push({ k: 'sug', L: X }) : null; };
     // a question with options; the answer is the text of the option or what the user typed
-    A.ask = async (q, L, x = {}) => { const p = A.push({ k: 'ask', id: uid('p'), q, L, st: 'ask', ...x }); GC.draw(true); const v = await A.race(new Promise(ok => { ASK.set(p.id, ok); })); p.st = 'ok'; p.v = v; A.draw(); return v; };
+    A.ask = async (q, L, x = {}) => {
+      // nobody answers in a scheduled run: the first option counts, and a question without options ends the run
+      if (A.sch) { const v = L && L.length ? L[0].l : ''; A.push({ k: 'ask', id: uid('p'), q, L: L || [], st: 'ok', auto: 1, ...(v ? { v } : {}) }); await A.wait(300); if (!v) throw new Error('A scheduled run cannot ask you. Add the answer to the prompt of the task.'); return v; }
+      const p = A.push({ k: 'ask', id: uid('p'), q, L, st: 'ask', ...x }); GC.draw(true); const v = await A.race(new Promise(ok => { ASK.set(p.id, ok); })); p.st = 'ok'; p.v = v; A.draw(); return v;
+    };
     // something that needs an approval: o = { tool, name (of the tool, for people), t (while it runs), d (afterwards), code, lang, sql, risk(), go: async part => result }
     A.act = async o => {
       const p = A.push({ k: 'run', id: uid('p'), tool: o.tool, name: o.name, t: o.t, d: o.d, st: 'new', ...(o.code ? { code: o.code, lang: o.lang } : {}), ...(o.x || {}) }); const v = GC.rule(A, o);
@@ -111,7 +119,7 @@
     };
     // a statement on serverless compute, or on the warehouse of the open query
     A.sql = (sql, x = {}) => A.act({ tool: 'sql', name: 'Run SQL', t: x.t || 'Running SQL query', d: x.d || 'Ran SQL query', code: sql, lang: 'sql', sql, x: { ti: x.ti }, go: async p => {
-      const S = DX.ses(w, 'gc-' + c.id, { src: { k: 'GENIE', n: 'Genie Code', id: c.id } }); const job = DX.query({ ws: w, wh: x.wh || '', ses: S, sql, cli: 'Genie Code', src: { k: 'GENIE', n: 'Genie Code', id: c.id } }); const f = () => job.cancel(); const at0 = Date.now(); A.off.add(f); const r = await job.p; A.off.delete(f); if (!x.wh) { const pol = GC.my(w).pol || (DX.pol ? DX.pol.def(w) : ''); DX.meter(w, 'INTERACTIVE', Math.max(Date.now() - at0, 1000) / 36e5 * 2, pol ? { usage_policy_id: pol } : {}); }
+      const S = DX.ses(w, 'gc-' + (c.of || c.id), { src: { k: 'GENIE', n: 'Genie Code', id: c.id } }); const job = DX.query({ ws: w, wh: x.wh || '', ses: S, sql, cli: 'Genie Code', src: { k: 'GENIE', n: 'Genie Code', id: c.id } }); const f = () => job.cancel(); const at0 = Date.now(); A.off.add(f); const r = await job.p; A.off.delete(f); if (!x.wh) { const pol = GC.my(w).pol || (DX.pol ? DX.pol.def(w) : ''); DX.meter(w, 'INTERACTIVE', Math.max(Date.now() - at0, 1000) / 36e5 * 2, pol ? { usage_policy_id: pol } : {}); }
       if (r.canceled) throw A.cut ? CUT : new Error('The query was cancelled.'); if (r.err) return { err: r.err.m || DX.cat.msg(r.e), e: r.e, cls: r.err.cls }; const R = r.r; const rows = R.rows || []; p.n = rows.length; if (R.cols && R.cols.length) p.res = { cols: R.cols.map(z => ({ n: z.n, t: z.t })), rows: rows.slice(0, 200) }; if (x.viz) p.viz = x.viz(R); p.hid = r.h && r.h.id; return { cols: R.cols || [], rows, R };
     } });
     return A;
@@ -119,8 +127,8 @@
 
   /* ---------- approvals ---------- */
   // ask first: every tool asks, except those that are always allowed. Auto-approve: the rules below decide
-  GC.auto = (w, c) => !!c.sch || !!c.auto || my(w).act === 'auto';
-  GC.rule = (A, o) => { const P = my(A.w); const own = GC.forbid ? GC.forbid(A, o) : null; if (own && own.no) return own; if (o.must) return { ask: true }; if (own) return own; if (!GC.auto(A.w, A.c)) return P.ok[o.tool] ? {} : { ask: true }; const no = GC.judge(A, o); return no ? { no } : {}; };
+  GC.auto = (w, c) => !!c.auto || my(w).act === 'auto';
+  GC.rule = (A, o) => { const P = my(A.w); const own = GC.forbid ? GC.forbid(A, o) : null; if (own && own.no) return own; if (A.sch && (o.must || own)) return { no: `${own && own.why ? `${own.why}. ` : ''}It needs your approval, and nobody can approve it in a scheduled run.` }; if (o.must) return { ask: true }; if (own) return own; if (!A.sch && !GC.auto(A.w, A.c)) return P.ok[o.tool] ? {} : { ask: true }; const no = GC.judge(A, o); return no ? { no } : {}; };
   // did the user name this object in the chat, point to it, have it open, or did Genie Code create it here?
   const words = A => { const L = (BOX.get(A.c.id) || { m: [] }).m; const i = L.indexOf(A.u); return L.slice(0, i + 1).filter(m => m.who === 'u').map(m => m.t).concat(A.yes || []).join('\n'); };
   const named = GC.named = (A, path) => { const full = path.map(lc); const t = lc(words(A)).replace(/`/g, ''); const n = full[full.length - 1]; const esc1 = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); const pre = full.slice(0, -1).reduce((a, x) => `(?:${a}${esc1(x)}\\.)?`, ''); if (new RegExp(`(^|[^\\w.])${pre}${esc1(n)}(?![\\w]|\\.\\w)`).test(t) || n.includes('_') && t.includes(n.replace(/_/g, ' '))) return true; const f = full.join('.'); const L = (BOX.get(A.c.id) || { m: [] }).m; if (L.some(m => (m.refs || []).some(r => lc(r.p) === f)) || (A.c.made || []).some(x => lc(x) === f)) return true; const on = A.on; return !!on && !!on.p && (lc(on.p) === f || f.startsWith(lc(on.p) + '.')); };

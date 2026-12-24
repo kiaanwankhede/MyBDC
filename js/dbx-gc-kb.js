@@ -649,7 +649,7 @@ The catalog \`samples\` is there in every workspace and can only be read:
 - \`samples.bakehouse\`: sales, customers and reviews of a bakery chain
 
 Try: \`SELECT * FROM samples.bakehouse.sales_transactions LIMIT 10\`, or ask me a question about them.
-# gc | a:genie-code/features-capabilities, a:genie-code/navigate-genie-code, s:catalog-explorer | | genie code assistant what can you do help capabilities abilities features copilot
+# gc | a:genie-code/features-capabilities, a:genie-code/navigate-genie-code, s:catalog-explorer | | genie code assistant what can you do help capabilities abilities features copilot chat talk ask data
 What Genie Code can do
 I work on data and AI tasks in this workspace, with your permissions:
 - **Find and understand data**: *Which tables have supplier data?*, \`/findTables\`, lineage and insights of a table
@@ -692,7 +692,7 @@ A skill is a folder with the file \`SKILL.md\`: a name, one sentence that says w
 3. Use it. I take a skill when your request fits its description. Name it with **@** to be sure.
 
 After a good chat you can also say *Turn this chat into a skill*. The folder can hold more files, for example \`references/rules.md\` or \`scripts/check.sql\`, and the steps can point to them. A change of the file counts from the next chat on.
-# gc-mem | a:genie-code/memory | | memory remember remembers forget recall recalled know facts about me saved genie code
+# gc-mem | a:genie-code/memory | | memory remember remembers forget recall recalled facts about me saved genie code
 What Genie Code remembers
 I keep lasting facts across chats, such as your role, your tables or the start of your fiscal year:
 - Say *Remember that our fiscal year starts in April*. I also keep such facts when you mention them along the way.
@@ -707,21 +707,43 @@ Connect Genie Code with MCP servers
 3. Some servers want a sign-in for every user: click **Sign in** in the row.
 
 The tools can be used at once, also in open chats. I choose them when they fit your request; name the server to be sure, for example *Use service_desk: which tickets are open?* The switch of a row turns a connector off and keeps it in the list. When a policy asks for an approval, I ask you even with *Auto-approve*.
-# gc-run | a:genie-code/tips, a:genie-code/features-capabilities | | run execute code chat pane block edit output result session python sql inside answer genie code
-Run code inside the chat
+# gc-run | a:genie-code/tips, a:genie-code/features-capabilities | | run execute code query cell chat pane block edit output result session python sql inside answer genie code
+Run code or a query inside the chat
 Every SQL or Python block in an answer works like a small cell:
 1. Click the run button of the block. SQL uses the compute of the open page, otherwise serverless compute; Python always uses serverless compute.
 2. Click the code to change it. **Ctrl + Enter** runs it, **Esc** closes the editor.
 3. Work with the result: sort, filter or download the table, add a chart, or click **Diagnose error**.
 
 The other buttons copy the block, put it into the open notebook or query, or open it in a new one. The green dot in the header belongs to the session of this chat: variables stay until you end it there.
-# gc-sched | a:genie-code/scheduled-tasks | | schedule scheduled task genie code every morning daily report automatically recurring
+# gc-sched | a:genie-code/scheduled-tasks | genie-code/schedules:Open the scheduled tasks | schedule scheduled task tasks genie code every morning daily weekly report automatically recurring pause resume run now history email e-mail mail notify result
 Let Genie Code work on a schedule
-1. Open Genie Code as a full page and click **Schedules**, or just ask: *Every weekday at 7 summarize the failed jobs*.
-2. Give the task a title, a prompt and a time.
-3. Each run is a new chat with the result, and you get an e-mail.
+1. Just ask: *Every weekday at 7 AM summarize the failed jobs*. I ask back when the time is missing, then I create the task.
+2. Or open **Schedules** on the full page (in this pane: **More > Scheduled tasks**) and start from a suggested task or with **Create > Create manually**: a title, a prompt, a schedule and a time zone.
+3. Open a task to **Run now**, turn it off for a while, edit it, or look at its **Run history**. Every run is a new chat that you can go on with.
 
-A scheduled task runs with your permissions and with auto-approve. It can run once an hour at most.
+You get the results by e-mail. Say in the prompt when and to whom: *Notify me only if more than 3 jobs failed*, *Don't notify me*, *Send the report to me and dana.cole@bestrun.example*. Without such a rule a report comes after every run, and a check writes only when something needs attention.
+
+A task runs with your permissions and with auto-approve, once an hour at most. It cannot ask you anything, so sign in to its connectors before.
+# gc-page | a:genie-code/navigate-genie-code | genie-code:Open the full page | full page fullscreen screen big large larger maximize minimize bigger window side beside next chat chats notebook query folder tabs parallel genie code
+Use Genie Code on the full page
+1. Click **Open the full page** in the header of this pane, or type your request on the home page with **Code** switched on.
+2. The chat stands in the middle and your other chats on the left. Several chats can work at the same time.
+3. Notebooks, queries and files that you open or that I create stand as tabs beside the chat. The menu of a tab opens it in the normal editor.
+
+The folder under the prompt box says where new notebooks and queries go; the files \`AGENTS.md\` and \`CLAUDE.md\` in it count as instructions. The button with the two arrows takes the chat back into the pane.
+# gc-btw | a:genie-code/features-capabilities | | btw side question aside ask between without interrupting thread quick another genie code
+Ask a side question
+Type \`/btw\` and your question, for example */btw what does YTD mean?* I answer in a small card above the prompt box, also while I still work on your request.
+- The side question knows the chat, but it does not become part of it.
+- **Continue thread** makes a new chat out of it.
+- **Esc** or the cross closes the card, and the answer is gone.
+# gc-keys | a:genie-code/navigate-genie-code | | keyboard shortcut shortcuts key keys hotkey genie code prompt box
+Keyboard shortcuts of Genie Code
+- **Enter** sends the message, **Shift + Enter** starts a new line
+- **↑** and **↓** go through your last prompts
+- **@** mentions a table, a notebook or another object, **/** starts a command, **#** adds a line to your instructions
+- **Ctrl + Enter** allows an action that waits for you, **Esc** skips it
+- In a cell or a query: **Ctrl + I** asks right inside the code, **Tab** takes the grey suggestion
 # gc-model | a:genie-code/navigate-genie-code | | model models genie code which llm effort auto cost optimized reasoning choose
 Choose the model of Genie Code
 Click the selector in the prompt box:

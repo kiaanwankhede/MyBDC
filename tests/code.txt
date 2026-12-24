@@ -2469,18 +2469,15 @@ display(result)
 --- in
 python | with pandas: revenue per country in samples.bakehouse.sales_transactions
 --- out
-result = spark.sql("""
-SELECT
-  sc.country,
-  SUM(st.totalPrice) AS total_price
-FROM
-  samples.bakehouse.sales_transactions AS st
-  LEFT JOIN samples.bakehouse.sales_customers AS sc ON st.customerID = sc.customerID
-GROUP BY
-  sc.country
-ORDER BY
-  total_price DESC
-""").toPandas()
+transactions = spark.table("samples.bakehouse.sales_transactions").toPandas()
+customers = spark.table("samples.bakehouse.sales_customers").toPandas()
+df = transactions.merge(customers, on="customerID", how="left")
+
+result = (
+    df.groupby("country", as_index=False)
+    .agg(total_price=("totalPrice", "sum"))
+    .sort_values("total_price", ascending=False)
+)
 
 display(result)
 
@@ -2498,6 +2495,120 @@ result = (
 )
 
 display(result)
+
+--- in
+python | with pandas: revenue per supplier in the bakery
+--- out
+transactions = spark.table("samples.bakehouse.sales_transactions").toPandas()
+franchises = spark.table("samples.bakehouse.sales_franchises").toPandas()
+suppliers = spark.table("samples.bakehouse.sales_suppliers").toPandas()
+df = (
+    transactions.merge(franchises, on="franchiseID", how="left")
+    .merge(suppliers, on="supplierID", how="left", suffixes=("", "_supplier"))
+)
+
+result = df.assign(
+    name=lambda x: x["name_supplier"],
+)
+
+result = (
+    result.groupby("name", as_index=False)
+    .agg(total_price=("totalPrice", "sum"))
+    .sort_values("total_price", ascending=False)
+)
+
+display(result)
+
+--- in
+python | in pandas: who are the ten best customers of the bakery
+--- out
+transactions = spark.table("samples.bakehouse.sales_transactions").toPandas()
+customers = spark.table("samples.bakehouse.sales_customers").toPandas()
+df = transactions.merge(customers, on="customerID", how="left")
+
+result = df.assign(
+    name=lambda x: x["first_name"] + " " + x["last_name"],
+)
+
+result = (
+    result.groupby("name", as_index=False)
+    .agg(total_price=("totalPrice", "sum"))
+    .sort_values("total_price", ascending=False)
+    .head(10)
+)
+
+display(result)
+
+--- in
+sql | the average order value per region in samples.tpch
+--- out
+SELECT
+  r.r_name,
+  AVG(o.o_totalprice) AS average_price
+FROM
+  samples.tpch.orders AS o
+  LEFT JOIN samples.tpch.customer AS c ON o.o_custkey = c.c_custkey
+  LEFT JOIN samples.tpch.nation AS n ON c.c_nationkey = n.n_nationkey
+  LEFT JOIN samples.tpch.region AS r ON n.n_regionkey = r.r_regionkey
+GROUP BY
+  r.r_name
+ORDER BY
+  average_price DESC
+
+--- in
+sql | Top 5 franchises by number of transactions
+--- out
+SELECT
+  sf.name,
+  COUNT(*) AS count
+FROM
+  samples.bakehouse.sales_transactions AS st
+  LEFT JOIN samples.bakehouse.sales_franchises AS sf ON st.franchiseID = sf.franchiseID
+WHERE
+  sf.name IS NOT NULL
+GROUP BY
+  sf.name
+ORDER BY
+  count DESC
+LIMIT 5
+
+--- in
+python | PySpark code for our three best customers
+--- out
+from pyspark.sql import functions as F
+
+df = (
+    spark.table("samples.bakehouse.sales_transactions")
+    .alias("st")
+    .join(
+        spark.table("samples.bakehouse.sales_customers").alias("sc"),
+        F.col("st.customerID") == F.col("sc.customerID"),
+        how="left",
+    )
+    .groupBy(F.concat_ws(" ", "sc.first_name", "sc.last_name").alias("name"))
+    .agg(F.sum("st.totalPrice").alias("total_price"))
+    .orderBy(F.desc("total_price"))
+    .limit(3)
+)
+
+display(df)
+
+--- in
+sql | revenue per customer on May 10
+--- out
+SELECT
+  concat_ws(' ', sc.first_name, sc.last_name) AS name,
+  SUM(st.totalPrice) AS total_price
+FROM
+  samples.bakehouse.sales_transactions AS st
+  LEFT JOIN samples.bakehouse.sales_customers AS sc ON st.customerID = sc.customerID
+WHERE
+  st.dateTime >= '2024-05-10'
+  AND st.dateTime < '2024-05-11'
+GROUP BY
+  name
+ORDER BY
+  total_price DESC
 
 === changed code
 --- in
@@ -4131,3 +4242,247 @@ name: big-orders
 description: Finds big orders
 note: The folder has another name: my-skill.
 rule: Show the 5 orders with the highest total price in samples.tpch.orders. Then show the number of orders per priority.
+
+=== times of scheduled tasks
+--- in
+Every morning at 6 AM, summarize the status of my overnight jobs
+Every Monday at 9:30, compare the costs of last week with the week before
+Every weekday at 7 summarize the failed jobs
+Summarize failed jobs every morning
+On weekdays at 8:15 AM check the quality of my tables
+Every 2 hours check my serving endpoints
+Every hour from 8 to 18 on weekdays, check the endpoints
+Every 15 minutes check the endpoint
+On the first of every month at 7 give me a cost report
+On the last day of the month at 23:00 summarize the month
+Every first Monday of the month at 10 AM send me a report
+Every Tuesday and Thursday at 5 pm remind me to submit my timesheet
+Every Friday afternoon at 4 remind me to submit my timesheet
+Do this every day at 9
+twice a day check the tables
+Every day at 8 and 18 check the tables
+Every day at 8 AM and 6 PM check the tables
+Every day at 6 AM Berlin time, check the jobs
+Every day at 06:00 UTC check the jobs
+Every day at 6 in Europe/Paris check the jobs
+Every night summarize the errors
+Every month show me the revenue
+Weekly on Friday at 3 PM summarize the runs
+monthly on the 15th at 9 am check the budget
+Every quarter at 8 give me a report of all endpoints
+Send me a weekly report of costs
+Every other day at 7 check the backups
+Every day at noon tell me how many orders came in
+Every weekday morning check whether a job failed
+Every day at 6 AM, summarize runs that took more than 5 minutes
+Check the top 10 customers every Monday
+From Monday to Thursday at 6 am check the load
+Saturdays at 10 clean up my drafts
+Every hour at minute 30 check the endpoint
+every day at 10.30 am tell me the time
+Every hour from 8 am to 6 pm check the endpoints
+every hour at 15 minutes past the hour look for errors
+Every 3 hours on weekdays check the endpoints
+Hourly, check the queue
+Every day at 8 and 30 minutes later check it
+Summarize the runs of today every evening at 6
+Every workday at 08:00 in the morning, give me a list of open invoices
+Every Monday, Wednesday and Friday at 7 AM check the exchange rates
+Every Sunday night at 11 clean the temp tables
+every week on Tuesday at 14:00 send Dana a report
+At 7 AM every weekday, summarize yesterday's failed jobs
+At 7 every morning summarize yesterday's failed jobs
+Every morning summarize the 5 most expensive queries at 7:15
+once a day at 5 pm tell me the number of new orders
+Daily at 6am summarize the jobs
+every day 6am summarize the jobs
+Every single day at 9 check my tables
+every 1st of the month at 6 AM close the books
+Every Mon and Thu at 9 AM, check the drift
+Every year at 9 remind me of the audit
+Every day at 9 PM IST check the jobs
+tomorrow at 9 check the jobs
+Every 5th of the month at 8 check the invoices
+Every day at 7:00 AM (America/New_York) check the jobs
+Every Saturday morning at 10, tidy up
+Every day at 6 in the evening, give me a list of open invoices
+Every night at 2 clean up
+Every evening at 6 PM summarize
+Every day at 6 AM summarize my jobs
+--- out
+Every morning at 6 AM, summarize the status of my overnight jobs
+   0 0 6 * * ? = Every day at 06:00 (Asia/Kolkata) | Summarize the status of my overnight jobs
+Every Monday at 9:30, compare the costs of last week with the week before
+   0 30 9 ? * MON = Every Monday at 09:30 (Asia/Kolkata) | Compare the costs of last week with the week before
+Every weekday at 7 summarize the failed jobs
+   0 0 7 ? * MON,TUE,WED,THU,FRI = Every weekday at 07:00 (Asia/Kolkata) | Summarize the failed jobs
+Summarize failed jobs every morning
+   the time is missing | Summarize failed jobs
+On weekdays at 8:15 AM check the quality of my tables
+   0 15 8 ? * MON,TUE,WED,THU,FRI = Every weekday at 08:15 (Asia/Kolkata) | Check the quality of my tables
+Every 2 hours check my serving endpoints
+   0 0 */2 * * ? = Every 2 hours (Asia/Kolkata) | Check my serving endpoints
+Every hour from 8 to 18 on weekdays, check the endpoints
+   0 0 8-18 ? * MON-FRI = Every hour from 08:00 to 18:00 on weekdays (Asia/Kolkata) | Check the endpoints
+Every 15 minutes check the endpoint
+   every 15 minutes: too often | Check the endpoint
+On the first of every month at 7 give me a cost report
+   0 0 7 1 * ? = On the 1st of every month at 07:00 (Asia/Kolkata) | Give me a cost report
+On the last day of the month at 23:00 summarize the month
+   0 0 23 L * ? = On the last day of every month at 23:00 (Asia/Kolkata) | Summarize the month
+Every first Monday of the month at 10 AM send me a report
+   0 0 10 ? * MON#1 = On the first Monday of every month at 10:00 (Asia/Kolkata) | Send me a report
+Every Tuesday and Thursday at 5 pm remind me to submit my timesheet
+   0 0 17 ? * TUE,THU = Every Tuesday and Thursday at 17:00 (Asia/Kolkata) | Remind me to submit my timesheet
+Every Friday afternoon at 4 remind me to submit my timesheet
+   0 0 16 ? * FRI = Every Friday at 16:00 (Asia/Kolkata) | Remind me to submit my timesheet
+Do this every day at 9
+   0 0 9 * * ? = Every day at 09:00 (Asia/Kolkata) | Do this
+twice a day check the tables
+   the time is missing | Check the tables
+Every day at 8 and 18 check the tables
+   0 0 8,18 * * ? = Every day at 08:00 and 18:00 (Asia/Kolkata) | Check the tables
+Every day at 8 AM and 6 PM check the tables
+   0 0 8,18 * * ? = Every day at 08:00 and 18:00 (Asia/Kolkata) | Check the tables
+Every day at 6 AM Berlin time, check the jobs
+   0 0 6 * * ? = Every day at 06:00 (Europe/Berlin) | Check the jobs
+Every day at 06:00 UTC check the jobs
+   0 0 6 * * ? = Every day at 06:00 (UTC) | Check the jobs
+Every day at 6 in Europe/Paris check the jobs
+   0 0 6 * * ? = Every day at 06:00 (Europe/Paris) | Check the jobs
+Every night summarize the errors
+   the time is missing | Summarize the errors
+Every month show me the revenue
+   the time is missing | Show me the revenue
+Weekly on Friday at 3 PM summarize the runs
+   0 0 15 ? * FRI = Every Friday at 15:00 (Asia/Kolkata) | Summarize the runs
+monthly on the 15th at 9 am check the budget
+   0 0 9 15 * ? = On the 15th of every month at 09:00 (Asia/Kolkata) | Check the budget
+Every quarter at 8 give me a report of all endpoints
+   0 0 8 1 1,4,7,10 ? = On the first day of every quarter at 08:00 (Asia/Kolkata) | Give me a report of all endpoints
+Send me a weekly report of costs
+   the time is missing | Send me a report of costs
+Every other day at 7 check the backups
+   0 0 7 */2 * ? = Every second day at 07:00 (Asia/Kolkata) | Check the backups
+Every day at noon tell me how many orders came in
+   0 0 12 * * ? = Every day at 12:00 (Asia/Kolkata) | Tell me how many orders came in
+Every weekday morning check whether a job failed
+   the time is missing | Check whether a job failed
+Every day at 6 AM, summarize runs that took more than 5 minutes
+   0 0 6 * * ? = Every day at 06:00 (Asia/Kolkata) | Summarize runs that took more than 5 minutes
+Check the top 10 customers every Monday
+   the time is missing | Check the top 10 customers
+From Monday to Thursday at 6 am check the load
+   0 0 6 ? * MON,TUE,WED,THU = Every Monday, Tuesday, Wednesday and Thursday at 06:00 (Asia/Kolkata) | Check the load
+Saturdays at 10 clean up my drafts
+   0 0 10 ? * SAT = Every Saturday at 10:00 (Asia/Kolkata) | Clean up my drafts
+Every hour at minute 30 check the endpoint
+   0 30 * * * ? = Every hour at minute 30 (Asia/Kolkata) | Check the endpoint
+every day at 10.30 am tell me the time
+   0 30 10 * * ? = Every day at 10:30 (Asia/Kolkata) | Tell me the time
+Every hour from 8 am to 6 pm check the endpoints
+   0 0 8-18 * * ? = Every hour from 08:00 to 18:00 (Asia/Kolkata) | Check the endpoints
+every hour at 15 minutes past the hour look for errors
+   0 15 * * * ? = Every hour at minute 15 (Asia/Kolkata) | Look for errors
+Every 3 hours on weekdays check the endpoints
+   0 0 */3 ? * MON-FRI = Every 3 hours on weekdays (Asia/Kolkata) | Check the endpoints
+Hourly, check the queue
+   0 0 * * * ? = Every hour (Asia/Kolkata) | Check the queue
+Every day at 8 and 30 minutes later check it
+   0 0 8 * * ? = Every day at 08:00 (Asia/Kolkata) | 30 minutes later check it
+Summarize the runs of today every evening at 6
+   0 0 18 * * ? = Every day at 18:00 (Asia/Kolkata) | Summarize the runs of today
+Every workday at 08:00 in the morning, give me a list of open invoices
+   0 0 8 ? * MON,TUE,WED,THU,FRI = Every weekday at 08:00 (Asia/Kolkata) | Give me a list of open invoices
+Every Monday, Wednesday and Friday at 7 AM check the exchange rates
+   0 0 7 ? * MON,WED,FRI = Every Monday, Wednesday and Friday at 07:00 (Asia/Kolkata) | Check the exchange rates
+Every Sunday night at 11 clean the temp tables
+   0 0 23 ? * SUN = Every Sunday at 23:00 (Asia/Kolkata) | Clean the temp tables
+every week on Tuesday at 14:00 send Dana a report
+   0 0 14 ? * TUE = Every Tuesday at 14:00 (Asia/Kolkata) | Send Dana a report
+At 7 AM every weekday, summarize yesterday's failed jobs
+   0 0 7 ? * MON,TUE,WED,THU,FRI = Every weekday at 07:00 (Asia/Kolkata) | Summarize yesterday's failed jobs
+At 7 every morning summarize yesterday's failed jobs
+   0 0 7 * * ? = Every day at 07:00 (Asia/Kolkata) | Summarize yesterday's failed jobs
+Every morning summarize the 5 most expensive queries at 7:15
+   0 15 7 * * ? = Every day at 07:15 (Asia/Kolkata) | Summarize the 5 most expensive queries
+once a day at 5 pm tell me the number of new orders
+   0 0 17 * * ? = Every day at 17:00 (Asia/Kolkata) | Tell me the number of new orders
+Daily at 6am summarize the jobs
+   0 0 6 * * ? = Every day at 06:00 (Asia/Kolkata) | Summarize the jobs
+every day 6am summarize the jobs
+   0 0 6 * * ? = Every day at 06:00 (Asia/Kolkata) | Summarize the jobs
+Every single day at 9 check my tables
+   0 0 9 * * ? = Every day at 09:00 (Asia/Kolkata) | Check my tables
+every 1st of the month at 6 AM close the books
+   0 0 6 1 * ? = On the 1st of every month at 06:00 (Asia/Kolkata) | Close the books
+Every Mon and Thu at 9 AM, check the drift
+   0 0 9 ? * MON,THU = Every Monday and Thursday at 09:00 (Asia/Kolkata) | Check the drift
+Every year at 9 remind me of the audit
+   0 0 9 1 1 ? = Every year on 1 January at 09:00 (Asia/Kolkata) | Remind me of the audit
+Every day at 9 PM IST check the jobs
+   0 0 21 * * ? = Every day at 21:00 (Asia/Kolkata) | Check the jobs
+tomorrow at 9 check the jobs
+   only a time: 9:00 | Tomorrow check the jobs
+Every 5th of the month at 8 check the invoices
+   0 0 8 5 * ? = On the 5th of every month at 08:00 (Asia/Kolkata) | Check the invoices
+Every day at 7:00 AM (America/New_York) check the jobs
+   0 0 7 * * ? = Every day at 07:00 (America/New_York) | Check the jobs
+Every Saturday morning at 10, tidy up
+   0 0 10 ? * SAT = Every Saturday at 10:00 (Asia/Kolkata) | Tidy up
+Every day at 6 in the evening, give me a list of open invoices
+   0 0 18 * * ? = Every day at 18:00 (Asia/Kolkata) | Give me a list of open invoices
+Every night at 2 clean up
+   0 0 2 * * ? = Every day at 02:00 (Asia/Kolkata) | Clean up
+Every evening at 6 PM summarize
+   0 0 18 * * ? = Every day at 18:00 (Asia/Kolkata) | Summarize
+Every day at 6 AM summarize my jobs
+   0 0 6 * * ? = Every day at 06:00 (Asia/Kolkata) | Summarize my jobs
+
+--- in
+Jeden Morgen um 6 Uhr fasse die Jobs zusammen
+Jeden Montag um 9:30 Uhr prüfe die Kosten
+Werktags um 7 Uhr prüfe die Endpunkte
+täglich um 18 Uhr schicke mir einen Bericht
+Har subah 7 baje jobs ka summary bhejo
+Jeden Tag um 7 Uhr abends prüfe die Jobs
+har shaam 6 baje jobs check karo
+--- out
+Jeden Morgen um 6 Uhr fasse die Jobs zusammen
+   0 0 6 * * ? = Every day at 06:00 (Asia/Kolkata) | Fasse die Jobs zusammen
+Jeden Montag um 9:30 Uhr prüfe die Kosten
+   0 30 9 ? * MON = Every Monday at 09:30 (Asia/Kolkata) | Prüfe die Kosten
+Werktags um 7 Uhr prüfe die Endpunkte
+   0 0 7 ? * MON,TUE,WED,THU,FRI = Every weekday at 07:00 (Asia/Kolkata) | Prüfe die Endpunkte
+täglich um 18 Uhr schicke mir einen Bericht
+   0 0 18 * * ? = Every day at 18:00 (Asia/Kolkata) | Schicke mir einen Bericht
+Har subah 7 baje jobs ka summary bhejo
+   0 0 7 * * ? = Every day at 07:00 (Asia/Kolkata) | Jobs ka summary bhejo
+Jeden Tag um 7 Uhr abends prüfe die Jobs
+   0 0 19 * * ? = Every day at 19:00 (Asia/Kolkata) | Prüfe die Jobs
+har shaam 6 baje jobs check karo
+   0 0 18 * * ? = Every day at 18:00 (Asia/Kolkata) | Jobs check karo
+
+--- in
+Show revenue for every month
+How many orders were placed on weekdays?
+What is the average per day?
+make it 7 AM
+change the time to 7:30 pm
+only on weekdays
+at 9 instead
+--- out
+Show revenue for every month
+   the time is missing | Show revenue for
+How many orders were placed on weekdays?
+   the time is missing | How many orders were placed?
+What is the average per day?
+   no schedule | What is the average per day?
+make it 7 AM
+   only a time: 7:00 | Make it
+change the time to 7:30 pm
+   only a time: 19:30 | Change the time to
+only on weekdays
+   the time is missing | Only
+at 9 instead
+   only a time: 9:00 | Instead

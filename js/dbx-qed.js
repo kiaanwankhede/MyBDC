@@ -11,8 +11,8 @@
 
   /* ---------- queries ---------- */
   QE.make = (w, x = {}) => { const n = `New Query ${stamp()}`; const q = OB.mk(w, 'query', { sql: '', all: true, lim: DX.ed().limit !== false, cat: w.cat || slug(w.name).replace(/-/g, '_'), sch: 'default', wh: '', prm: [], viz: [], tags: [], cm: [], vers: [], cred: 'viewer', p: x.p || OB.drafts(w).id, n: x.n || n, ...x }); if (!DX.uc(w).cat(q.cat)) q.cat = 'samples'; PM.sync(q); DX.audit(w, 'databrickssql', 'createQuery', { queryId: q.id }); return q; };
-  DX.sqlOpen = (sql, o = {}) => { const w = DX.ctx().ws; const q = QE.make(w, { sql, ...(o.name ? { n: OB.free(w, OB.drafts(w).id, o.name) } : {}), ...(o.cat ? { cat: o.cat, sch: o.sch } : {}) }); FR.open(w, q.id, 'sql', () => { if (o.run) run(DX.ctx(), q, 'all'); }); return q; };
-  const fresh = (c, g, p) => { p = p || (g === 'home' && FR.folder(c)); const q = QE.make(c.ws, p ? { p } : {}); FR.open(c.ws, q.id, g || 'sql', () => DX.codeReady().then(() => setTimeout(() => DX.codeFocus(K(q)), 60))); };
+  DX.sqlOpen = (sql, o = {}) => { const C = DX.ctx(); const w = C.ws; const p = C.route === 'genie-code' && DX.genie.dirOf(C) || ''; const q = QE.make(w, { sql, ...(p ? { p } : {}), ...(o.name ? { n: OB.free(w, p || OB.drafts(w).id, o.name) } : {}), ...(o.cat ? { cat: o.cat, sch: o.sch } : {}) }); FR.open(w, q.id, 'sql', () => { if (o.run) run(DX.ctx(), q, 'all'); }); return q; };
+  const fresh = (c, g, p) => { p = p || (g !== 'sql' && FR.folder(c)); const q = QE.make(c.ws, p ? { p } : {}); FR.open(c.ws, q.id, g || 'sql', () => DX.codeReady().then(() => setTimeout(() => DX.codeFocus(K(q)), 60))); };
   const dirty = QE.dirty = q => q.saved ? q.saved.sql !== q.sql : q.sql.trim() !== ''; const lvl = (w, q) => OB.lvl(w, q); const may = QE.may = (w, q, l) => lvl(w, q) >= OB.RANK[l];
   // who can put the draft into effect: with the credentials of the owner only the owner
   const maySave = (w, q) => q.cred === 'owner' ? q.own === DX.me(w) : may(w, q, 'MANAGE') || q.own === DX.me(w);
@@ -52,7 +52,7 @@
   DX.stale.push(k => { const r = k.startsWith('q:') && RT.get(k.slice(2)); if (r && !r.run) { r.list = null; r.asked = false; } }); // another browser tab has run the query
   // results that a schedule brought
   QE.fresh = (w, q, x) => { const r = rt(q); if (r.run) return; Object.assign(r, { list: x.list, at: x.at, i: x.list.length - 1, rev: uid(), asked: true }); keep(q, r); };
-  DX.hooks.qrun = () => { if (CTX && CTX.product === 'dbx' && DX.ctx() && /^(sql\/)?editor$/.test(DX.ctx().route) && [...RT.values()].some(r => r.run)) render(); return false; }; DX.hooks.qrun.own = true;
+  DX.hooks.qrun = () => { if (CTX && CTX.product === 'dbx' && FR.at(DX.ctx()) && [...RT.values()].some(r => r.run)) render(); return false; }; DX.hooks.qrun.own = true;
 
   /* ---------- save ---------- */
   const commit = (w, q, d) => { q.saved = { sql: q.sql, at: now(), by: DX.me(w) }; ver(w, q, d); OB.touch(w, q); DX.audit(w, 'databrickssql', 'updateQuery', { queryId: q.id }); };

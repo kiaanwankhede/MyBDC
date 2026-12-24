@@ -1,6 +1,6 @@
 // Tests of the SQL engine of SAP Databricks, without a browser. Run: node tests/sql.js [group filter]
 // tests/sql.txt holds groups (=== name), statements (> ...) and the expected output below each statement.
-// A line "? table: question" is a question in words for the planner in js/dbx-nl.js. Each group starts with fresh sample data. After an intended change: node tests/sql.js --write, then read the diff in git.
+// A line "? table: question" is a question in words for the planner in js/dbx-nl.js; with "? table, table: question" it chooses or joins the tables. Each group starts with fresh sample data. After an intended change: node tests/sql.js --write, then read the diff in git.
 const fs = require('fs');
 const path = require('path');
 
@@ -24,10 +24,11 @@ function run(s, sql) {
     return [r.cols.map(c => `${c.n}:${c.t}`).join(' | '), ...r.rows.slice(0, ROWS).map(x => x.map((v, i) => DXF.str(v, r.cols[i].t)).join(' | ')), ...(r.rows.length > ROWS ? [`... ${r.rows.length} rows`] : [])].join('\n');
   } catch (e) { if (!e.sql) throw e; return 'ERROR ' + e.message; }
 }
-// "? table: question" is a question in words: the statement that the app writes for it, its result and the sentence about it
+// a question in words: the statement that the app writes for it, its result and the sentence about it
 function asked(s, text) {
-  const i = text.indexOf(':'); const p = text.slice(0, i).split('.'); const t = s.uc.get('TABLE', p); const some = s.ses.run(`SELECT * FROM ${p.join('.')} LIMIT 1000`);
-  const P = DXNL.plan(text.slice(i + 1).trim(), DXNL.table({ p, cols: t.cols, rows: some.rows, pk: t.pk && t.pk.cols, fks: t.fks, cmt: t.cmt })); if (!P.known) return `not understood: ${P.miss.join(', ')}`;
+  const i = text.indexOf(':'); const q = text.slice(i + 1).trim();
+  const L = text.slice(0, i).split(/,\s*/).map(name => { const p = name.split('.'); const t = s.uc.get('TABLE', p); const some = s.ses.run(`SELECT * FROM ${name} LIMIT 1000`); return DXNL.table({ p, cols: t.cols, rows: some.rows, pk: t.pk && t.pk.cols, fks: t.fks, cmt: t.cmt }); });
+  const P = L.length > 1 ? (DXNL.pick(q, L) || {}).P : DXNL.plan(q, L[0]); if (!P) return 'no table fits'; if (P.unmet) return `no table fits${P.miss.length ? `: ${P.miss.join(', ')}` : ''}`; if (!P.known) return `not understood: ${P.miss.join(', ')}`;
   const sql = DXNL.sql(P); return [sql.replace(/\s*\n\s*/g, ' '), run(s, sql), DXNL.say(P, s.ses.run(sql)).replace(/\n+/g, ' '), ...P.notes, ...(P.miss.length ? [`not found: ${P.miss.join(', ')}`] : [])].join('\n');
 }
 

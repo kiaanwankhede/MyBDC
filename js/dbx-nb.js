@@ -128,7 +128,7 @@
   NB.stop = o => { const r = rt(o); r.Q = []; if (r.st === 'wait') { r.st = 'off'; } if (r.run && !r.run.over) { r.run.cut = true; if (r.run.stop) r.run.stop(); } NB.say(); };
   NB.unq = (o, id) => { const r = rt(o); r.Q = r.Q.filter(j => j.id !== id); render(); };
   // the clock in a running cell
-  DX.hooks.nbrun = () => { if (CTX && CTX.product === 'dbx' && DX.ctx() && /^(sql\/)?editor$/.test(DX.ctx().route) && [...RT.values()].some(r => r.run || r.st === 'wait')) render(); return false; }; DX.hooks.nbrun.own = true;
+  DX.hooks.nbrun = () => { if (CTX && CTX.product === 'dbx' && FR.at(DX.ctx()) && [...RT.values()].some(r => r.run || r.st === 'wait')) render(); return false; }; DX.hooks.nbrun.own = true;
   NB.running = o => { const r = RT.get(o.id); return !!r && !!(r.busy || r.run); };
 
   /* ---------- SQL cells ---------- */

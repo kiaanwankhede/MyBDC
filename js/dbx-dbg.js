@@ -7,7 +7,7 @@
   const { svg, btn, note, spin } = DX; const NB = DX.nb; const OB = DX.ob; const FR = DX.fr; const WF = DX.wf; const FE = DX.fe; const rt = NB.rt; const lc = s => String(s).toLowerCase();
   const LIVE = new Map(); const LOG = new Map(); // the sessions and the texts of the consoles, by notebook
   const IDLE = 30 * 60000; const LATE = 15000;
-  const page = () => { const c = CTX && CTX.product === 'dbx' && DX.ctx(); return c && /^(sql\/)?editor$/.test(c.route) ? c : null; };
+  const page = () => { const c = CTX && CTX.product === 'dbx' && DX.ctx(); return FR.at(c) ? c : null; };
   const pathOf = (w, o) => { const f = o.file && !String(o.file).startsWith('v~') && OB.get(w, o.file); return f ? OB.path(w, f) : ''; };
 
   /* ---------- breakpoints ----------

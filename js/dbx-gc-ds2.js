@@ -135,7 +135,7 @@
   /* ---------- what often comes next: keep the result as a table, register the model ---------- */
   // the notebook of the last analysis, when it can still be changed; '' = it is gone or its session has ended
   const lastOf = FL.lastOf = async (A, need) => {
-    const old = GC.before(A); const o = old && old.o && OB.get(A.w, old.o); if (!o || OB.binned(A.w, o) || OB.lvl(A.w, o) < 3) return null; const S = GC.subject({ w: A.w, refs: [{ k: 'notebook', id: o.id }], on: null }); if (!S || !S.rw) return null; const h = NB.here && NB.here(); if (!h || h.o.id !== o.id) GC.openObj(A.w, o);
+    const old = GC.before(A); const o = old && old.o && OB.get(A.w, old.o); if (!o || OB.binned(A.w, o) || OB.lvl(A.w, o) < 3) return null; const S = GC.subject({ w: A.w, refs: [{ k: 'notebook', id: o.id }], on: null }); if (!S || !S.rw) return null; const h = NB.here && NB.here(); if (!h || h.o.id !== o.id) GC.openObj(A.w, o, A.c);
     if (need && S.lang === 'python') { let V = null; try { V = await A.race(DX.py.vars(A.w, S.h)); } catch (e) { if (e === GC.CUT) throw e; } if (!V || !V.some(v => v.n === need)) { await A.say(`The session of ${chip(o.n)} has ended, so ${chip(need)} is gone. Run the notebook again, then ask me once more.`); return null; } } return { S, old };
   };
   // the full name of a new table or model: from the request, or in the schema "default" of the workspace catalog

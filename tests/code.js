@@ -14,7 +14,7 @@ const box = { console, performance, TextEncoder, TextDecoder, setTimeout, clearT
 const load = n => vm.runInContext(fs.readFileSync(path.join(JS, n + '.js'), 'utf8'), box, { filename: n + '.js' });
 vm.runInContext('const DX = { genie: { cmds: [], can: [], hooks: [], partV: {}, FN: {}, my: w => w.mine, inText: () => [] }, ED: {}, ob: {}, wf: {}, pages: {}, pref: () => ({}), ed: () => ({ sql: {} }), hash: s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h.toString(36); } }; const S = {}; let made = 0; const uid = k => k + ++made; const now = () => \'2026-12-24T09:00:00Z\'; const save = () => {}; const render = () => {};', box);
 ['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file', 'dbx-sql-fmt', 'yaml-lite'].forEach(load); vm.runInContext('DX.fmt = s => DXFMT.format(s, {});', box);
-['dbx-llm', 'dbx-llm-kb', 'dbx-llm-tr', 'dbx-llm-chat', 'dbx-llm-sql', 'dbx-llm-judge', 'dbx-nl', 'dbx-gc-do', 'dbx-gc-ask', 'dbx-gc-rules', 'dbx-gc-skill', 'dbx-gc-fix', 'dbx-gc-fixpy', 'dbx-gc-conv', 'dbx-gc-code', 'dbx-gc-doc', 'dbx-gc-lib', 'dbx-gc-kb'].forEach(load);
+['dbx-llm', 'dbx-llm-kb', 'dbx-llm-tr', 'dbx-llm-chat', 'dbx-llm-sql', 'dbx-llm-judge', 'dbx-nl', 'dbx-gc-do', 'dbx-gc-ask', 'dbx-gc-rules', 'dbx-gc-skill', 'dbx-gc-fix', 'dbx-gc-fixpy', 'dbx-gc-conv', 'dbx-gc-code', 'dbx-gc-doc', 'dbx-gc-lib', 'dbx-gc-kb', 'dbx-sched', 'dbx-gc-when'].forEach(load);
 const { DX, LM, NL, E } = vm.runInContext('({ DX, LM: DXLM, NL: DXNL, E: { DXG, DXUC, DXFI, DXSQL } })', box); const GC = DX.genie;
 
 /* ---------- the tables that a request may name ---------- */
@@ -51,6 +51,8 @@ const HOW = {
   'changed code': wanted,
   // each line is an instruction of a user: what Genie Code takes from it
   instructions: t => t.split('\n').map(l => { const R = GC.rulesOf([{ k: 'user', t: l }]); const o = Object.keys(R).filter(k => !['by', 'all', 'src', 'seen'].includes(k) && !(Array.isArray(R[k]) && !R[k].length)).map(k => k === 'rest' ? 'kept as text' : `${k}: ${JSON.stringify(R[k], (n, v) => ['src', 'id', 'f', 'code'].includes(n) && k !== 'code' || v === l || v === '' ? undefined : v).replace(/"/g, '')}`); return `${l}\n   ${o.join('; ') || 'nothing'}`; }).join('\n'),
+  // each line is a request for a scheduled task: the times in it, and what is left for the prompt
+  'times of scheduled tasks': t => t.split('\n').map(l => { const r = GC.when(l, { tz: 'Asia/Kolkata' }); return `${l}\n   ${r.v ? `${r.v.cron} = ${GC.whenText(r.v)}${GC.whenGap(r.v) < 60 ? ' (too often)' : ''}` : r.often ? `every ${r.often} minutes: too often` : r.rec ? 'the time is missing' : r.ck ? `only a time: ${r.ck.map(x => `${x.h}:${String(x.m).padStart(2, '0')}`).join(', ')}` : 'no schedule'} | ${r.rest}`; }).join('\n'),
   // a file SKILL.md: name, description, steps, rules and the form of the result
   skills: t => { const V = GC.sk.parse(t, 'my-skill'); const step = x => [x.t, ...(x.sub || []).map(y => `   - ${y}`), ...(x.code || []).map(c => `   ${c.lang}: ${c.t.replace(/\s+/g, ' ')}`)].join('\n'); return [`name: ${V.n}`, `description: ${V.d}`, ...V.bad.map(b => `wrong: ${b}`), ...V.warn.map(b => `note: ${b}`), ...V.steps.map((x, i) => `${i + 1}. ${step(x)}`), ...V.rules.map(x => `rule: ${x}`), ...V.data.map(x => `data: ${x}`), ...V.ex.map(x => `example: ${x}`), ...(V.out && V.out.tpl ? [`result: ${V.out.tpl.replace(/\n/g, ' / ')}`] : [])].join('\n'); },
   // the first word is the language

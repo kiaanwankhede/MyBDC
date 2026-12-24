@@ -21,8 +21,8 @@
   // the open notebook, or a new one. K = { name, lang, fresh }
   FL.board = async (A, K) => {
     const w = A.w; const S0 = GC.subject(A); if (S0 && S0.k === 'nb' && S0.rw && !K.fresh) return S0;
-    const on = S0 && OB.get(w, S0.o.p); const f = on && !OB.binned(w, on) && OB.lvl(w, on) >= 3 ? on : A.folder && OB.get(w, A.folder) || OB.home(w); const n = OB.free(w, f.id, K.name.replace(/[/\\:]/g, ' ').slice(0, 70)); const o = NB.make(w, { p: f.id, n, lang: K.lang || 'python', cells: [NB.cell('')] }); ED.mark(A.c, o); save();
-    await A.step(`Created notebook ${n}`, { L: [{ l: n, href: DX.href(`editor/${o.id}`, w), icon: 'notebook' }] }); GC.openObj(w, o); for (let i = 0; i < 40; i++) { await A.wait(60 / GC.pace); const h = NB.here && NB.here(); if (h && h.o.id === o.id) break; }
+    const on = S0 && OB.get(w, S0.o.p); const f = on && !OB.binned(w, on) && OB.lvl(w, on) >= 3 ? on : GC.dirOf({ ws: w }, A.c) && OB.get(w, A.c.dir) || OB.home(w); const n = OB.free(w, f.id, K.name.replace(/[/\\:]/g, ' ').slice(0, 70)); const o = NB.make(w, { p: f.id, n, lang: K.lang || 'python', cells: [NB.cell('')] }); ED.mark(A.c, o); save();
+    await A.step(`Created notebook ${n}`, { L: [{ l: n, href: DX.href(`editor/${o.id}`, w), icon: 'notebook' }] }); GC.openObj(w, o, A.c); for (let i = 0; i < 40; i++) { await A.wait(60 / GC.pace); const h = NB.here && NB.here(); if (h && h.o.id === o.id) break; }
     return { ...GC.subject({ w, refs: [{ k: 'notebook', id: o.id }], on: null }), own: true };
   };
 

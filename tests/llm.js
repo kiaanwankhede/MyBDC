@@ -133,6 +133,16 @@ test('tools: urgent tickets, how-to questions, a ticket that is closed, words th
   for (const q of ['How do I create a ticket?', 'What is a ticket?', 'Which tickets were created by dana?', 'Which tickets are slow?']) if (/create_ticket|close_ticket|add_comment/.test(calls(q, DESK))) throw new Error(`"${q}" must not change anything: ${calls(q, DESK)}`);
   const CLOSE = def('close_ticket', 'Closes a ticket with a text about the solution.', { ticket_id: S1('The id of the ticket'), resolution: S1('How the ticket was solved') }, ['ticket_id', 'resolution']); same(calls('Close the ticket SD-1009, the cable was replaced', [...DESK, CLOSE]), 'close_ticket {"ticket_id":"SD-1009","resolution":"The cable was replaced"}');
 });
+test('terms: the asked word comes first, verbs are no terms, numbered steps stay in order, live data', () => {
+  const T = q => { const k = L.know(q)[0]; return k ? k.k.t : ''; };
+  for (const [q, t] of [['What is a shallow clone?', 'Table clones'], ['What are deletion vectors?', 'Deletion vectors'], ['What is a judge in MLflow?', 'LLM judge'], ['What is a volume in Unity Catalog?', 'Volume'], ['What is a job in SAP Databricks?', 'Jobs'], ['What is a cluster in k-means?', 'Clustering with k-means'], ['What is an MCP server?', 'Model Context Protocol'], ['Explain usage policies', 'Serverless usage policy'], ['What is a view?', 'View'], ['How does a watermark work?', 'Watermark'], ['What is a house bank?', 'House bank']]) same(T(q), t);
+  for (const q of ['Can you view this?', 'How can I share it?', 'Cache the result, please', 'Please tag the table', 'Run it again']) same(T(q), '');
+  has(say('What is RAG?').text, /1\. Split[^]*2\. \*\*Retrieve[^]*3\. \*\*Generate/); has(say('What is temperature in an LLM?').text, /how much a model varies/); has(say('What is the temperature in Berlin?').text, /no live data/); has(say('What is the exchange rate from EUR to USD today?').text, /no live data[^]*exchange rates/);
+  has(say('What is the difference between a CTE and a view?').text, /Common table expression \| View/);
+});
+test('tickets with next steps: the second wish is no search word', () => {
+  has(calls('List the open tickets of the service desk and suggest the next steps', DESK), /^search_tickets (?!.*(?:suggest|next|steps))/);
+});
 test('minutes of a meeting: decisions, tasks with a person and a date, nothing invented', () => {
   const T = 'Alex opened the meeting about the payment run. We decided to move the payment run to Tuesday. Dana checks the bank details until Friday. Sam sends the new file to the bank on 12 January. We agreed to skip the test in December.'; const M = L.meeting(T);
   same([M.topic, M.who, M.dec, M.todo.map(x => [x.who, x.what, x.due || x.on || ''])], ['the payment run', ['Alex', 'Dana', 'Sam'], ['Move the payment run to Tuesday', 'Skip the test in December'], [['Dana', 'Check the bank details', 'Friday'], ['Sam', 'Send the new file to the bank', '12 January']]]);

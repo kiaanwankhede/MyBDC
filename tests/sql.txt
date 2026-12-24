@@ -1620,10 +1620,16 @@
    2016-02-09 20:39:06 | 2016-02-09 22:25:34 | 17.06 | 72.0 | 10003 | 11422
    This is the row.
 ? samples.tpch.lineitem: What is the maximum number of days between commit date and receipt date per ship mode?
-   SELECT l_shipmode, MAX(datediff(l_receiptdate, l_commitdate)) AS max_duration FROM samples.tpch.lineitem WHERE l_shipmode IS NOT NULL GROUP BY l_shipmode ORDER BY max_duration DESC LIMIT 1
+   SELECT l_shipmode, MAX(datediff(l_receiptdate, l_commitdate)) AS max_duration FROM samples.tpch.lineitem GROUP BY l_shipmode ORDER BY max_duration DESC
    l_shipmode:string | max_duration:int
    MAIL | 116
-   **MAIL** has the highest duration in days: **116**.
+   SHIP | 114
+   AIR | 111
+   FOB | 110
+   REG AIR | 110
+   RAIL | 109
+   TRUCK | 108
+   **MAIL** has the highest duration in days: **116**. SHIP follows with 114.
 ? samples.tpch.lineitem: average delivery time per ship mode
    SELECT l_shipmode, AVG(datediff(l_receiptdate, l_shipdate)) AS average_duration FROM samples.tpch.lineitem GROUP BY l_shipmode ORDER BY average_duration DESC
    l_shipmode:string | average_duration:double
@@ -1906,7 +1912,6 @@
    1-URGENT | 282
    4-NOT SPECIFIED | 270
    **3-MEDIUM** has the most orders: **327**. 5-LOW follows with 320.
-   not found: samples, tpch
 ? samples.tpch.orders: years by revenue
    SELECT year(o_orderdate) AS year, SUM(o_totalprice) AS total_price FROM samples.tpch.orders WHERE o_orderdate IS NOT NULL GROUP BY year ORDER BY total_price DESC LIMIT 10
    year:int | total_price:decimal(28,2)
@@ -2254,6 +2259,26 @@
    2026-08-01 00:00:00 | 4357822227.01 | 3119439841.43
    ... 12 rows
    The total inflow per month goes from **January 2026** to **December 2026**. The highest value is **5,387,300,670.33** (March 2026), the lowest is **2,373,600,026.29** (December 2026). The highest total outflow is **3,545,746,736.8** (November 2026).
+? samples.bakehouse.sales_transactions: How many bakery products are there?
+   SELECT COUNT(DISTINCT product) AS distinct_products FROM samples.bakehouse.sales_transactions
+   distinct_products:bigint
+   6
+   There are **6** different products.
+? samples.bakehouse.sales_transactions: How many bakery sales were there?
+   SELECT COUNT(*) AS count FROM samples.bakehouse.sales_transactions
+   count:bigint
+   3333
+   There are **3,333** sales.
+? samples.tpch.orders: How many customer orders are there?
+   SELECT COUNT(*) AS count FROM samples.tpch.orders
+   count:bigint
+   1500
+   There are **1,500** orders.
+? samples.nyctaxi.trips: What is the average fare of the taxi trips?
+   SELECT AVG(fare_amount) AS average_fare_amount FROM samples.nyctaxi.trips
+   average_fare_amount:double
+   11.967833333333333
+   The average fare amount is **11.9678**.
 ? samples.bakehouse.media_customer_reviews: average length of the reviews
    SELECT AVG(LENGTH(review)) AS average_length FROM samples.bakehouse.media_customer_reviews
    average_length:double
@@ -2264,3 +2289,123 @@
    review:string | franchiseID:bigint | review_date:timestamp | new_id:int | review_length:int
    The Austin Almond Biscotti is wonderful, warm and full of flavour. The team remembered my order from last week. The barista explained which cookies are vegan. The Austin Almond Biscotti tasted just as good. | 3000027 | 2024-05-22 18:00:00 | 93 | 206
    This is the row.
+? samples.bakehouse.sales_transactions, samples.bakehouse.sales_customers, samples.bakehouse.sales_franchises: Which 5 customers have the most transactions?
+   SELECT concat_ws(' ', sc.first_name, sc.last_name) AS name, COUNT(*) AS count FROM samples.bakehouse.sales_transactions AS st LEFT JOIN samples.bakehouse.sales_customers AS sc ON st.customerID = sc.customerID GROUP BY name ORDER BY count DESC LIMIT 5
+   name:string | count:bigint
+   Quinn Rossi | 20
+   Vera Meyer | 19
+   Daria Santos | 19
+   Amir Tremblay | 18
+   Rosa Santos | 18
+   **Quinn Rossi** has the most transactions: **20**. Vera Meyer follows with 19.
+? samples.bakehouse.sales_transactions, samples.bakehouse.sales_customers, samples.bakehouse.sales_franchises: revenue per customer
+   SELECT concat_ws(' ', sc.first_name, sc.last_name) AS name, SUM(st.totalPrice) AS total_price FROM samples.bakehouse.sales_transactions AS st LEFT JOIN samples.bakehouse.sales_customers AS sc ON st.customerID = sc.customerID GROUP BY name ORDER BY total_price DESC
+   name:string | total_price:bigint
+   Vera Meyer | 453
+   Rosa Santos | 441
+   Daria Santos | 420
+   Quinn Rossi | 396
+   Kofi Tanaka | 384
+   Uma Patel | 381
+   Elif Moreau | 375
+   Viktor Ueda | 375
+   ... 300 rows
+   **Vera Meyer** has the highest total price: **453**. Rosa Santos follows with 441.
+? samples.bakehouse.sales_transactions, samples.bakehouse.sales_customers, samples.bakehouse.sales_franchises: Top 5 franchises by number of transactions
+   SELECT sf.name, COUNT(*) AS count FROM samples.bakehouse.sales_transactions AS st LEFT JOIN samples.bakehouse.sales_franchises AS sf ON st.franchiseID = sf.franchiseID WHERE sf.name IS NOT NULL GROUP BY sf.name ORDER BY count DESC LIMIT 5
+   name:string | count:bigint
+   Golden Crumbs | 88
+   Sunny Butter | 86
+   Royal Crumbs | 82
+   Crumbly Whisk | 81
+   Rustic Oven | 81
+   **Golden Crumbs** has the most transactions: **88**. Sunny Butter follows with 86.
+? samples.bakehouse.sales_transactions, samples.bakehouse.sales_customers, samples.bakehouse.sales_franchises: franchises by number of transactions
+   SELECT sf.name, COUNT(*) AS count FROM samples.bakehouse.sales_transactions AS st LEFT JOIN samples.bakehouse.sales_franchises AS sf ON st.franchiseID = sf.franchiseID GROUP BY sf.name ORDER BY count DESC
+   name:string | count:bigint
+   Golden Crumbs | 88
+   Sunny Butter | 86
+   Royal Crumbs | 82
+   Crumbly Whisk | 81
+   Rustic Oven | 81
+   Royal Butter | 80
+   Golden Butter | 80
+   Tiny Whisk | 78
+   ... 48 rows
+   **Golden Crumbs** has the most transactions: **88**. Sunny Butter follows with 86.
+? samples.bakehouse.sales_franchises, samples.bakehouse.sales_suppliers: Which suppliers deliver to the most franchises?
+   SELECT ss.name, COUNT(*) AS count FROM samples.bakehouse.sales_franchises AS sf LEFT JOIN samples.bakehouse.sales_suppliers AS ss ON sf.supplierID = ss.supplierID WHERE ss.name IS NOT NULL GROUP BY ss.name ORDER BY count DESC LIMIT 10
+   name:string | count:bigint
+   Alpine Flour | 2
+   Copper Butter | 2
+   Horizon Sugar | 2
+   Greenfield Chocolate | 2
+   Greenfield Almonds | 2
+   Brightwater Vanilla | 2
+   Meridian Oats | 2
+   Northgate Eggs | 2
+   ... 10 rows
+   **Alpine Flour** has the most franchises: **2**.
+? samples.tpch.orders, samples.tpch.customer, samples.tpch.nation: average order value per market segment
+   SELECT c.c_mktsegment, AVG(o.o_totalprice) AS average_price FROM samples.tpch.orders AS o LEFT JOIN samples.tpch.customer AS c ON o.o_custkey = c.c_custkey GROUP BY c.c_mktsegment ORDER BY average_price DESC
+   c_mktsegment:string | average_price:decimal(22,6)
+   FURNITURE | 86004.928639
+   AUTOMOBILE | 85499.523804
+   BUILDING | 85449.831680
+   HOUSEHOLD | 82884.327952
+   MACHINERY | 82407.985313
+   **FURNITURE** has the highest average total price: **86,004.93**. AUTOMOBILE follows with 85,499.52.
+   I used the column o.o_totalprice.
+? samples.tpch.orders, samples.tpch.customer, samples.tpch.nation: the highest account balance per nation
+   SELECT n.n_name, MAX(c.c_acctbal) AS max_account_balance FROM samples.tpch.customer AS c LEFT JOIN samples.tpch.nation AS n ON c.c_nationkey = n.n_nationkey GROUP BY n.n_name ORDER BY max_account_balance DESC
+   n_name:string | max_account_balance:decimal(18,2)
+   IRAN | 9968.68
+   BRAZIL | 9966.48
+   JAPAN | 9958.42
+   VIETNAM | 9923.50
+   SAUDI ARABIA | 9890.55
+   MOZAMBIQUE | 9827.54
+   INDONESIA | 9814.52
+   KENYA | 9808.43
+   ... 25 rows
+   **IRAN** has the highest account balance: **9,968.68**. BRAZIL follows with 9,966.48.
+? samples.tpch.customer, samples.nyctaxi.trips: Which customers have the best rating?
+   no table fits
+? samples.tpch.customer, samples.nyctaxi.trips: revenue per customer
+   no table fits
+? samples.nyctaxi.trips: What is the highest fare per day?
+   SELECT to_date(tpep_pickup_datetime) AS day, MAX(fare_amount) AS max_fare_amount FROM samples.nyctaxi.trips WHERE tpep_pickup_datetime IS NOT NULL GROUP BY day ORDER BY day
+   day:date | max_fare_amount:double
+   2016-01-01 | 55.5
+   2016-01-02 | 42.5
+   2016-01-03 | 25.5
+   2016-01-04 | 61.5
+   2016-01-05 | 64.0
+   2016-01-06 | 62.5
+   2016-01-07 | 44.0
+   2016-01-08 | 42.0
+   ... 60 rows
+   The highest fare amount per day goes from **2016-01-01** to **2016-02-29**. The highest value is **72** (2016-02-09), the lowest is **21** (2016-01-10).
+? samples.bakehouse.sales_transactions: revenue on May 10
+   SELECT SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE dateTime >= '2024-05-10' AND dateTime < '2024-05-11'
+   total_price:bigint
+   3606
+   The total price is **3,606**.
+? samples.bakehouse.sales_transactions: revenue from May 5 to 7 per day
+   SELECT to_date(dateTime) AS day, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE dateTime >= '2024-05-05' AND dateTime < '2024-05-08' GROUP BY day ORDER BY day
+   day:date | total_price:bigint
+   2024-05-05 | 4047
+   2024-05-06 | 3177
+   2024-05-07 | 4452
+   The total price per day goes from **2024-05-05** to **2024-05-07**. The highest value is **4,452** (2024-05-07), the lowest is **3,177** (2024-05-06).
+? samples.bakehouse.sales_transactions: compare the revenue of May 10 with May 11
+   SELECT to_date(dateTime) AS day, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions WHERE to_date(dateTime) IN ('2024-05-10', '2024-05-11') AND dateTime IS NOT NULL GROUP BY day ORDER BY day
+   day:date | total_price:bigint
+   2024-05-10 | 3606
+   2024-05-11 | 3843
+   The total price per day goes from **2024-05-10** to **2024-05-11**. The highest value is **3,843** (2024-05-11), the lowest is **3,606** (2024-05-10).
+? samples.bakehouse.sales_transactions: number of transactions on the 3rd of May
+   SELECT COUNT(*) AS count FROM samples.bakehouse.sales_transactions WHERE dateTime >= '2024-05-03' AND dateTime < '2024-05-04'
+   count:bigint
+   186
+   There are **186** transactions that match.
