@@ -35,7 +35,7 @@ saved only in your browser. To start again, open the profile menu (top right) an
 
 ### SAP Databricks (its own look, light and dark)
 
-The way back of your own data products to the cockpit and the account console come next. These areas are ready:
+These areas are ready:
 
 | Area | What you can do |
 |---|---|
@@ -88,6 +88,10 @@ The way back of your own data products to the cockpit and the account console co
 | SQL warehouses | Create, change, start, stop and share warehouses. Connection details for other tools, monitoring charts, insights |
 | Alerts | Check a value of a query on a schedule and tell people by email, Slack, Teams, webhook and other ways, with your own text. History of all evaluations, run as a service principal |
 | Settings | 13 pages: appearance, users, groups, service principals, security, warehouses, packages, base environments for Python, tokens, Git, notification destinations, usage policies, previews. Act as a role |
+| Account console | For the people who run the account (switch in the list of workspaces, *Manage account*): create and delete workspaces, say who may enter them, choose the admin of the metastore, turn previews on, name the account, allow the web terminal. Users, service principals with OAuth secrets and groups with members, roles and managers; people and groups from SAP Cloud Identity Services come back with the next sync |
+| Costs and budgets | Dashboards about the usage with prices of your own, consumption by workspace, product or tag, usage records as a file. A budget watches the costs of all or some workspaces or tags and sends a (dummy) mail or webhook at a threshold. A budget for the AI Gateway can also stop requests, for everybody or for each person: then the gateway answers 429 and Genie Code pauses after its free monthly amount |
+| Network rules | A network policy says where code may connect to and who may come in. When it is closed, `requests`, `curl`, `%pip`, models of other providers and MCP servers fail as in the real product, or are only written down in a dry run. IP access lists for the account and for a workspace, a report on all access tokens, compliance standards, two system tables with what was stopped |
+| Account by command and code | `databricks account …` (17 groups of commands), the REST interface of the account and `AccountClient` of the Databricks SDK, signed in as a service principal whose own rights count |
 | SQL behind it | About 400 SQL functions and the statements for tables, views, Delta history, grants, tags and policies run in the browser, with the error messages of the real product |
 
 ## For developers

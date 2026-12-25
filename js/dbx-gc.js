@@ -69,11 +69,14 @@
     const pg = q.ctx === undefined ? GC.page() : q.ctx; const old = last(L); if (pg && !same(pg, old)) u.ctx = pg; if (pg) u.on = pg; L.push(u); if (!c.n && !c.nm) c.t = GC.title(q.t); c.n = (c.n || 0) + 1; c.upd = Date.now(); delete c.done; const H = my(w); if (q.t && !q.hid && !q.sch) H.hist = [q.t, ...(H.hist || []).filter(t => t !== q.t)].slice(0, 30); save(); keep(c);
     if (RUN.has(c.id)) { u.wait = 1; GC.draw(); return u; } return answer(w, c, u);
   };
+  // what an answer costs: every step sends the last messages to the model once more. The numbers are an estimate from the length of the texts
+  const bill = (A, L) => { const len = o => Math.min(16000, JSON.stringify(o || '').length) / 4; const n = 1 + A.m.parts.filter(p => /^(step|run|code|edit|plan|ask)$/.test(p.k)).length; const read = Math.min(20000, 6500 + L.slice(-12).reduce((s, x) => s + len(x.parts || x.t), 0)); DX.bud.genieAdd(A.w, A.me, read * n, 120 * n + len(A.m.parts), A.c.mdl); };
   const answer = async (w, c, u) => {
     const L = BOX.get(c.id).m; const m = { id: uid('m'), who: 'g', at: Date.now(), st: 'run', tab: TAB, beat: Date.now(), to: u.id, parts: [] }; const i = L.indexOf(u); L.splice(i + 1, 0, m); const A = work(w, c, u, m); RUN.set(c.id, A); GC.draw(true);
     const beat = setInterval(() => { m.beat = Date.now(); keep(c); }, 5000);
-    try { await GC.brain(A); m.st = 'ok'; if (!m.parts.length) A.push({ k: 'text', t: 'I have nothing to add to this.' }); } catch (e) { if (e === CUT || A.cut) m.st = 'stop'; else { console.error(e); m.st = 'err'; m.err = DX.cat.msg(e); } }
-    clearInterval(beat); A.end(); m.end = Date.now(); m.parts.forEach(p => { if (p.st === 'ask' || p.st === 'run') p.st = 'skip'; if (p.k === 'plan') p.L.forEach(s => { if (!s.st || s.st === 'run') s.st = 'skip'; }); delete p.live; }); RUN.delete(c.id); if (c.side) { GC.draw(true); return m; } if (!get(w, c.id)) return null;
+    const no = DX.bud ? DX.bud.genieNo(w, A.me, c.mdl) : ''; // the budgets of the account console
+    try { if (no) A.push({ k: 'text', t: `**Genie Code is paused for you.** ${no}` }); else await GC.brain(A); m.st = 'ok'; if (!m.parts.length) A.push({ k: 'text', t: 'I have nothing to add to this.' }); } catch (e) { if (e === CUT || A.cut) m.st = 'stop'; else { console.error(e); m.st = 'err'; m.err = DX.cat.msg(e); } }
+    clearInterval(beat); A.end(); m.end = Date.now(); if (!no && DX.bud) bill(A, L); m.parts.forEach(p => { if (p.st === 'ask' || p.st === 'run') p.st = 'skip'; if (p.k === 'plan') p.L.forEach(s => { if (!s.st || s.st === 'run') s.st = 'skip'; }); delete p.live; }); RUN.delete(c.id); if (c.side) { GC.draw(true); return m; } if (!get(w, c.id)) return null;
     c.upd = Date.now(); if (!GC.seen(w, c)) c.done = m.st === 'err' ? 2 : 1; keep(c, true); save(); GC.draw(true); if (GC.after) GC.after(w, c, m);
     const n = L.find(x => x.who === 'u' && x.wait); if (n && m.st !== 'stop') { delete n.wait; answer(w, c, n); } else if (n) L.filter(x => x.wait).forEach(x => { delete x.wait; }); return m;
   };

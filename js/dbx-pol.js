@@ -10,7 +10,7 @@
   const may = (w, p) => DX.isAdmin(w) || roles(w, p).has('MANAGER'); const byName = (x, y) => x.n.localeCompare(y.n);
   const POL = DX.pol = {
     // the policies that the user can choose in this workspace
-    list: w => all(DX.accOf(w)).filter(p => here(w, p) && roles(w, p).size).sort(byName),
+    list: w => DX.apv && !DX.apv(DX.accOf(w), 'upol') ? [] : all(DX.accOf(w)).filter(p => here(w, p) && roles(w, p).size).sort(byName),
     get: (w, id) => all(DX.accOf(w)).find(p => p.id === id),
     // the policy of something new: the first one by name
     def: w => { const p = POL.list(w)[0]; return p ? p.id : ''; },
@@ -39,5 +39,5 @@
   const page = c => { const { ws: w, acc: a } = c; const L = all(a).filter(p => DX.isAdmin(w) || roles(w, p).size).sort(byName); const id = c.parts[2]; if (id) { const p = L.find(x => x.id === id); return p ? one(c, p) : DX.setUI.under(c, 'compute', 'Serverless usage policies') + empty('tag', 'This policy does not exist', '', btn('All policies', () => DX.go('settings/compute/policies'))); }
     return DX.setUI.under(c, 'compute', 'Serverless usage policies', { after: tag('Preview'), sub: 'The usage of serverless notebooks, jobs and serving endpoints gets the tags of the chosen policy. With the tags you can see the cost of a team or of a project.', right: btn('Create', () => edit(c), { k: 'primary', id: 'poNew', dis: !DX.isAdmin(w), tip: DX.isAdmin(w) ? '' : 'Only admins of the workspace can create a policy' }) })
       + table({ id: 'pols', key: p => p.id, rows: L, cols: [{ h: 'Name', f: p => link(esc(p.n), c.href(`settings/compute/policies/${p.id}`)), s: p => p.n, cls: 'dwb' }, { h: 'Custom tags', f: p => p.tags.map(t => tag(`${esc(t.k)}: ${esc(t.v)}`)).join(' '), s: false, cls: 'dwb' }, { h: 'Workspaces', f: p => esc(wsNames(a, p)), s: p => wsNames(a, p), cls: 'dwb' }, { h: 'Created by', f: p => esc(DX.userName(p.by)), s: p => DX.userName(p.by), w: 150 }], acts: p => kebab([{ l: 'Edit', icon: 'pencil', dis: !may(w, p), fn: () => edit(c, p) }, { l: 'Permissions', icon: 'shield', fn: () => DX.go(`settings/compute/policies/${p.id}?tab=permissions`) }, { l: 'Copy ID', icon: 'copy', fn: () => DX.copyT(p.id, 'Policy ID') }, null, { l: 'Delete', icon: 'trash-2', danger: true, dis: !may(w, p), fn: () => del(c, p) }]), empty: empty('tag', 'No serverless usage policies', 'Create the first one to see in the usage records which team causes the cost.', btn('Create policy', () => edit(c), { icon: 'plus', dis: !DX.isAdmin(w) })) }); };
-  DX.setPages.compute.sub.policies = page; POL.count = w => all(DX.accOf(w)).length;
+  DX.setPages.compute.sub.policies = c => DX.apv(c.acc, 'upol') ? page(c) : empty('tag', 'Serverless usage policies are off', 'An account admin has turned the preview off on the page Previews of the account console.'); POL.count = w => all(DX.accOf(w)).length;
 })();

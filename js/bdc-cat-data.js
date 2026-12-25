@@ -53,7 +53,7 @@ const TARGETS = {
   [T_SNOW]: ['Account', { snow: ['BESTRUN_ANALYTICS'] }, ['MAIN_ACCOUNT']],
   [T_HANA]: ['Instance', {}, []], [T_CON]: ['Connection', {}, []], // the only location is the system itself
 };
-const target = id => { const x = B.sys(id); const t = x && TARGETS[x.type]; return t && { loc: t[0], list: t[1][id] || (t[2].length ? t[2] : [x.name]) }; };
+const target = id => { const x = B.sys(id); const t = x && TARGETS[x.type]; const a = x && x.type === T_DBX && S.dbx && S.dbx.acc[id]; return t && { loc: t[0], list: a ? a.ws.filter(w => !(w.prov > Date.now())).map(w => w.name) : t[1][id] || (t[2].length ? t[2] : [x.name]) }; };
 const TC_TEXT = '<p>You may use this data product in accordance with the <b>terms and conditions</b> of BestRun:</p><ul><li>Use the data only for the purpose you state in the access request.</li><li>Do not copy the data to systems outside the formation.</li><li>End your agreement when you no longer need the data.</li></ul>';
 const SEED_USERS = [
   { id: 'AARCHER', first: 'Alex', last: 'Archer', name: 'Alex Archer', email: 'alex.archer@bestrun.example', roles: ['BD Administrator', 'Catalog Administrator', 'System Owner'], on: '2026-07-01T06:00:00Z', last_on: '2026-12-21T04:30:00Z', active: true },

@@ -69,7 +69,8 @@ class _Finder(importlib.abc.MetaPathFinder):
 
         def exec_module(module):
             run(module)
-            change(module)
+            if module.__name__ == name:  # modules of the standard library share one loader per folder
+                change(module)
         spec.loader.exec_module = exec_module
         return spec
 
@@ -79,6 +80,8 @@ def install(versions, fetch):
     libs.update(versions)
     _fetch = fetch
     sys.meta_path.insert(0, _Finder())
+    if "urllib.request" in sys.modules:
+        _urllib(sys.modules["urllib.request"])
 
 
 def _env():
@@ -122,6 +125,20 @@ def page(method, url, headers, body):
     return None if r.get("no") else (r["s"], r["h"], base64.b64decode(r["b"]))
 
 
+guard = False  # the worker says with every cell whether the network policy of the workspace has rules for outgoing connections
+
+
+def denied(url):
+    """Does the network policy of the workspace refuse this address? Then its name cannot be resolved, like in the real product."""
+    host = urlsplit(url).hostname
+    return bool(guard and host and _rt.ask("egress", h=host)["v"])
+
+
+def _unknown():
+    import socket
+    return socket.gaierror(-2, "Name or service not known")
+
+
 @after("requests.adapters")
 def _requests(m):
     send0 = m.HTTPAdapter.send
@@ -129,6 +146,11 @@ def _requests(m):
     @functools.wraps(send0)
     def send(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
         r = page(request.method, request.url, request.headers, request.body)
+        if r is None and denied(request.url):
+            import urllib3
+            pool = urllib3.connection_from_url(request.url)
+            why = urllib3.exceptions.NameResolutionError(pool.host, pool.ConnectionCls(pool.host), _unknown())
+            raise m.ConnectionError(urllib3.exceptions.MaxRetryError(pool, request.path_url, why), request=request)
         if r is None:
             return send0(self, request, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)
         from http.client import responses
@@ -147,12 +169,75 @@ def _httpx(m):
         r = page(request.method, str(request.url), request.headers, body)
         return None if r is None else httpx.Response(status_code=r[0], headers=r[1], content=r[2])
 
+    def stop(request):
+        import httpx
+        if not (request.url.host or "").endswith(".example") and denied(str(request.url)):
+            raise httpx.ConnectError(str(_unknown()), request=request)
+
     def handle_request(self, request):
+        stop(request)
         return answer(request, request.read()) or send0(self, request)
 
     async def handle_async_request(self, request):
+        stop(request)
         return answer(request, await request.aread()) or await wait0(self, request)
     m.JavascriptFetchTransport.handle_request, m.AsyncJavascriptFetchTransport.handle_async_request = handle_request, handle_async_request
+
+
+OWN = {"accept-encoding", "connection", "content-length", "cookie", "host", "origin", "referer", "user-agent"}  # the browser sets these headers itself
+
+
+def _fetch_now(method, url, headers, body):
+    """One request of the browser. The worker waits for the answer: status, headers, content."""
+    from js import XMLHttpRequest
+    from pyodide.ffi import JsException, to_js
+    x = XMLHttpRequest.new()
+    x.open(method, url, False)
+    x.responseType = "arraybuffer"
+    for k, v in headers.items():
+        if k.lower() not in OWN:
+            x.setRequestHeader(k, str(v))
+    try:
+        x.send(None if body is None else to_js(body))
+    except JsException:
+        raise ConnectionRefusedError(111, "Connection refused, or the server does not answer to web pages (CORS)") from None
+    head = dict(h.split(": ", 1) for h in x.getAllResponseHeaders().split("\r\n") if ": " in h)
+    return x.status, head, x.response.to_bytes()
+
+
+@after("urllib.request")
+def _urllib(m):
+    # Python has no sockets in a browser, and without them urllib does not know https at all. This is what pandas.read_csv uses for an address
+    from email.message import Message
+    from http.client import responses
+    from urllib.error import URLError
+    from urllib.response import addinfourl
+
+    class HTTPHandler(m.AbstractHTTPHandler):
+        def http_open(self, req):
+            body = req.data
+            if body is not None and not isinstance(body, bytes):
+                body = body.read() if hasattr(body, "read") else b"".join(body)
+            head = {**req.unredirected_hdrs, **req.headers}
+            r = page(req.get_method(), req.full_url, head, body)
+            if r is None:
+                if denied(req.full_url):
+                    raise URLError(_unknown())
+                try:
+                    r = _fetch_now(req.get_method(), req.full_url, head, body)
+                except OSError as e:
+                    raise URLError(e) from None
+            info = Message()
+            for k, v in r[1].items():
+                if k.lower() not in ("content-encoding", "content-length", "transfer-encoding"):
+                    info[k] = v
+            info["Content-Length"] = str(len(r[2]))
+            out = addinfourl(io.BytesIO(r[2]), info, req.full_url, r[0])
+            out.msg = out.reason = responses.get(r[0], "")
+            return out
+        https_open = http_open
+        http_request = https_request = m.AbstractHTTPHandler.do_request_
+    m.HTTPHandler = HTTPHandler
 
 
 # ---------- where MLflow runs ----------

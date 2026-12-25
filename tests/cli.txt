@@ -10,88 +10,93 @@ Usage:
   databricks [command]
 
 Databricks Workspace:
-  fs                         Files in volumes: list, copy, read and remove them
-  git-credentials            Sign-in data for Git providers
-  repos                      Git folders of the workspace: clone them and change their branch
-  secrets                    Secrets, secret scopes and who may read them
-  workspace                  Notebooks, files and folders of the workspace: list, import, export, delete
+  fs                               Files in volumes: list, copy, read and remove them
+  git-credentials                  Sign-in data for Git providers
+  repos                            Git folders of the workspace: clone them and change their branch
+  secrets                          Secrets, secret scopes and who may read them
+  workspace                        Notebooks, files and folders of the workspace: list, import, export, delete
 
 Compute:
-  environments               Base environments with the libraries that many notebooks share
+  environments                     Base environments with the libraries that many notebooks share
 
 Jobs:
-  jobs                       Jobs and their runs: create, change, start, repair and cancel them
+  jobs                             Jobs and their runs: create, change, start, repair and cancel them
 
 Machine Learning:
-  experiments                MLflow experiments with their runs, metrics and logged models
+  experiments                      MLflow experiments with their runs, metrics and logged models
 
 Real-time Serving:
-  serving-endpoints          Endpoints that answer requests with a model
+  serving-endpoints                Endpoints that answer requests with a model
 
 AI:
-  ai-gateway                 Services that give access to models and tools, with permissions, limits and guardrails
-  supervisor-agents          Supervisor agents: their tools, examples with guidelines and permissions
+  ai-gateway                       Services that give access to models and tools, with permissions, limits and guardrails
+  supervisor-agents                Supervisor agents: their tools, examples with guidelines and permissions
 
 AI Search:
-  ai-search                  AI Search endpoints and indexes with their full resource names
+  ai-search                        AI Search endpoints and indexes with their full resource names
 
 Vector Search:
-  vector-search-endpoints    Compute that keeps search indexes and answers the questions to them
-  vector-search-indexes      Indexes that find rows by the meaning of a text or by its words
+  vector-search-endpoints          Compute that keeps search indexes and answers the questions to them
+  vector-search-indexes            Indexes that find rows by the meaning of a text or by its words
 
 Identity and Access Management:
-  current-user               The person who is signed in
-  groups                     Groups of the workspace and their members
-  permissions                Who may do what with an object of the workspace
-  service-principals         Identities for jobs, tools and other programs
-  users                      Users of the workspace
+  current-user                     The person who is signed in
+  groups                           Groups of the workspace and their members
+  permissions                      Who may do what with an object of the workspace
+  service-principals               Identities for jobs, tools and other programs
+  users                            Users of the workspace
 
 Databricks SQL:
-  alerts                     SQL alerts of the older version; alerts-v2 has the ones of the Alerts page
-  alerts-v2                  SQL alerts: a query, a condition and a schedule
-  queries                    Saved SQL queries
-  query-history              The statements that ran on SQL warehouses and serverless compute
-  warehouses                 SQL warehouses, the compute for SQL statements
+  alerts                           SQL alerts of the older version; alerts-v2 has the ones of the Alerts page
+  alerts-v2                        SQL alerts: a query, a condition and a schedule
+  queries                          Saved SQL queries
+  query-history                    The statements that ran on SQL warehouses and serverless compute
+  warehouses                       SQL warehouses, the compute for SQL statements
 
 Unity Catalog:
-  catalogs                   Catalogs, the top level for schemas, tables, volumes and models
-  connections                HTTP connections to servers outside, for example MCP servers
-  credentials                Credentials for cloud storage and cloud services
-  entity-tag-assignments     Tags on catalogs, schemas, tables, columns and volumes
-  external-locations         Paths in cloud storage together with the credential that opens them
-  functions                  SQL and Python functions of a schema
-  grants                     Privileges on the objects of Unity Catalog
-  metastores                 The metastore, the top container of Unity Catalog
-  model-versions             Versions of the models in Unity Catalog
-  policies                   Policies of Unity Catalog: guardrails of services, row filters and column masks
-  registered-models          Machine learning models in Unity Catalog
-  schemas                    Schemas, the second level of the names, inside a catalog
-  storage-credentials        Credentials that open cloud storage
-  system-schemas             Schemas with system tables, for example billing and access
-  tables                     Tables and views, the third level of the names
-  tag-policies               Governed tags with the values that they allow
-  volumes                    Volumes, the place for files in a schema
-  workspace-bindings         Which workspaces may open a catalog, a location or a credential
+  catalogs                         Catalogs, the top level for schemas, tables, volumes and models
+  connections                      HTTP connections to servers outside, for example MCP servers
+  credentials                      Credentials for cloud storage and cloud services
+  entity-tag-assignments           Tags on catalogs, schemas, tables, columns and volumes
+  external-locations               Paths in cloud storage together with the credential that opens them
+  functions                        SQL and Python functions of a schema
+  grants                           Privileges on the objects of Unity Catalog
+  metastores                       The metastore, the top container of Unity Catalog
+  model-versions                   Versions of the models in Unity Catalog
+  policies                         Policies of Unity Catalog: guardrails of services, row filters and column masks
+  registered-models                Machine learning models in Unity Catalog
+  schemas                          Schemas, the second level of the names, inside a catalog
+  storage-credentials              Credentials that open cloud storage
+  system-schemas                   Schemas with system tables, for example billing and access
+  tables                           Tables and views, the third level of the names
+  tag-policies                     Governed tags with the values that they allow
+  volumes                          Volumes, the place for files in a schema
+  workspace-bindings               Which workspaces may open a catalog, a location or a credential
 
 Delta Sharing:
-  providers                  Organizations that share data with you
-  recipients                 Organizations that get data from you
-  shares                     Shares, the packages of tables, volumes and models for recipients
+  providers                        Organizations that share data with you
+  recipients                       Organizations that get data from you
+  shares                           Shares, the packages of tables, volumes and models for recipients
 
 Settings:
-  notification-destinations  Places for messages outside the workspace: email, Slack, Teams, webhook, PagerDuty
-  token-management           Access tokens of all people, for admins
-  tokens                     Your own access tokens
-  workspace-conf             Older settings of the workspace
+  ip-access-lists                  Networks that may open this workspace
+  notification-destinations        Places for messages outside the workspace: email, Slack, Teams, webhook, PagerDuty
+  token-management                 Access tokens of all people, for admins
+  tokens                           Your own access tokens
+  workspace-conf                   Older settings of the workspace
+
+OAuth:
+  service-principal-secrets-proxy  OAuth secrets of the service principals of this workspace
 
 Additional Commands:
-  api                        Call any REST endpoint of the workspace
-  auth                       See how this command is signed in
-  completion                 Completion of commands with the Tab key
-  configure                  Create a configuration profile
-  help                       Help about any command
-  sync                       Copy a local directory into a folder of the workspace, one way
-  version                    Show the version of this command
+  account                          Commands for the account: identities, workspaces, network, budgets
+  api                              Call any REST endpoint of the workspace
+  auth                             See how this command is signed in
+  completion                       Completion of commands with the Tab key
+  configure                        Create a configuration profile
+  help                             Help about any command
+  sync                             Copy a local directory into a folder of the workspace, one way
+  version                          Show the version of this command
 
 Flags:
       --debug            enable debug logging
@@ -1785,3 +1790,398 @@ Error: Policy 'no-shell' does not exist on system.ai.sandbox.
 }
 > curl -s -X POST -H "Authorization: Bearer $DATABRICKS_TOKEN" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_ticket","arguments":{"ticket_id":"SD-1007"}}}' $DATABRICKS_HOST/ai-gateway/mcp-services/bestrun_ml.gateway.service_desk
 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"id\":\"SD-1007\",\"title\":\"New bank account for my travel expenses\",\"description\":\"Please pay my travel expenses to the new account [IBAN_CODE]. For questions call [PHONE_NUMBER] or write to [EMAIL_ADDRESS].\",\"status\":\"open\",\"priority\":\"medium\",\"requester\":\"mia.keller\",\"team\":\"HR Services\",\"created\":\"<day>\",\"comments\":[]}"}],"isError":false}}
+
+=== signing in at the account
+> databricks account
+Commands for the account: identities, workspaces, network, budgets.
+
+Usage:
+  databricks account [command]
+
+Identity and Access Management:
+  access-control                   Roles on groups, service principals and the account
+  groups                           Groups of the account and their members
+  service-principals               Service principals of the account
+  users                            Users of the account
+  workspace-assignment             Who may work in which workspace
+
+Billing:
+  billable-usage                   Usage records as a file
+  budgets                          Budgets: thresholds for the spending, with messages and blocking
+  usage-dashboards                 Dashboards about the usage
+
+Settings:
+  ip-access-lists                  Networks that may open the account console
+  network-policies                 Policies for connections to and from serverless compute
+  settings                         Settings for all workspaces of the account
+  workspace-network-configuration  Which network policy a workspace uses
+
+Unity Catalog:
+  metastore-assignments            Which workspaces use the metastore
+  metastores                       The metastore of the account
+
+OAuth:
+  service-principal-secrets        OAuth secrets of service principals
+
+Provisioning:
+  workspaces                       Workspaces of the account
+
+Flags:
+  -h, --help   help for account
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+
+Use "databricks account [command] --help" for more information about a command.
+> databricks acount users
+Error: unknown command "acount" for "databricks"
+
+Did you mean this?
+	account
+
+[exit code 1]
+> databricks account user list
+Error: unknown command "user" for "databricks account"
+
+Did you mean this?
+	users
+
+[exit code 1]
+> databricks account settings --help
+Settings for all workspaces of the account.
+
+Usage:
+  databricks account settings [command]
+
+Settings:
+  csp-enablement-account  Compliance security profile of new workspaces
+  enable-ip-access-lists  Whether the IP access lists of the account console count
+
+Flags:
+  -h, --help   help for settings
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+
+Use "databricks account settings [command] --help" for more information about a command.
+> databricks account users list
+Error: invalid Databricks Account configuration: the host dbc-ec594ced-c4db.cloud.databricks.example belongs to a workspace
+
+Set these environment variables for a service principal with the role Account admin:
+  DATABRICKS_HOST=https://accounts.cloud.databricks.example
+  DATABRICKS_ACCOUNT_ID, DATABRICKS_CLIENT_ID, DATABRICKS_CLIENT_SECRET
+[exit code 1]
+> export DATABRICKS_HOST=$ACC_HOST DATABRICKS_ACCOUNT_ID=$ACC_ID DATABRICKS_CLIENT_ID=$SP_ID DATABRICKS_CLIENT_SECRET=$SP_KEY
+> databricks account users list
+Error: validate: more than one authorization method configured: oauth and pat. Config: host=https://accounts.cloud.databricks.example, token=***, client_id=<uuid>, client_secret=***. Env: DATABRICKS_HOST, DATABRICKS_ACCOUNT_ID, DATABRICKS_TOKEN, DATABRICKS_CLIENT_ID, DATABRICKS_CLIENT_SECRET
+
+The terminal has set DATABRICKS_TOKEN. Remove it with: unset DATABRICKS_TOKEN
+[exit code 1]
+> PAT=$DATABRICKS_TOKEN; unset DATABRICKS_TOKEN
+> databricks account users list
+<id>  alex.archer@bestrun.example  ACTIVE
+<id>  dana.cole@bestrun.example    ACTIVE
+<id>  sam.ito@bestrun.example      ACTIVE
+<id>  robin.novak@bestrun.example  DISABLED
+> databricks auth describe
+Host: https://accounts.cloud.databricks.example
+Account ID: <uuid>
+User: <uuid>
+Authenticated with: oauth-m2m
+-----
+Current configuration:
+  ✓ host: https://accounts.cloud.databricks.example (from DATABRICKS_HOST environment variable)
+  ✓ account_id: <uuid> (from DATABRICKS_ACCOUNT_ID environment variable)
+  ✓ client_id: <uuid> (from DATABRICKS_CLIENT_ID environment variable)
+  ✓ client_secret: ******** (from DATABRICKS_CLIENT_SECRET environment variable)
+  ✓ auth_type: oauth-m2m
+> databricks current-user me
+Error: invalid Databricks Workspace configuration: the host belongs to the account
+
+Set DATABRICKS_HOST to the address of the workspace, or use the commands of "databricks account".
+[exit code 1]
+> DATABRICKS_CLIENT_SECRET=wrong databricks account users list
+Error: oauth-m2m: the token was refused: invalid_client, Client authentication failed
+[exit code 1]
+> TOKEN=$(curl -s -u "$SP_ID:$SP_KEY" -d 'grant_type=client_credentials&scope=all-apis' $ACC_HOST/oidc/accounts/$ACC_ID/v1/token | sed 's/.*"access_token":"\([^"]*\)".*/\1/'); curl -s -H "Authorization: Bearer $TOKEN" "$ACC_HOST/api/2.0/accounts/$ACC_ID/scim/v2/Users?attributes=userName&count=2"
+{"Resources":[{"id":"<id>","userName":"alex.archer@bestrun.example"},{"id":"<id>","userName":"dana.cole@bestrun.example"}],"itemsPerPage":2,"schemas":["urn:ietf:params:scim:api:messages:2.0:ListResponse"],"startIndex":1,"totalResults":4}
+> curl -s -H "Authorization: Bearer $PAT" $ACC_HOST/api/2.0/accounts/$ACC_ID/workspaces
+{"error_code":401,"message":"Personal access tokens are not supported for the interfaces of the account. Use an OAuth token."}
+
+=== people and rights of the account
+> unset DATABRICKS_TOKEN; export DATABRICKS_HOST=$ACC_HOST DATABRICKS_ACCOUNT_ID=$ACC_ID DATABRICKS_CLIENT_ID=$SP_ID DATABRICKS_CLIENT_SECRET=$SP_KEY
+> databricks account groups list
+<id>  data-scientists
+<id>  finance-analysts
+> databricks account service-principals list
+<id>  <uuid>  bestrun-job-runner  ACTIVE
+<id>  <uuid>  account-automation  ACTIVE
+> databricks account groups create --display-name data-engineers
+{
+  "displayName": "data-engineers",
+  "id": "<id>",
+  "meta": {
+    "resourceType": "Group"
+  },
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:Group"
+  ]
+}
+> G=$(databricks account groups list --filter 'displayName eq "data-engineers"' | cut -d' ' -f1); SAM=$(databricks account users list | grep sam.ito | cut -d' ' -f1); databricks account groups patch $G --json "{\"Operations\":[{\"op\":\"add\",\"path\":\"members\",\"value\":[{\"value\":\"$SAM\"}]},{\"op\":\"replace\",\"path\":\"displayName\",\"value\":\"platform-team\"}]}"; databricks account groups get $G
+{
+  "displayName": "platform-team",
+  "id": "<id>",
+  "members": [
+    {
+      "$ref": "Users/<id>",
+      "display": "Sam Ito",
+      "value": "<id>"
+    }
+  ],
+  "meta": {
+    "resourceType": "Group"
+  },
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:Group"
+  ]
+}
+> databricks account users patch $SAM --json '{"Operations":[{"op":"replace","path":"active","value":false}]}'; databricks account users get $SAM | grep active
+  "active": false,
+> R=accounts/$ACC_ID/groups/$G/ruleSets/default; E=$(databricks account access-control get-rule-set $R "" | grep etag | cut -d'"' -f4); databricks account access-control update-rule-set --json "{\"name\":\"$R\",\"rule_set\":{\"name\":\"$R\",\"etag\":\"$E\",\"grant_rules\":[{\"role\":\"roles/group.assumer\",\"principals\":[\"users/dana.cole@bestrun.example\"]}]}}" | grep -v etag
+{
+  "grant_rules": [
+    {
+      "principals": [
+        "users/dana.cole@bestrun.example"
+      ],
+      "role": "roles/group.assumer"
+    }
+  ],
+  "name": "accounts/<uuid>/groups/<id>/ruleSets/default"
+}
+> databricks account access-control update-rule-set --json "{\"name\":\"$R\",\"rule_set\":{\"name\":\"$R\",\"etag\":\"old\",\"grant_rules\":[]}}"
+Error: The rule set was changed in the meantime or the etag is missing. Read it again and send its etag.
+[exit code 1]
+> W=$(databricks account workspaces list | grep finance | cut -d' ' -f1); databricks account workspace-assignment update $W $G --json '{"permissions":["USER"]}'
+{
+  "permissions": [
+    "USER"
+  ],
+  "principal": {
+    "display_name": "platform-team",
+    "group_name": "platform-team",
+    "principal_id": <id>
+  }
+}
+> databricks account workspace-assignment list $W | cut -c1-100
+[
+  {
+    "permissions": [
+      "ADMIN"
+    ],
+    "principal": {
+      "display_name": "Alex Archer",
+      "principal_id": <id>,
+      "user_name": "alex.archer@bestrun.example"
+    }
+  },
+  {
+    "permissions": [
+      "USER"
+    ],
+    "principal": {
+      "display_name": "Dana Cole",
+      "principal_id": <id>,
+      "user_name": "dana.cole@bestrun.example"
+    }
+  },
+  {
+    "permissions": [
+      "USER"
+    ],
+    "principal": {
+      "display_name": "Sam Ito",
+      "principal_id": <id>,
+      "user_name": "sam.ito@bestrun.example"
+    }
+  },
+  {
+    "permissions": [
+      "USER"
+    ],
+    "principal": {
+      "display_name": "finance-analysts",
+      "group_name": "finance-analysts",
+      "principal_id": <id>
+    }
+  },
+  {
+    "permissions": [
+      "USER"
+    ],
+    "principal": {
+      "display_name": "bestrun-job-runner",
+      "principal_id": <id>,
+      "service_principal_name": "<uuid>"
+    }
+  },
+  {
+    "permissions": [
+      "USER"
+    ],
+    "principal": {
+      "display_name": "platform-team",
+      "group_name": "platform-team",
+      "principal_id": <id>
+    }
+  }
+]
+> databricks account groups delete $G; databricks account groups get $G
+Error: Group with id <id> not found.
+[exit code 1]
+> databricks account users delete $(databricks account users list | grep alex | cut -d' ' -f1)
+Error: The account owner cannot be deleted.
+[exit code 1]
+
+=== workspaces, networks and costs of the account
+> unset DATABRICKS_TOKEN; export DATABRICKS_HOST=$ACC_HOST DATABRICKS_ACCOUNT_ID=$ACC_ID DATABRICKS_CLIENT_ID=$SP_ID DATABRICKS_CLIENT_SECRET=$SP_KEY
+> databricks account workspaces list
+<id>  bestrun-ml       RUNNING
+<id>  bestrun-finance  RUNNING
+> databricks account workspaces create --workspace-name bestrun-ml
+Error: A workspace with this name exists.
+[exit code 1]
+> databricks account workspaces create --workspace-name lab --aws-region us-east-1
+Error: The workspaces of this account are in the region eu-central-1.
+[exit code 1]
+> databricks account workspaces create --workspace-name bestrun-test --compute-mode SERVERLESS | grep "workspace_name\|status"
+  "workspace_name": "bestrun-test",
+  "workspace_status": "RUNNING",
+  "workspace_status_message": "The workspace is running."
+> W=$(databricks account workspaces list | grep test | cut -d' ' -f1); databricks account network-policies create-network-policy-rpc --json '{"network_policy_id":"locked","egress":{"network_access":{"restriction_mode":"RESTRICTED_ACCESS","allowed_internet_destinations":[{"destination":"pypi.org","internet_destination_type":"DNS_NAME"}]}}}'
+{
+  "account_id": "<uuid>",
+  "egress": {
+    "network_access": {
+      "allowed_internet_destinations": [
+        {
+          "destination": "pypi.org",
+          "internet_destination_type": "DNS_NAME"
+        }
+      ],
+      "allowed_storage_destinations": [],
+      "policy_enforcement": {
+        "enforcement_mode": "ENFORCED"
+      },
+      "restriction_mode": "RESTRICTED_ACCESS"
+    }
+  },
+  "ingress": {
+    "private_access": {
+      "restriction_mode": "ALLOW_ALL_REGISTERED_ENDPOINTS"
+    },
+    "public_access": {
+      "restriction_mode": "FULL_ACCESS"
+    }
+  },
+  "network_policy_id": "locked"
+}
+> databricks account workspace-network-configuration update-workspace-network-option-rpc $W --network-policy-id locked
+{
+  "network_policy_id": "locked",
+  "workspace_id": <id>
+}
+> databricks account network-policies delete-network-policy-rpc locked
+Error: The policy locked is attached to bestrun-test. Choose another policy for this workspace first.
+[exit code 1]
+> databricks account workspaces delete $W > /dev/null; databricks account workspaces list; databricks account network-policies delete-network-policy-rpc locked
+<id>  bestrun-ml       RUNNING
+<id>  bestrun-finance  RUNNING
+> databricks account budgets list | cut -c38-
+ All workspaces
+ Gen AI development
+> databricks account budgets create --json '{"budget":{"display_name":"Tests","alert_configurations":[{"time_period":"MONTH","trigger_type":"CUMULATIVE_SPENDING_EXCEEDED","quantity_type":"LIST_PRICE_DOLLARS_USD","quantity_threshold":"100","action_configurations":[{"action_type":"EMAIL_NOTIFICATION","target":"dana.cole@bestrun.example"}]}]}}' | grep -v _id
+{
+  "budget": {
+    "alert_configurations": [
+      {
+        "action_configurations": [
+          {
+            "action_type": "EMAIL_NOTIFICATION",
+            "target": "dana.cole@bestrun.example"
+          }
+        ],
+        "quantity_threshold": "100.00",
+        "quantity_type": "LIST_PRICE_DOLLARS_USD",
+        "scope_type": "ALERT_CONFIGURATION_SCOPE_TYPE_SHARED",
+        "time_period": "MONTH",
+        "trigger_type": "CUMULATIVE_SPENDING_EXCEEDED"
+      }
+    ],
+    "create_time": <ms>,
+    "display_name": "Tests",
+    "filter": {},
+    "resource_type": "BUDGET_RESOURCE_TYPE_ALL_RESOURCES",
+    "update_time": <ms>
+  }
+}
+> databricks account billable-usage download 2026-11 2026-11 | head -1; databricks account billable-usage download 2026-11 2026-11 --personal-data | head -1
+workspaceId,timestamp,sku,usageQuantity,usageUnit,tags
+workspaceId,timestamp,sku,usageQuantity,usageUnit,tags,userName
+> databricks account usage-dashboards get --dashboard-type USAGE_DASHBOARD_TYPE_WORKSPACE --workspace-id $(databricks account workspaces list | grep ml | cut -d' ' -f1) | grep _version
+Error: There is no usage dashboard yet. Create it first.
+[exit code 1]
+> databricks account metastores get $(databricks account metastores list | cut -d' ' -f1) | grep '"name\|"owner\|"region'
+    "name": "metastore_aws_eu_central_1",
+    "owner": "System user",
+    "region": "eu-central-1",
+> databricks account ip-access-lists create --json '{"label":"Office","list_type":"ALLOW","ip_addresses":["203.0.113.0/24"]}' | grep label
+    "label": "Office",
+> databricks account settings enable-ip-access-lists update --json '{"allow_missing":true,"field_mask":"acct_ip_acl_enable.value","setting":{"acct_ip_acl_enable":{"value":true}}}' | grep value
+    "value": true
+> databricks account users list
+Error: Source IP address: 10.120.14.7 is blocked by Databricks IP ACL for account: <uuid>
+[exit code 1]
+
+=== IP access lists of a workspace, secrets of a service principal
+> databricks ip-access-lists create --json '{"label":"Desk","list_type":"ALLOW","ip_addresses":["203.0.113.57"]}' | grep label
+    "label": "Desk",
+> databricks ip-access-lists create --json '{"label":"Wrong","list_type":"ALLOW","ip_addresses":["203.0.113.570"]}'
+Error: 203.0.113.570 is not a valid IPv4 address or CIDR range.
+[exit code 1]
+> databricks ip-access-lists list | cut -c38-; databricks workspace-conf set-status --json '{"enableIpAccessLists":"true"}'; databricks workspace-conf get-status enableIpAccessLists
+ Desk  203.0.113.57  ALLOW  ENABLED
+{
+  "enableIpAccessLists": "true"
+}
+> I=$(databricks ip-access-lists list | cut -d' ' -f1); databricks ip-access-lists update $I --enabled=false; databricks workspace-conf set-status --json '{"enableIpAccessLists":"false"}'; databricks ip-access-lists delete $I; databricks ip-access-lists delete $I
+{
+  "ip_access_list": {
+    "address_count": 1,
+    "created_at": <ms>,
+    "created_by": <id>,
+    "enabled": false,
+    "ip_addresses": [
+      "203.0.113.57"
+    ],
+    "label": "Desk",
+    "list_id": "<uuid>",
+    "list_type": "ALLOW",
+    "updated_at": <ms>,
+    "updated_by": <id>
+  }
+}
+Error: IP access list <uuid> does not exist
+[exit code 1]
+> P=$(databricks service-principals list | grep runner | cut -d' ' -f1); databricks service-principal-secrets-proxy create $P --lifetime 3600s | grep status; databricks service-principal-secrets-proxy list $P | grep status
+  "status": "ACTIVE",
+    "status": "ACTIVE",
+> databricks service-principal-secrets-proxy create $P --lifetime 99999999s
+Error: The lifetime of a secret can be at most 730 days (63072000s).
+[exit code 1]

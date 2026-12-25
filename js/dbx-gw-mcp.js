@@ -96,7 +96,7 @@
   // the server behind an address, with or without /mcp at the end
   MC.serverAt = url => SERVERS.find(s => lc(url).replace(/\/+$/, '').replace(/\/mcp$/, '') === s.at) || null;
   // why a connection does not work: '' when it does
-  MC.bad = C => { const S = MC.serverAt(MC.url(C)); if (!S) return `Could not connect to the MCP server at ${MC.url(C)}: this workspace does not reach the host or the path. Servers that it reaches: ${SERVERS.map(s => s.at).join(', ')}.`; if (S.ok && !S.ok.includes(C.auth)) return `The MCP server at ${S.at} answered with 401 Unauthorized: it does not accept the sign-in "${MC.AUTH[C.auth].l}". It accepts: ${S.ok.map(a => MC.AUTH[a].l).join(', ')}.`; return ''; };
+  MC.bad = (C, w) => { const S = MC.serverAt(MC.url(C)); const no = w && S ? DX.net.out(w, new URL(MC.url(C)).hostname, 'General Compute', true) : ''; if (no) return `Could not connect to the MCP server at ${MC.url(C)}: ${no}.`; if (!S) return `Could not connect to the MCP server at ${MC.url(C)}: this workspace does not reach the host or the path. Servers that it reaches: ${SERVERS.map(s => s.at).join(', ')}.`; if (S.ok && !S.ok.includes(C.auth)) return `The MCP server at ${S.at} answered with 401 Unauthorized: it does not accept the sign-in "${MC.AUTH[C.auth].l}". It accepts: ${S.ok.map(a => MC.AUTH[a].l).join(', ')}.`; return ''; };
 
   /* ---------- sign-in of a user at the provider ----------
      The state only remembers who has agreed, there is no account and no password */
@@ -113,10 +113,10 @@
 
   /* ---------- the tools of a service ---------- */
   // { S: the server, C: connection, cf: its name, l: label, bad: why it does not work }
-  MC.src = (w, V) => { const b = V.cfg.source_builtin; if (b) { const S = GW.builtIn.find(x => x.n === b); return { S, l: S.l, sys: 1, bad: '' }; } const cf = seg((V.cfg.source_connection || {}).name, 'connections'); const C = MC.con(w, cf); if (!C) return { cf, l: cf, bad: `The connection ${cf} does not exist any more.` }; const bad = MC.bad(C); return { S: MC.serverAt(MC.url(C)), C, cf, l: MC.url(C), bad }; };
+  MC.src = (w, V) => { const b = V.cfg.source_builtin; if (b) { const S = GW.builtIn.find(x => x.n === b); return { S, l: S.l, sys: 1, bad: '' }; } const cf = seg((V.cfg.source_connection || {}).name, 'connections'); const C = MC.con(w, cf); if (!C) return { cf, l: cf, bad: `The connection ${cf} does not exist any more.` }; const bad = MC.bad(C, w); return { S: MC.serverAt(MC.url(C)), C, cf, l: MC.url(C), bad }; };
   const fits = (sel, n) => !(sel || []).length || sel.some(s => s === '*' || (s.endsWith('*') ? n.startsWith(s.slice(0, -1)) : s === n)); MC.fits = fits; const listOf = X => X.sys ? X.S.tools() : specs(X.S);
   // all tools of the server behind a connection (for the dialog that registers a server)
-  MC.offers = (w, C) => { const bad = MC.bad(C); return bad ? { err: bad } : !MC.signed(w, C) ? { login: true } : { tools: specs(MC.serverAt(MC.url(C))) }; };
+  MC.offers = (w, C) => { const bad = MC.bad(C, w); return bad ? { err: bad } : !MC.signed(w, C) ? { login: true } : { tools: specs(MC.serverAt(MC.url(C))) }; };
   // all: also when the user is not signed in yet (Genie Code asks for the sign-in when it needs a tool)
   MC.tools = (w, V, who, all) => { const X = MC.src(w, V); if (X.bad || (!all && X.C && !MC.signed(w, X.C, who))) return []; return listOf(X).filter(t => fits(V.cfg.include_tool_selectors, t.name)); };
 
@@ -168,7 +168,7 @@
   /* ---------- a guardrail of another company ----------
      BestRun Guard looks for harmful content, attacks on the instructions and personal data. policy_config can have { checks: ['content', 'jailbreak', 'pii'] } */
   MC.GUARD = 'https://guard.bestrun.example'; GW.askVendor = async (w, P, q) => {
-    const f = seg(P.svc.external.connection_name, 'connections'); const C = MC.con(w, f); if (!C) return { err: `The connection ${f} does not exist any more.` }; if (C.opt.host !== MC.GUARD) return { err: `The guardrail server at ${C.opt.host} could not be reached.` }; const LM = await FM.lm(); const want = [].concat((P.svc.external.policy_config || {}).checks || ['content', 'jailbreak', 'pii']); const t = String(q.text || ''); const bad = []; await sleep(80 * pace());
+    const f = seg(P.svc.external.connection_name, 'connections'); const C = MC.con(w, f); if (!C) return { err: `The connection ${f} does not exist any more.` }; if (C.opt.host !== MC.GUARD || DX.net.out(w, new URL(MC.GUARD).hostname, 'General Compute', true)) return { err: `The guardrail server at ${C.opt.host} could not be reached.` }; const LM = await FM.lm(); const want = [].concat((P.svc.external.policy_config || {}).checks || ['content', 'jailbreak', 'pii']); const t = String(q.text || ''); const bad = []; await sleep(80 * pace());
     if (want.includes('content')) Object.entries(FM.flags(t)).forEach(([k, v]) => { if (v) bad.push(k.replace(/-/g, ' ')); }); if (want.includes('jailbreak') && q.phase === 'PRE_CALL' && LM.judge.jailbreak(t).flagged) bad.push('an attack on the instructions'); if (want.includes('pii')) { const m = DX.ai.mask(LM, t, ['CREDIT_CARD', 'IBAN_CODE', 'US_SSN', 'EMAIL_ADDRESS', 'PHONE_NUMBER']); if (m !== t) bad.push('personal data'); } return bad.length ? { v: 'DENY', why: `BestRun Guard found ${bad.join(' and ')}.` } : { v: 'ALLOW' };
   };
 })();

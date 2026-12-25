@@ -717,7 +717,7 @@ print(mlflow.pyfunc.load_model(own.model_uri).predict(pd.DataFrame({"a": [21.0]}
 --- result
 ok
 200 [(1, 'READY')]
-alex.archer@bestrun.example ['bestrun_ml.default.price'] champion
+alex.archer@bestrun.example ['bestrun_ml.cash_flow.cash_flow_forecaster', 'bestrun_ml.default.price'] champion
 
 (stderr) /databricks/python3/lib/python3.12/site-packages/mlflow/pyfunc/utils/data_validation.py:186: UserWarning: Add type hints to the `predict` method to enable data validation and automatic signature inference during model logging. Check https://mlflow.org/docs/latest/model/python_model.html#type-hint-usage-in-pythonmodel for more details.
 🔗 View Logged Model at: https://dbc-ec594ced-c4db.cloud.databricks.example/ml/experiments/<experiment>/models/<model>?o=2625772741951927
@@ -2721,3 +2721,95 @@ The limit per night is 150 EUR in Germany, **180 GBP** in London, 220 USD in New
    print(ask("What may a hotel in London cost?"))
    = The limit per night is 150 EUR in Germany, **180 GBP** in London, 220 USD in New York and 6,500 INR in Indian cities.
    = TRACES 1
+
+=== the account from Python: a service principal as account admin, and one without the role
+--- cell
+from databricks.sdk import AccountClient, WorkspaceClient
+w = WorkspaceClient()
+ACCOUNT = "e7a4a1c0-ebfc-46b5-86b1-ff4c3b561a1f"
+HOST = "https://accounts.cloud.databricks.example"
+robot, reader = [w.service_principals.create(display_name=n) for n in ("account-automation", "report-reader")]
+key = w.service_principal_secrets_proxy.create(robot.id)
+print(key.status, len(key.secret), key.secret[:4])
+--- result
+ok
+ACTIVE 36 dose
+--- page
+const a = DX.acc('dbx'); a.sps.find(s => s.name === 'account-automation').admin = true; DX.acon.pace = 0.05; save(); return a.sps.map(s => `${s.name}${s.admin ? ', account admin' : ''}`).join('\n');
+--- result
+bestrun-job-runner
+account-automation, account admin
+report-reader
+--- cell
+a = AccountClient(host=HOST, account_id=ACCOUNT, client_id=robot.application_id, client_secret=key.secret)
+for u in a.users.list(attributes="userName,active"):
+    print(u.user_name, u.active)
+print([x.workspace_name for x in a.workspaces.list()], [m.name for m in a.metastores.list()])
+for b in a.budgets.list():
+    print(b.display_name, [c.quantity_threshold for c in b.alert_configurations])
+--- result
+ok
+alex.archer@bestrun.example True
+dana.cole@bestrun.example True
+sam.ito@bestrun.example True
+robin.novak@bestrun.example False
+['bestrun-ml', 'bestrun-finance'] ['metastore_aws_eu_central_1']
+All workspaces ['400.00', '800.00']
+Gen AI development ['5.00', '60.00', '15.00']
+--- cell
+from databricks.sdk.service import iam
+g = a.groups.create(display_name="platform-team", members=[iam.ComplexValue(value=reader.id)])
+print(g.display_name, [m.display for m in g.members])
+finance = next(x for x in a.workspaces.list() if x.workspace_name == "bestrun-finance")
+a.workspace_assignment.update(workspace_id=finance.workspace_id, principal_id=int(g.id), permissions=[iam.WorkspacePermission.USER])
+for p in a.workspace_assignment.list(workspace_id=finance.workspace_id):
+    print(p.principal.display_name, [x.value for x in p.permissions])
+--- result
+ok
+platform-team ['report-reader']
+Alex Archer ['ADMIN']
+Dana Cole ['USER']
+Sam Ito ['USER']
+finance-analysts ['USER']
+bestrun-job-runner ['USER']
+platform-team ['USER']
+--- cell
+key2 = a.service_principal_secrets.create(service_principal_id=int(reader.id))
+me = WorkspaceClient(host=w.config.host, client_id=reader.application_id, client_secret=key2.secret)
+print(me.current_user.me().display_name)
+try:
+    me.catalogs.create(name="by_reader")
+except Exception as e:
+    print(type(e).__name__, "|", e)
+for secret in (key2.secret, "wrong"):
+    try:
+        print(list(AccountClient(host=HOST, account_id=ACCOUNT, client_id=reader.application_id, client_secret=secret).users.list()))
+    except Exception as e:
+        print(type(e).__name__, "|", str(e).split(". Config")[0])
+--- result
+ok
+report-reader
+PermissionDenied | User does not have CREATE CATALOG on Metastore 'metastore_aws_eu_central_1'. Config: host=https://dbc-ec594ced-c4db.cloud.databricks.example, client_id=<uuid>, client_secret=***, auth_type=oauth-m2m. Env: DATABRICKS_HOST
+PermissionDenied | Only service principals and users with the role Account admin can call the interfaces of the account
+ValueError | invalid_client: Client authentication failed
+--- page
+const a = DX.acc('dbx'); const P = DX.net.fresh('no-outside'); P.eg.open = false; P.eg.dom = ['pypi.org']; DX.net.put(a, P, true); DX.net.attach(a, a.ws[0], 'no-outside'); save(); return DX.net.of(a.ws[0]).n;
+--- result
+no-outside
+--- cell
+import requests, urllib.request
+for call in (lambda: requests.get("https://example.com/"), lambda: urllib.request.urlopen("https://example.com/")):
+    try:
+        call()
+    except Exception as e:
+        print(type(e).__name__)
+print(w.current_user.me().user_name)
+display(spark.sql("SELECT DISTINCT destination, access_type FROM system.access.outbound_network"))
+--- result
+ok
+ConnectionError
+URLError
+alex.archer@bestrun.example
+
+TABLE destination:string | access_type:string
+example.com | DROP

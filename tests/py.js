@@ -3,7 +3,7 @@
 // A cell with a part --- debug <lines> runs in the debugger with breakpoints at these lines. Then comes one step per line: go, over, in, out and
 // stop are the buttons, + 5 and - 5 set and remove a breakpoint, ? code goes to the debug console, error clicks Debug below the error.
 // A part --- job in place of a cell runs a job: files {name: text of a file or cells of a notebook}, prm (values for this run) and the settings.
-// A part --- genie sends requests to Genie Code about this notebook, see below.
+// A part --- genie sends requests to Genie Code about this notebook, see below. A part --- page is the body of a function that runs in the page.
 // Every notebook runs in a fresh copy of the app, cell by cell, also after an error. After an intended change:
 // node tests/py.js --write, then read the diff in git. Needs Playwright.
 // Python is loaded from the CDN that the app uses; MYBDC_PY=<address of a folder with Pyodide 0.27.7> uses a local copy.
@@ -21,7 +21,7 @@ const books = []; let part = null;
 fs.readFileSync(FILE, 'utf8').split('\n').forEach(l => {
   if (l.startsWith('=== ')) { books.push({ name: l.slice(4), cells: [] }); part = null; return; }
   const b = books[books.length - 1]; if (!b) return;
-  const k = (/^--- (cell|job|genie)$/.exec(l) || [])[1]; if (k) { b.cells.push({ k, src: [], want: [] }); part = 'src'; return; } if (l === '--- result') { part = 'want'; return; }
+  const k = (/^--- (cell|job|genie|page)$/.exec(l) || [])[1]; if (k) { b.cells.push({ k, src: [], want: [] }); part = 'src'; return; } if (l === '--- result') { part = 'want'; return; }
   const c = b.cells[b.cells.length - 1]; if (l.startsWith('--- debug')) { c.at = l.slice(9).trim(); c.steps = []; part = 'steps'; return; }
   if (part) c[part].push(l);
 });
@@ -121,7 +121,7 @@ async function book(browser, b, base) {
     await p.goto(base + '#/dbx'); await p.click('#dUseMe'); await p.click('#dCont'); await p.click('#dSso'); await p.click('text=bestrun-ml'); await p.waitForTimeout(300);
     await p.evaluate(f => { window.outText = eval(f); }, String(outText));
     const [id, ...ids] = await p.evaluate(([cells, n]) => { const o = DX.nb.fresh(DX.ctx(), 0, '', { lang: 'python', n, cells: (cells.length ? cells : ['']).map(t => DX.nb.cell(t)) }); return [o.id, ...o.cells.map(c => c.id)]; }, [b.cells.filter(c => c.k === 'cell').map(c => c.src), b.name]); await p.waitForTimeout(300); await p.evaluate(() => { DX.vs.pace = 0.05; DX.fm.pace = 0.02; DX.srv.pace = 0.05; DX.feat.pace = 0.1; }); // endpoints do not wait for made-up machines
-    const run = async c => { if (c.k === 'job') return steady(await p.evaluate(runJob, c.src)); if (c.k === 'genie') return genie(p, id, c); const cell = ids.shift(); const log = c.steps ? await debug(p, id, cell, c) : ''; return log + steady(await p.evaluate(runCell, [id, cell, !!c.steps])); };
+    const run = async c => { if (c.k === 'page') return steady(String(await p.evaluate(`(() => { ${c.src} })()`))); if (c.k === 'job') return steady(await p.evaluate(runJob, c.src)); if (c.k === 'genie') return genie(p, id, c); const cell = ids.shift(); const log = c.steps ? await debug(p, id, cell, c) : ''; return log + steady(await p.evaluate(runCell, [id, cell, !!c.steps])); };
     for (let i = 0; i < b.cells.length; i++) b.cells[i].got = await Promise.race([run(b.cells[i]), new Promise((ok, no) => setTimeout(() => no(new Error(`cell ${i + 1} did not finish in 90 seconds`)), 90000))]);
     if (bad.length) throw new Error('page error: ' + bad[0]);
   } catch (e) { b.err = e.message.split('\n')[0]; } finally { await ctx.close(); }

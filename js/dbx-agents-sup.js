@@ -55,7 +55,7 @@
   const lab = (w, A, hex) => { if (A.exp && ML.exp(w, A.exp)) return; const home = DX.ob.home(w, A.by); const dir = DX.ob.path(w, home).replace(/^\/Workspace/, ''); const e = try1(() => ML.make(w, `${dir}/mas-${hex}-dev-experiment`, { by: A.by, own: A.by, tags: { 'mlflow.experimentKind': 'genai_development', 'databricks.supervisorAgentId': A.id } }), null); if (e) A.exp = e.id || e; };
   const create = SP.create = (w, x) => {
     const now = Date.now(); const me = x.by || DX.me(w); const A = { id: x.id || crypto.randomUUID(), n: x.n, k: 'sv', at: now, by: me, upd: now, updBy: me, acl: [], d: x.d || '', ins: x.ins || '', tools: [], ex: [] }; (w.ag = w.ag || {})[A.id] = A;
-    const hex = x.hex || DX.hex(8); lab(w, A, hex); A.ep = `mas-${hex}-endpoint`; if (!x.idle) DX.visit(w, 'agent', A.id, 'You created it'); return A;
+    const hex = x.hex || DX.hex(8); lab(w, A, hex); A.ep = `mas-${hex}-endpoint`; if (!x.idle) DX.visit(w, 'agent', A.id, 'created'); return A;
   };
   SP.make = (w, x = {}) => { const A = create(w, { ...x, n: AG.free(w, x.n || 'New Supervisor Agent') }); if (!x.idle) { SP.start(w, A); audit(w, 'create', prmOf(A)); save(); } return A; };
   // the endpoint starts with the first tool
