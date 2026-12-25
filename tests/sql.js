@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const JS = path.resolve(__dirname, '..', 'js'); const FILE = path.join(__dirname, 'sql.txt');
-const ENGINE = ['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file', 'dbx-nl'];
+const ENGINE = ['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'yaml-lite', 'dbx-sql-mv', 'dbx-sql-st', 'dbx-file', 'dbx-nl'];
 const src = ENGINE.map(f => fs.readFileSync(path.join(JS, f + '.js'), 'utf8').replace("'use strict';", '')).join('\n');
 const { DXG, DXF, DXUC, DXFI, DXSQL, DXNL } = new Function(src + '\nreturn { DXG, DXF, DXUC, DXFI, DXSQL, DXNL };')();
 const session = require('./sample')({ DXG, DXUC, DXFI, DXSQL });

@@ -13,7 +13,7 @@ const write = process.argv.includes('--write'); const only = process.argv.slice(
 const box = { console, performance, TextEncoder, TextDecoder, setTimeout, clearTimeout }; box.globalThis = box; vm.createContext(box);
 const load = n => vm.runInContext(fs.readFileSync(path.join(JS, n + '.js'), 'utf8'), box, { filename: n + '.js' });
 vm.runInContext('const DX = { genie: { cmds: [], can: [], hooks: [], partV: {}, FN: {}, my: w => w.mine, inText: () => [] }, ED: {}, ob: {}, wf: {}, pages: {}, pref: () => ({}), ed: () => ({ sql: {} }), hash: s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h.toString(36); } }; const S = {}; let made = 0; const uid = k => k + ++made; const now = () => \'2026-12-24T09:00:00Z\'; const save = () => {}; const render = () => {};', box);
-['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file', 'dbx-sql-fmt', 'yaml-lite'].forEach(load); vm.runInContext('DX.fmt = s => DXFMT.format(s, {});', box);
+['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'yaml-lite', 'dbx-sql-mv', 'dbx-sql-st', 'dbx-file', 'dbx-sql-fmt'].forEach(load); vm.runInContext('DX.fmt = s => DXFMT.format(s, {});', box);
 ['dbx-llm', 'dbx-llm-kb', 'dbx-llm-tr', 'dbx-llm-chat', 'dbx-llm-sql', 'dbx-llm-judge', 'dbx-nl', 'dbx-gc-do', 'dbx-gc-ask', 'dbx-gc-rules', 'dbx-gc-skill', 'dbx-gc-fix', 'dbx-gc-fixpy', 'dbx-gc-conv', 'dbx-gc-code', 'dbx-gc-doc', 'dbx-gc-lib', 'dbx-gc-kb', 'dbx-sched', 'dbx-gc-when'].forEach(load);
 const { DX, LM, NL, E } = vm.runInContext('({ DX, LM: DXLM, NL: DXNL, E: { DXG, DXUC, DXFI, DXSQL } })', box); const GC = DX.genie;
 

@@ -4,7 +4,7 @@
 const fs = require('fs'); const path = require('path'); const JS = path.resolve(__dirname, '..', 'js'); const src = f => fs.readFileSync(path.join(JS, f), 'utf8').replace("'use strict';", '');
 
 // the SQL engine and the module for questions, for the model as a SQL agent
-const E = new Function(['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'dbx-sql-st', 'dbx-file', 'dbx-df', 'dbx-nl'].map(f => src(f + '.js')).join('\n') + '\nreturn { DXG, DXL, DXF, DXNL, DXUC, DXFI, DXSQL };')(); E.session = require('./sample')(E);
+const E = new Function(['dbx-gen', 'dbx-sql-lang', 'dbx-sql-fn', 'dbx-sql-fx', 'dbx-tags', 'dbx-uc', 'dbx-sql', 'yaml-lite', 'dbx-sql-mv', 'dbx-sql-st', 'dbx-file', 'dbx-df', 'dbx-nl'].map(f => src(f + '.js')).join('\n') + '\nreturn { DXG, DXL, DXF, DXNL, DXUC, DXFI, DXSQL };')(); E.session = require('./sample')(E);
 Object.assign(global, { DXF: E.DXF, DXNL: E.DXNL });
 const L = global.DXLM = require(path.join(JS, 'dbx-llm.js')); for (const f of ['kb', 'tr', 'chat', 'sql', 'judge']) require(path.join(JS, `dbx-llm-${f}.js`)); Object.assign(L.FX, E.DXG.FX);
 

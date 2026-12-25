@@ -1401,6 +1401,656 @@
    table:string | n:int | rows:bigint
    a | 1 | 2
 
+=== metric views: statements
+> CREATE OR REPLACE VIEW bestrun_ml.default.order_facts (month COMMENT 'First day of the month', state, prio, orders COMMENT 'How many orders', Revenue, open_revenue) WITH METRICS LANGUAGE YAML COMMENT 'Orders by month' AS $$⏎  version: 0.1⏎  source: samples.tpch.orders⏎  filter: o_orderdate > '1995-01-01'⏎  dimensions:⏎  - name: month⏎    expr: date_trunc('MONTH', o_orderdate)⏎  - name: status⏎    expr: case⏎      when o_orderstatus = 'O' then 'Open'⏎      when o_orderstatus = 'F' then 'Done'⏎      else 'In work' end # three states⏎  - name: priority⏎    expr: split(o_orderpriority, '-')[1]⏎  measures:⏎  - name: orders⏎    expr: count(1)⏎  - name: revenue⏎    expr: SUM(o_totalprice)⏎  - name: open_revenue⏎    expr: SUM(o_totalprice) filter (where o_orderstatus='O')⏎$$
+   OK
+> DESCRIBE bestrun_ml.default.order_facts
+   col_name:string | data_type:string | comment:string
+   month | timestamp | First day of the month
+   state | string |
+   prio | string |
+   orders | bigint measure | How many orders
+   Revenue | decimal(28,2) measure |
+   open_revenue | decimal(28,2) measure |
+> SELECT prio, state, measure(orders), measure(open_revenue) FROM bestrun_ml.default.order_facts GROUP BY ALL ORDER BY ALL LIMIT 4
+   prio:string | state:string | measure(orders):bigint | measure(open_revenue):decimal(28,2)
+   HIGH | Done | 6 |
+   HIGH | In work | 2 |
+   HIGH | Open | 146 | 13091707.40
+   LOW | Done | 16 |
+> SELECT split(o_orderpriority, '-')[1] p, o_orderstatus s, count(1), SUM(o_totalprice) FROM samples.tpch.orders WHERE o_orderdate > '1995-01-01' GROUP BY ALL ORDER BY p, s DESC LIMIT 4
+   p:string | s:string | count(1):bigint | sum(o_totalprice):decimal(28,2)
+   HIGH | P | 2 | 192130.66
+   HIGH | O | 146 | 13091707.40
+   HIGH | F | 6 | 525039.49
+   LOW | P | 7 | 553880.11
+> SHOW CREATE TABLE bestrun_ml.default.order_facts
+   createtab_stmt:string
+   CREATE VIEW bestrun_ml.default.order_facts (
+     month COMMENT 'First day of the month',
+     state,
+     prio,
+     orders COMMENT 'How many orders',
+     Revenue,
+     open_revenue)
+   COMMENT 'Orders by month'
+   WITH METRICS
+   LANGUAGE YAML
+   AS
+   $$
+   version: 0.1
+   source: samples.tpch.orders
+   filter: o_orderdate > '1995-01-01'
+   dimensions:
+     - name: month
+       expr: date_trunc('MONTH', o_orderdate)
+     - name: status
+       expr: case when o_orderstatus = 'O' then 'Open' when o_orderstatus = 'F' then 'Done' else 'In work' end
+     - name: priority
+       expr: split(o_orderpriority, '-')[1]
+   measures:
+     - name: orders
+       expr: count(1)
+     - name: revenue
+       expr: SUM(o_totalprice)
+     - name: open_revenue
+       expr: SUM(o_totalprice) filter (where o_orderstatus='O')
+   $$
+> ALTER VIEW bestrun_ml.default.order_facts AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎comment: "Orders after a discount"⏎parameters:⏎  - name: discount⏎    data_type: double⏎    default: 0⏎    comment: Share that is taken off⏎fields:⏎  - name: month⏎    expr: date_trunc('MONTH', o_orderdate)⏎    display_name: Month⏎measures:⏎  - name: revenue⏎    expr: SUM(o_totalprice * (1 - discount))⏎    synonyms: [turnover, sales]⏎    format: {type: currency, currency_code: EUR, decimal_places: {type: exact, places: 2}}⏎$$
+   OK
+> DESCRIBE EXTENDED bestrun_ml.default.order_facts
+   col_name:string | data_type:string | comment:string
+   month | timestamp |
+   revenue | double measure |
+   # Parameters |  |
+   discount | double | Share that is taken off
+    |  |
+   # Detailed Table Information |  |
+   Catalog | bestrun_ml |
+   Database | default |
+   ... 19 rows
+> DESCRIBE EXTENDED bestrun_ml.default.order_facts AS JSON
+   json_metadata:string
+   {"table_name":"order_facts","catalog_name":"bestrun_ml","schema_name":"default","namespace":["default"],"type":"METRIC_VIEW","columns":[{"name":"month","type":{"name":"timestamp"},"nullable":true},{"name":"revenue","type":{"name":"double"},"nullable":true,"is_measure":true}],"parameters":[{"name":"discount","type":{"name":"double"},"default":"0"}],"view_text":"\nversion: 1.1\nsource: samples.tpch.orders\ncomment: \"Orders after a discount\"\nparameters:\n  - name: discount\n    data_type: double\n    default: 0\n    comment: Share that is taken off\nfields:\n  - name: month\n    expr: date_trunc('MONTH', o_orderdate)\n    display_name: Month\nmeasures:\n  - name: revenue\n    expr: SUM(o_totalprice * (1 - discount))\n    synonyms: [turnover, sales]\n    format: {type: currency, currency_code: EUR, decimal_places: {type: exact, places: 2}}\n","language":"YAML","table_properties":{"metric_view.from.name":"samples.tpch.orders","metric_view.from.type":"ASSET"},"comment":"Orders after a discount","owner":"alex.archer@bestrun.example","created_time":"2026-12-22T09:00:00.000Z","created_by":"alex.archer@bestrun.example"}
+> SELECT ROUND(measure(revenue), 2) FROM bestrun_ml.default.order_facts(discount => 0.5)
+   round(measure(revenue), 2):double
+   6.336982849E7
+> ALTER VIEW bestrun_ml.default.order_facts AS SELECT 1
+   ERROR [UNSUPPORTED_METRIC_VIEW_USAGE.NON_YAML_DEFINITION] Unsupported Metric View usage. Defining a Metric View without a YAML configuration is not supported. Please refer to the documentation for the proper syntax. SQLSTATE: 0A000; line 1 pos 0
+> ALTER VIEW bestrun_ml.default.order_facts AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎fields:⏎  - name: a⏎    exprs: x⏎$$
+   ERROR [INVALID_METRIC_VIEW_YAML] Failed to parse metric view YAML: Unrecognized key "exprs" in a field. Known keys: name, expr, comment, display_name, format, synonyms. SQLSTATE: 42K0L; line 6 pos 4
+> ALTER VIEW bestrun_ml.default.order_facts AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎fields:⏎  - name: a⏎    expr: o_orderdat⏎measures:⏎  - name: s⏎    expr: o_totalprice⏎  - name: t⏎    expr: SUM(o_totalprice)⏎$$
+   ERROR [METRIC_VIEW_INVALID_COLUMN_DEFINITIONS] Metric view definition contains 2 invalid columns:
+     `a` (line 6): [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `o_orderdat` cannot be resolved. Did you mean one of the following? [`o_orderdate`, `o_orderkey`, `o_orderstatus`, `o_clerk`, `o_comment`].
+     `s` (line 9): [METRIC_VIEW_INVALID_VIEW_DEFINITION] The metric view definition is invalid. Reason: The measure `s` needs an aggregate function such as SUM() or COUNT(). SQLSTATE: 42K0E; line 6 pos 4
+> CREATE VIEW bestrun_ml.default.x1 WITH METRICS LANGUAGE YAML AS SELECT 1
+   ERROR [UNSUPPORTED_METRIC_VIEW_USAGE.NON_YAML_DEFINITION] Unsupported Metric View usage. Defining a Metric View without a YAML configuration is not supported. Please refer to the documentation for the proper syntax. SQLSTATE: 0A000; line 1 pos 0
+> CREATE VIEW bestrun_ml.default.x1 (a, b) WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎measures:⏎  - name: t⏎    expr: SUM(o_totalprice)⏎$$
+   ERROR [CREATE_VIEW_COLUMN_ARITY_MISMATCH.NOT_ENOUGH_DATA_COLUMNS] Cannot create view `bestrun_ml`.`default`.`x1`, the reason is not enough data columns:
+   View columns: `a`, `b`.
+   Data columns: `t`. SQLSTATE: 21S01; line 1 pos 0
+> REFRESH MATERIALIZED VIEW bestrun_ml.default.order_facts
+   ERROR [METRIC_VIEW_NOT_MATERIALIZED.REFRESH_MATERIALIZED_VIEW] Called materialized view command on metric view with no materializations defined. 'REFRESH MATERIALIZED VIEW' is not supported on metric views with no materializations defined. SQLSTATE: 42601; line 1 pos 26
+> DROP MATERIALIZED VIEW bestrun_ml.default.order_facts
+   ERROR [METRIC_VIEW_NOT_MATERIALIZED.DROP_MATERIALIZED_VIEW] Called materialized view command on metric view with no materializations defined. 'DROP MATERIALIZED VIEW' is not supported on metric views with no materializations defined. Use 'DROP VIEW' instead. SQLSTATE: 42601; line 1 pos 23
+> ALTER VIEW bestrun_ml.default.order_facts RENAME TO samples.tpch.x
+   ERROR [METRIC_VIEW_RENAME_DIFFERENT_CATALOG_AND_SCHEMA] The metric view `bestrun_ml`.`default`.`order_facts` is not allowed to rename to a different catalog or schema: `samples`.`tpch`.`x`. SQLSTATE: 42602; line 1 pos 0
+> SHOW VIEWS IN bestrun_ml.default
+   namespace:string | viewName:string | isTemporary:boolean
+   default | order_facts | false
+> SELECT table_name, table_type FROM bestrun_ml.information_schema.tables WHERE table_schema = 'default'
+   table_name:string | table_type:string
+   order_facts | METRIC_VIEW
+> SELECT column_name, data_type FROM bestrun_ml.information_schema.columns WHERE table_schema = 'default' AND table_name = 'order_facts'
+   column_name:string | data_type:string
+   month | TIMESTAMP
+   revenue | DOUBLE
+> GRANT SELECT ON TABLE bestrun_ml.default.order_facts TO `data-scientists`
+   OK
+> CREATE VIEW bestrun_ml.default.late_orders WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎fields:⏎  - name: month⏎    expr: date_trunc('MONTH', o_orderdate)⏎measures:⏎  - name: orders⏎    expr: COUNT(1)⏎materialization:⏎  schedule: every 6 hours⏎  mode: relaxed⏎  materialized_views:⏎    - name: by_month⏎      type: aggregated⏎      dimensions: [month]⏎      measures: [orders]⏎$$
+   OK
+> REFRESH MATERIALIZED VIEW bestrun_ml.default.late_orders
+   OK
+> ALTER VIEW bestrun_ml.default.order_facts RENAME TO bestrun_ml.default.facts
+   OK
+> DROP VIEW bestrun_ml.default.facts
+   OK
+> UNDROP TABLE bestrun_ml.default.facts
+   ERROR [UNDROP_TABLE_NOT_FOUND] The table `bestrun_ml`.`default`.`facts` cannot be restored. It was not dropped in the last 7 days, or a table with this name was never dropped. SQLSTATE: 42P01; line 1 pos 0
+> CREATE FUNCTION bestrun_ml.default.quoted(name STRING, n INT DEFAULT 2) RETURNS STRING LANGUAGE PYTHON AS $body$⏎# it's a comment with an apostrophe and a :name⏎def f(x):⏎    return x[1:n]  # a slice⏎return f(name)⏎$body$
+   OK
+> DESCRIBE FUNCTION EXTENDED bestrun_ml.default.quoted
+   function_desc:string
+   Function: bestrun_ml.default.quoted
+   Type:     SCALAR
+   Input:    name STRING
+             n    INT DEFAULT 2
+   Returns:  STRING
+   Deterministic: true
+   Data Access: NO SQL
+   Owner:    alex.archer@bestrun.example
+   ... 11 rows
+
+=== metric views: joined in a query
+> CREATE TEMPORARY VIEW trips WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: |⏎  SELECT * FROM VALUES⏎    (11, 'Hamburg', 'rail', DATE'2026-03-30', 40.0),⏎    (12, 'Hamburg', 'road', DATE'2026-04-02', 60.0),⏎    (13, 'Porto',   'rail', DATE'2026-03-31', 90.0),⏎    (14, 'Porto',   'road', DATE'2026-04-02', 10.0),⏎    (15, 'Turin',   'rail', DATE'2026-04-03', 25.0)⏎  AS t(id, plant, way, day, tons)⏎fields:⏎  - name: plant⏎    expr: plant⏎  - name: way⏎    expr: way⏎  - name: day⏎    expr: day⏎  - name: tons⏎    expr: tons⏎measures:⏎  - name: n⏎    expr: COUNT(*)⏎  - name: load⏎    expr: SUM(tons)⏎  - name: mean_load⏎    expr: AVG(tons)⏎  - name: load_so_far⏎    expr: SUM(tons)⏎    window:⏎      - order: day⏎        range: cumulative⏎        semiadditive: last⏎$$
+   OK
+> CREATE TEMPORARY VIEW claims WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: |⏎  SELECT * FROM VALUES⏎    (1, 'Hamburg', 'big'), (2, 'Hamburg', 'small'), (3, 'Hamburg', 'small'),⏎    (4, 'Porto', 'big'), (5, 'Porto', 'small'), (6, 'Gdansk', 'small')⏎  AS c(id, plant, size)⏎fields:⏎  - name: plant⏎    expr: plant⏎  - name: size⏎    expr: size⏎measures:⏎  - name: claims⏎    expr: COUNT(*)⏎$$
+   OK
+> CREATE TEMPORARY VIEW seas AS SELECT * FROM VALUES ('Hamburg', 'North Sea'), ('Porto', 'Atlantic'), ('Turin', 'North Sea'), ('Gdansk', 'Atlantic') AS s(plant, sea)
+   OK
+> SELECT t.plant, SUM(t.tons) AS sum_tons, MEASURE(t.load) AS load, MEASURE(t.n) AS n, MEASURE(c.claims) AS claims, COUNT(*) AS joined FROM trips t JOIN claims c ON t.plant = c.plant GROUP BY t.plant ORDER BY t.plant
+   plant:string | sum_tons:decimal(13,1) | load:decimal(13,1) | n:bigint | claims:bigint | joined:bigint
+   Hamburg | 300.0 | 100.0 | 2 | 3 | 6
+   Porto | 200.0 | 100.0 | 2 | 2 | 4
+> SELECT t.plant, MEASURE(c.claims) / NULLIF(MEASURE(t.n), 0) AS per_trip FROM trips t JOIN claims c ON t.plant = c.plant GROUP BY t.plant ORDER BY t.plant
+   plant:string | per_trip:double
+   Hamburg | 1.5
+   Porto | 1.0
+> SELECT COALESCE(t.plant, c.plant) AS plant, MEASURE(t.load) AS load, MEASURE(t.n) AS n, MEASURE(c.claims) AS claims FROM trips t FULL OUTER JOIN claims c ON t.plant = c.plant GROUP BY COALESCE(t.plant, c.plant) ORDER BY plant
+   plant:string | load:decimal(13,1) | n:bigint | claims:bigint
+   Gdansk |  | 0 | 1
+   Hamburg | 100.0 | 2 | 3
+   Porto | 100.0 | 2 | 2
+   Turin | 25.0 | 1 | 0
+> SELECT t.way, MEASURE(t.load) AS load, MEASURE(c.claims) AS claims FROM trips t JOIN claims c ON t.plant = c.plant GROUP BY t.way ORDER BY t.way
+   way:string | load:decimal(13,1) | claims:bigint
+   rail | 130.0 | 5
+   road | 70.0 | 5
+> SELECT t.plant, MEASURE(t.load) AS load, MEASURE(c.claims) AS claims FROM trips t JOIN claims c ON t.plant = c.plant GROUP BY t.plant HAVING MEASURE(c.claims) > 2 ORDER BY t.plant
+   plant:string | load:decimal(13,1) | claims:bigint
+   Hamburg | 100.0 | 3
+> SELECT s.sea, MEASURE(t.load) AS load, MEASURE(t.mean_load) AS mean FROM trips t JOIN seas s ON t.plant = s.plant GROUP BY s.sea ORDER BY s.sea
+   sea:string | load:decimal(13,1) | mean:decimal(7,5)
+   Atlantic | 100.0 | 50.00000
+   North Sea | 125.0 | 41.66667
+> SELECT t.plant, MEASURE(t.load) AS load FROM trips t WHERE EXISTS (SELECT 1 FROM claims c WHERE c.plant = t.plant AND c.size = 'big') GROUP BY t.plant ORDER BY t.plant
+   plant:string | load:decimal(13,1)
+   Hamburg | 100.0
+   Porto | 100.0
+> SELECT t.plant, MEASURE(t.load) AS load FROM trips t WHERE NOT EXISTS (SELECT 1 FROM claims c WHERE c.plant = t.plant) GROUP BY t.plant
+   plant:string | load:decimal(13,1)
+   Turin | 25.0
+> SELECT s.sea, t.day, MEASURE(t.load) AS load, MEASURE(t.load_so_far) AS so_far FROM trips t JOIN seas s ON t.plant = s.plant GROUP BY s.sea, t.day ORDER BY s.sea, t.day
+   sea:string | day:date | load:decimal(13,1) | so_far:decimal(13,1)
+   Atlantic | 2026-03-31 | 90.0 | 90.0
+   Atlantic | 2026-04-02 | 10.0 | 100.0
+   North Sea | 2026-03-30 | 40.0 | 40.0
+   North Sea | 2026-04-02 | 60.0 | 100.0
+   North Sea | 2026-04-03 | 25.0 | 125.0
+> WITH p AS (SELECT plant, MEASURE(mean_load) AS m FROM trips GROUP BY plant) SELECT s.sea, AVG(p.m) AS mean_of_means FROM p JOIN seas s ON p.plant = s.plant GROUP BY s.sea ORDER BY s.sea
+   sea:string | mean_of_means:decimal(11,9)
+   Atlantic | 50.000000000
+   North Sea | 37.500000000
+
+=== metric views: measures over time
+> CREATE TEMPORARY VIEW daily WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: SELECT * FROM VALUES (DATE'2025-01-02', 1), (DATE'2025-01-03', 4), (DATE'2025-01-04', 2), (DATE'2025-01-05', 5) AS t(d, v)⏎fields:⏎  - name: d⏎    expr: d⏎measures:⏎  - name: with_today⏎    expr: SUM(v)⏎    window: [{order: d, range: trailing 3 day inclusive}]⏎  - name: before_today⏎    expr: SUM(v)⏎    window: [{order: d, range: trailing 3 day exclusive}]⏎  - name: next_two⏎    expr: SUM(v)⏎    window: [{order: d, range: leading 2 day}]⏎  - name: running⏎    expr: SUM(v)⏎    window: [{order: d, range: cumulative}]⏎  - name: today⏎    expr: SUM(v)⏎    window: [{order: d, range: current}]⏎  - name: first_day⏎    expr: SUM(v)⏎    window: [{order: d, range: current, semiadditive: first}]⏎  - name: everything⏎    expr: SUM(v)⏎    window: [{order: d, range: all}]⏎  - name: day_before⏎    expr: SUM(v)⏎    window: [{order: d, range: current, offset: -1 day}]⏎$$
+   OK
+> SELECT d, MEASURE(with_today) a, MEASURE(before_today) b, MEASURE(next_two) c, MEASURE(running) r, MEASURE(today) t, MEASURE(everything) e, MEASURE(day_before) y FROM daily GROUP BY d ORDER BY d
+   d:date | a:bigint | b:bigint | c:bigint | r:bigint | t:bigint | e:bigint | y:bigint
+   2025-01-02 | 1 |  | 6 | 1 | 1 | 12 |
+   2025-01-03 | 5 | 1 | 7 | 5 | 4 | 12 | 1
+   2025-01-04 | 7 | 5 | 5 | 7 | 2 | 12 | 4
+   2025-01-05 | 11 | 7 |  | 12 | 5 | 12 | 2
+> SELECT MEASURE(with_today) a, MEASURE(before_today) b, MEASURE(running) r, MEASURE(today) t, MEASURE(first_day) f, MEASURE(everything) e FROM daily
+   a:bigint | b:bigint | r:bigint | t:bigint | f:bigint | e:bigint
+   11 | 7 | 12 | 5 | 1 | 12
+> SELECT d, MEASURE(with_today) a, MEASURE(everything) e FROM daily WHERE d >= DATE'2025-01-04' GROUP BY d ORDER BY d
+   d:date | a:bigint | e:bigint
+   2025-01-04 | 7 | 12
+   2025-01-05 | 11 | 12
+> CREATE TEMPORARY VIEW sales AS SELECT add_months(DATE'2023-01-01', CAST(n % 24 AS INT)) AS month, IF(n < 24, 'A', 'B') AS category, 100 + n AS sales FROM (SELECT id AS n FROM range(48))
+   OK
+> CREATE TEMPORARY VIEW by_year WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: sales⏎fields:⏎  - name: month⏎    expr: month⏎  - name: category⏎    expr: category⏎measures:⏎  - name: net⏎    expr: SUM(sales)⏎    window:⏎      - order: month⏎        range: current⏎  - name: net_last_year⏎    expr: SUM(sales)⏎    window:⏎      - order: month⏎        range: current⏎        offset: -12 month⏎  - name: growth⏎    expr: MEASURE(net) - MEASURE(net_last_year)⏎  - name: growth_share⏎    expr: (MEASURE(net) - MEASURE(net_last_year))⏎      / NULLIF(MEASURE(net_last_year), 0)⏎$$
+   OK
+> SELECT month, MEASURE(net) s, MEASURE(net_last_year) py, MEASURE(growth) g, ROUND(MEASURE(growth_share), 4) p FROM by_year WHERE month >= DATE'2024-11-01' GROUP BY month ORDER BY month
+   month:date | s:bigint | py:bigint | g:bigint | p:double
+   2024-11-01 | 268 | 244 | 24 | 0.0984
+   2024-12-01 | 270 | 246 | 24 | 0.0976
+> SELECT category, MEASURE(net) s, MEASURE(net_last_year) py FROM by_year GROUP BY category ORDER BY category
+   category:string | s:bigint | py:bigint
+   A | 123 | 111
+   B | 147 | 135
+> SELECT month, category, MEASURE(growth) g FROM by_year WHERE month IN (DATE'2023-06-01', DATE'2024-06-01') GROUP BY ALL ORDER BY ALL
+   month:date | category:string | g:bigint
+   2023-06-01 | A |
+   2023-06-01 | B |
+   2024-06-01 | A | 12
+   2024-06-01 | B | 12
+> CREATE TEMPORARY VIEW idx WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎fields:⏎  - name: y⏎    expr: YEAR(o_orderdate) # a number⏎  - name: mon⏎    expr: MONTH(o_orderdate)⏎  - name: month_no # one more for every month⏎    expr: y * 12 + mon⏎measures:⏎  - name: net⏎    expr: SUM(o_totalprice)⏎    window:⏎      - order: y⏎        range: all⏎      - order: mon⏎        range: all⏎      - order: month_no⏎        range: current⏎  - name: net_before⏎    expr: SUM(o_totalprice)⏎    window:⏎      - order: y⏎        range: all⏎      - order: mon⏎        range: all⏎      - order: month_no⏎        range: current⏎        offset: -1⏎  - name: last_three⏎    expr: SUM(o_totalprice)⏎    window:⏎      - order: y⏎        range: all⏎      - order: mon⏎        range: all⏎      - order: month_no⏎        range: trailing 3⏎  - name: plain⏎    expr: SUM(o_totalprice)⏎  - name: py⏎    expr: SUM(o_totalprice)⏎    window:⏎      - order: y⏎        range: current⏎        offset: -1⏎      - order: mon⏎        range: current⏎$$
+   OK
+> SELECT y, mon, MEASURE(plain) p, MEASURE(net) m, MEASURE(net_before) prev, MEASURE(last_three) t3, MEASURE(py) py FROM idx WHERE y = 1993 AND mon <= 3 GROUP BY ALL ORDER BY ALL
+   y:int | mon:int | p:decimal(28,2) | m:decimal(28,2) | prev:decimal(28,2) | t3:decimal(28,2) | py:decimal(28,2)
+   1993 | 1 | 1423303.50 | 1423303.50 | 2532144.47 | 6793166.75 | 1942506.68
+   1993 | 2 | 1187953.71 | 1187953.71 | 1423303.50 | 6135034.01 | 1384277.83
+   1993 | 3 | 1604974.09 | 1604974.09 | 1187953.71 | 5143401.68 | 1141550.61
+> SELECT year(o_orderdate) y, month(o_orderdate) m, SUM(o_totalprice) FROM samples.tpch.orders WHERE o_orderdate >= '1992-10-01' AND o_orderdate < '1993-04-01' OR o_orderdate BETWEEN '1992-01-01' AND '1992-03-31' GROUP BY ALL ORDER BY ALL
+   y:int | m:int | sum(o_totalprice):decimal(28,2)
+   1992 | 1 | 1942506.68
+   1992 | 2 | 1384277.83
+   1992 | 3 | 1141550.61
+   1992 | 10 | 2081436.24
+   1992 | 11 | 2179586.04
+   1992 | 12 | 2532144.47
+   1993 | 1 | 1423303.50
+   1993 | 2 | 1187953.71
+   ... 9 rows
+> CREATE TEMPORARY VIEW ytd WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎filter: o_orderdate > DATE'1997-01-01'⏎fields:⏎  - name: date⏎    expr: o_orderdate⏎  - name: month⏎    expr: DATE_TRUNC('MONTH', date)⏎  - name: year⏎    expr: DATE_TRUNC('year', date)⏎  - name: status⏎    expr: o_orderstatus⏎measures:⏎  - name: so_far⏎    expr: SUM(o_totalprice)⏎    window:⏎      - order: date⏎        range: cumulative⏎      - order: year⏎        range: current⏎$$
+   OK
+> SELECT month, MEASURE(so_far) AS so_far FROM ytd WHERE month >= '1997-11-01' AND month < '1998-03-01' GROUP BY month ORDER BY month
+   month:timestamp | so_far:decimal(28,2)
+   1997-11-01 00:00:00 | 19067997.15
+   1997-12-01 00:00:00 | 21042575.86
+   1998-01-01 00:00:00 | 2039123.64
+   1998-02-01 00:00:00 | 3273598.71
+> WITH m AS (SELECT DATE_TRUNC('MONTH', o_orderdate) month, SUM(o_totalprice) s FROM samples.tpch.orders WHERE o_orderdate > DATE'1997-01-01' GROUP BY 1) SELECT month, SUM(s) OVER (PARTITION BY year(month) ORDER BY month) FROM m QUALIFY month >= '1997-11-01' AND month < '1998-03-01' ORDER BY month
+   month:timestamp | sum(s) OVER (PARTITION BY year(month) ORDER BY month ASC NULLS FIRST RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW):decimal(38,2)
+   1997-11-01 00:00:00 | 19067997.15
+   1997-12-01 00:00:00 | 21042575.86
+   1998-01-01 00:00:00 | 2039123.64
+   1998-02-01 00:00:00 | 3273598.71
+> SELECT year, MEASURE(so_far) AS so_far FROM ytd GROUP BY year ORDER BY year
+   year:timestamp | so_far:decimal(28,2)
+   1997-01-01 00:00:00 | 21042575.86
+   1998-01-01 00:00:00 | 10680484.20
+> SELECT MEASURE(so_far) FROM ytd
+   measure(so_far):decimal(28,2)
+   10680484.20
+
+=== metric views: level of detail
+> CREATE TEMPORARY VIEW lod WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎fields:⏎  - name: prio⏎    expr: o_orderpriority⏎  - name: day⏎    expr: o_orderdate⏎  - name: customer⏎    expr: o_custkey⏎  - name: prio_total⏎    expr: SUM(o_totalprice) OVER (PARTITION BY o_orderpriority)⏎measures:⏎  - name: net⏎    expr: SUM(o_totalprice)⏎  - name: share_in_prio⏎    expr: SUM(o_totalprice) / ANY_VALUE(prio_total)⏎  - name: all_prios⏎    expr: SUM(o_totalprice)⏎    partition:⏎      exclude: [prio]⏎  - name: share_of_all⏎    expr: SUM(o_totalprice) / MEASURE(all_prios)⏎  - name: all_window⏎    expr: SUM(o_totalprice)⏎    window:⏎      - order: prio⏎        range: all⏎  - name: per_customer⏎    expr: SUM(o_totalprice)⏎    partition:⏎      include: [customer]⏎      outer_aggregate: AVG⏎$$
+   OK
+> SELECT prio, MEASURE(net) s, ROUND(MEASURE(share_in_prio), 6) p, MEASURE(all_prios) a, MEASURE(all_window) w, ROUND(MEASURE(share_of_all), 6) t, MEASURE(per_customer) c FROM lod GROUP BY prio ORDER BY prio
+   prio:string | s:decimal(28,2) | p:decimal(35,6) | a:decimal(28,2) | w:decimal(28,2) | t:decimal(35,6) | c:decimal(32,6)
+   1-URGENT | 23484996.14 | 1.000000 | 126739656.98 | 126739656.98 | 0.185301 | 135751.422775
+   2-HIGH | 25298008.23 | 1.000000 | 126739656.98 | 126739656.98 | 0.199606 | 128416.285431
+   3-MEDIUM | 27183887.83 | 1.000000 | 126739656.98 | 126739656.98 | 0.214486 | 138693.305255
+   4-NOT SPECIFIED | 24415052.48 | 1.000000 | 126739656.98 | 126739656.98 | 0.192639 | 133415.587322
+   5-LOW | 26357712.30 | 1.000000 | 126739656.98 | 126739656.98 | 0.207967 | 133795.493909
+> SELECT p, SUM(x) s, SUM(x) / (SELECT SUM(o_totalprice) FROM samples.tpch.orders) t, AVG(x) c FROM (SELECT o_orderpriority p, o_custkey, SUM(o_totalprice) x FROM samples.tpch.orders GROUP BY ALL) GROUP BY p ORDER BY p
+   p:string | s:decimal(38,2) | t:decimal(38,6) | c:decimal(32,6)
+   1-URGENT | 23484996.14 | 0.185301 | 135751.422775
+   2-HIGH | 25298008.23 | 0.199606 | 128416.285431
+   3-MEDIUM | 27183887.83 | 0.214486 | 138693.305255
+   4-NOT SPECIFIED | 24415052.48 | 0.192639 | 133415.587322
+   5-LOW | 26357712.30 | 0.207967 | 133795.493909
+> SELECT prio, ROUND(MEASURE(share_in_prio), 6) p, MEASURE(all_prios) a, ROUND(MEASURE(share_of_all), 6) t FROM lod WHERE day >= '1997-01-01' AND prio IN ('1-URGENT', '2-HIGH') GROUP BY prio ORDER BY prio
+   prio:string | p:decimal(35,6) | a:decimal(28,2) | t:decimal(35,6)
+   1-URGENT | 0.233931 | 31958650.36 | 0.171906
+   2-HIGH | 0.281618 | 31958650.36 | 0.222925
+> SELECT SUM(o_totalprice), SUM(IF(o_orderpriority = '1-URGENT', o_totalprice, 0)) FROM samples.tpch.orders WHERE o_orderdate >= '1997-01-01'
+   sum(o_totalprice):decimal(28,2) | sum((IF((o_orderpriority = 1-URGENT), o_totalprice, 0))):decimal(28,2)
+   31958650.36 | 5493880.29
+> SELECT year(day) y, prio, MEASURE(net) s, MEASURE(all_prios) a FROM lod WHERE day >= '1998-01-01' GROUP BY ALL ORDER BY ALL
+   y:int | prio:string | s:decimal(28,2) | a:decimal(28,2)
+   1998 | 1-URGENT | 2258157.94 | 10680484.20
+   1998 | 2-HIGH | 2550468.27 | 10680484.20
+   1998 | 3-MEDIUM | 1452649.96 | 10680484.20
+   1998 | 4-NOT SPECIFIED | 2070454.94 | 10680484.20
+   1998 | 5-LOW | 2348753.09 | 10680484.20
+> SELECT MEASURE(per_customer) c, MEASURE(all_prios) a FROM lod
+   c:decimal(32,6) | a:decimal(28,2)
+   426732.851785 | 126739656.98
+> SELECT prio, MEASURE(net) s FROM lod GROUP BY ROLLUP (prio) ORDER BY 1 NULLS LAST
+   prio:string | s:decimal(28,2)
+   1-URGENT | 23484996.14
+   2-HIGH | 25298008.23
+   3-MEDIUM | 27183887.83
+   4-NOT SPECIFIED | 24415052.48
+   5-LOW | 26357712.30
+    | 126739656.98
+> SELECT prio, MEASURE(all_prios) a, SUM(MEASURE(net)) OVER () w, RANK() OVER (ORDER BY MEASURE(net) DESC) r FROM lod GROUP BY prio ORDER BY r
+   prio:string | a:decimal(28,2) | w:decimal(38,2) | r:int
+   3-MEDIUM | 126739656.98 | 126739656.98 | 1
+   5-LOW | 126739656.98 | 126739656.98 | 2
+   2-HIGH | 126739656.98 | 126739656.98 | 3
+   4-NOT SPECIFIED | 126739656.98 | 126739656.98 | 4
+   1-URGENT | 126739656.98 | 126739656.98 | 5
+
+=== metric views: joins in the definition
+> CREATE TEMPORARY VIEW buyers WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.customer⏎joins:⏎  - name: nation⏎    source: samples.tpch.nation⏎    on: nation.n_nationkey = source.c_nationkey⏎    rely:⏎      at_most_one_match: true⏎  - name: orders⏎    source: samples.tpch.orders⏎    on: orders.o_custkey = source.c_custkey⏎    cardinality: one_to_many⏎    joins:⏎      - name: lineitem⏎        source: samples.tpch.lineitem⏎        on: lineitem.l_orderkey = orders.o_orderkey⏎        cardinality: one_to_many⏎fields:⏎  - name: customer_name⏎    expr: c_name⏎  - name: nation_name⏎    expr: nation.n_name⏎measures:⏎  - name: buyer_n⏎    expr: count(*)⏎  - name: order_n⏎    expr: count(distinct orders.o_orderkey)⏎  - name: line_n⏎    expr: count(orders.lineitem.l_linenumber)⏎  - name: line_sum⏎    expr: sum(orders.lineitem.l_extendedprice)⏎  - name: per_buyer⏎    expr: count(orders.lineitem.l_linenumber) / count(*)⏎  - name: late_lines⏎    expr: count(orders.lineitem.*) FILTER (WHERE orders.lineitem.l_receiptdate > orders.lineitem.l_commitdate)⏎$$
+   OK
+> SELECT nation_name, MEASURE(buyer_n) c, MEASURE(order_n) o, MEASURE(line_n) l, MEASURE(line_sum) r, ROUND(MEASURE(per_buyer), 3) p FROM buyers GROUP BY nation_name ORDER BY c DESC, nation_name LIMIT 4
+   nation_name:string | c:bigint | o:bigint | l:bigint | r:decimal(28,2) | p:double
+   CHINA | 19 | 95 | 235 | 7668547.03 | 12.368
+   EGYPT | 19 | 102 | 251 | 8198100.23 | 13.211
+   JORDAN | 17 | 93 | 244 | 8532974.55 | 14.353
+   VIETNAM | 17 | 76 | 181 | 6352474.39 | 10.647
+> SELECT n_name, COUNT(DISTINCT c_custkey) c, COUNT(DISTINCT o_orderkey) o, COUNT(l_linenumber) l, SUM(l_extendedprice) r FROM samples.tpch.customer JOIN samples.tpch.nation ON c_nationkey = n_nationkey LEFT JOIN samples.tpch.orders ON o_custkey = c_custkey LEFT JOIN samples.tpch.lineitem ON l_orderkey = o_orderkey GROUP BY n_name ORDER BY c DESC, n_name LIMIT 4
+   n_name:string | c:bigint | o:bigint | l:bigint | r:decimal(28,2)
+   CHINA | 19 | 95 | 235 | 7668547.03
+   EGYPT | 19 | 102 | 251 | 8198100.23
+   JORDAN | 17 | 93 | 244 | 8532974.55
+   VIETNAM | 17 | 76 | 181 | 6352474.39
+> SELECT MEASURE(buyer_n) c, MEASURE(order_n) o, MEASURE(line_n) l, MEASURE(late_lines) late FROM buyers
+   c:bigint | o:bigint | l:bigint | late:bigint
+   300 | 1500 | 3727 | 2326
+> SELECT (SELECT COUNT(*) FROM samples.tpch.customer) c, COUNT(DISTINCT l_orderkey) o, COUNT(*) l, COUNT_IF(l_receiptdate > l_commitdate) late FROM samples.tpch.lineitem
+   c:bigint | o:bigint | l:bigint | late:bigint
+   300 | 1500 | 3727 | 2326
+> SELECT customer_name, MEASURE(order_n) o, MEASURE(line_n) l, MEASURE(line_sum) r FROM buyers GROUP BY ALL HAVING o = 0 ORDER BY 1 LIMIT 2
+   customer_name:string | o:bigint | l:bigint | r:decimal(28,2)
+   Customer#000000163 | 0 | 0 |
+   Customer#000000193 | 0 | 0 |
+> CREATE TEMPORARY VIEW siblings WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.nation⏎joins:⏎  - name: customer⏎    source: samples.tpch.customer⏎    on: customer.c_nationkey = source.n_nationkey⏎    cardinality: one_to_many⏎  - name: supplier⏎    source: samples.tpch.supplier⏎    on: supplier.s_nationkey = source.n_nationkey⏎    cardinality: one_to_many⏎fields:⏎  - name: nation_name⏎    expr: n_name⏎measures:⏎  - name: buyer_n⏎    expr: count(customer.c_custkey)⏎  - name: supplier_n⏎    expr: count(supplier.s_suppkey)⏎  - name: per_supplier⏎    expr: count(customer.c_custkey) / count(supplier.s_suppkey)⏎$$
+   OK
+> SELECT nation_name, MEASURE(buyer_n) c, MEASURE(supplier_n) s, MEASURE(per_supplier) q FROM siblings WHERE nation_name < 'E' GROUP BY nation_name ORDER BY nation_name
+   nation_name:string | c:bigint | s:bigint | q:double
+   ALGERIA | 10 | 1 | 10.0
+   ARGENTINA | 14 | 4 | 3.5
+   BRAZIL | 16 | 1 | 16.0
+   CANADA | 10 | 2 | 5.0
+   CHINA | 19 | 2 | 9.5
+> SELECT n_name, (SELECT COUNT(*) FROM samples.tpch.customer WHERE c_nationkey = n_nationkey) c, (SELECT COUNT(*) FROM samples.tpch.supplier WHERE s_nationkey = n_nationkey) s FROM samples.tpch.nation ORDER BY n_name LIMIT 4
+   n_name:string | c:bigint | s:bigint
+   ALGERIA | 10 | 1
+   ARGENTINA | 14 | 4
+   BRAZIL | 16 | 1
+   CANADA | 10 | 2
+> CREATE TEMPORARY VIEW star WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎joins:⏎  - name: customer⏎    source: samples.tpch.customer⏎    on: source.o_custkey = customer.c_custkey⏎    joins:⏎      - name: nation⏎        source: samples.tpch.nation⏎        on: customer.c_nationkey = nation.n_nationkey⏎        joins:⏎          - name: region⏎            source: samples.tpch.region⏎            on: nation.n_regionkey = region.r_regionkey⏎fields:⏎  - name: clerk⏎    expr: o_clerk⏎  - name: customer⏎    expr: customer⏎    comment: the whole row as a struct⏎  - name: customer_name⏎    expr: customer.c_name⏎  - name: nation⏎    expr: customer.nation⏎  - name: nation_name⏎    expr: customer.nation.n_name⏎  - name: region⏎    expr: customer.nation.region.r_name⏎measures:⏎  - name: orders⏎    expr: COUNT(1)⏎  - name: customers⏎    expr: COUNT(DISTINCT customer.c_custkey)⏎  - name: balance⏎    expr: SUM(customer.c_acctbal)⏎$$
+   OK
+> SELECT region, MEASURE(orders) o, MEASURE(customers) c, MEASURE(balance) b FROM star GROUP BY region ORDER BY region
+   region:string | o:bigint | c:bigint | b:decimal(28,2)
+   AFRICA | 211 | 42 | 732529.32
+   AMERICA | 280 | 58 | 1455840.07
+   ASIA | 361 | 74 | 1781395.80
+   EUROPE | 288 | 53 | 1399927.88
+   MIDDLE EAST | 360 | 70 | 1587765.89
+> SELECT r_name, COUNT(*) o, COUNT(DISTINCT c_custkey) c, SUM(c_acctbal) b FROM samples.tpch.orders JOIN samples.tpch.customer ON o_custkey = c_custkey JOIN samples.tpch.nation ON c_nationkey = n_nationkey JOIN samples.tpch.region ON n_regionkey = r_regionkey GROUP BY r_name ORDER BY r_name
+   r_name:string | o:bigint | c:bigint | b:decimal(28,2)
+   AFRICA | 211 | 42 | 732529.32
+   AMERICA | 280 | 58 | 1455840.07
+   ASIA | 361 | 74 | 1781395.80
+   EUROPE | 288 | 53 | 1399927.88
+   MIDDLE EAST | 360 | 70 | 1587765.89
+> SELECT nation.n_name AS n, customer.c_mktsegment AS seg, MEASURE(orders) o FROM star WHERE region = 'EUROPE' AND nation_name LIKE 'GER%' GROUP BY ALL ORDER BY ALL
+   n:string | seg:string | o:bigint
+   GERMANY | BUILDING | 8
+   GERMANY | FURNITURE | 23
+   GERMANY | HOUSEHOLD | 26
+   GERMANY | MACHINERY | 6
+> CREATE TEMPORARY VIEW wrong WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.customer⏎joins:⏎  - name: orders⏎    source: samples.tpch.orders⏎    on: orders.o_custkey = source.c_custkey⏎    cardinality: one_to_many⏎fields:⏎  - name: status⏎    expr: orders.o_orderstatus⏎measures:⏎  - name: mixed⏎    expr: SUM(orders.o_totalprice * c_acctbal)⏎$$
+   ERROR [METRIC_VIEW_INVALID_COLUMN_DEFINITIONS] Metric view definition contains 2 invalid columns:
+     `status` (line 11): [MULTI_SOURCE_METRIC_VIEW_INVALID_DIMENSION_REFERENCE] Dimension expression from a source on the right side of a one-to-many join is not supported. Dimension: `status`. Expression: `orders.o_orderstatus`.
+     `mixed` (line 14): [MULTI_SOURCE_METRIC_VIEW_UNSUPPORTED_EXPRESSION] Aggregation expression on top of multiple sources in metric view is not supported: `sum((o_totalprice * c_acctbal))`. SQLSTATE: 42K0E; line 11 pos 4
+
+=== metric views: wildcards and derived names
+> CREATE TEMPORARY VIEW wild WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎joins:⏎  - name: customer⏎    source: samples.tpch.customer⏎    on: source.o_custkey = customer.c_custkey⏎fields:⏎  - expr: source.* EXCEPT (o_comment, o_clerk, o_shippriority)⏎  - expr: customer.* EXCEPT (c_comment, c_address, c_phone)⏎  - expr: year(o_orderdate)⏎  - name: big order⏎    expr: o_totalprice > 200000⏎measures:⏎  - expr: SUM(o_totalprice)⏎  - expr: COUNT( DISTINCT o_custkey )⏎  - name: Large Orders⏎    expr: COUNT(1) FILTER (WHERE `big order`)⏎$$
+   OK
+> DESCRIBE wild
+   col_name:string | data_type:string | comment:string
+   o_orderkey | bigint |
+   o_custkey | bigint |
+   o_orderstatus | string |
+   o_totalprice | decimal(18,2) |
+   o_orderdate | date |
+   o_orderpriority | string |
+   c_custkey | bigint |
+   c_name | string |
+   ... 16 rows
+> SELECT o_orderstatus, MEASURE(`SUM(o_totalprice)`) s, MEASURE(`COUNT(DISTINCTo_custkey)`) c, MEASURE(`Large Orders`) l FROM wild GROUP BY o_orderstatus ORDER BY o_orderstatus
+   o_orderstatus:string | s:decimal(28,2) | c:bigint | l:bigint
+   F | 58819017.42 | 273 | 6
+   O | 65324825.85 | 280 | 12
+   P | 2595813.71 | 25 | 0
+> SELECT o_orderstatus, SUM(o_totalprice), COUNT(DISTINCT o_custkey), COUNT_IF(o_totalprice > 200000) FROM samples.tpch.orders GROUP BY o_orderstatus ORDER BY o_orderstatus
+   o_orderstatus:string | sum(o_totalprice):decimal(28,2) | count(DISTINCT o_custkey):bigint | count_if((o_totalprice > 200000)):bigint
+   F | 58819017.42 | 273 | 6
+   O | 65324825.85 | 280 | 12
+   P | 2595813.71 | 25 | 0
+> SELECT `year(o_orderdate)` y, c_mktsegment, MEASURE(`sum(o_totalprice)`) s FROM wild WHERE `year(o_orderdate)` = 1995 GROUP BY ALL ORDER BY ALL
+   y:int | c_mktsegment:string | s:decimal(28,2)
+   1995 | AUTOMOBILE | 4134193.33
+   1995 | BUILDING | 3416376.31
+   1995 | FURNITURE | 3200934.46
+   1995 | HOUSEHOLD | 4363566.43
+   1995 | MACHINERY | 3187075.27
+> CREATE TEMPORARY VIEW people AS SELECT 1 AS id, named_struct('city', 'Rome', 'zip', '00118') AS address UNION ALL SELECT 2, named_struct('city', 'Oslo', 'zip', '0150') UNION ALL SELECT 3, named_struct('city', 'Rome', 'zip', '00184')
+   OK
+> CREATE TEMPORARY VIEW p1 WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: people⏎fields:⏎  - expr: source.address.*⏎  - expr: address⏎measures:⏎  - name: people⏎    expr: COUNT(*)⏎$$
+   OK
+> SELECT city, MEASURE(people) n FROM p1 GROUP BY city ORDER BY city
+   city:string | n:bigint
+   Oslo | 1
+   Rome | 2
+> SELECT address.zip z, MEASURE(people) n FROM p1 WHERE city = 'Rome' GROUP BY 1 ORDER BY 1
+   z:string | n:bigint
+   00118 | 1
+   00184 | 1
+> CREATE TEMPORARY VIEW p2 WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.nation⏎joins:⏎  - name: region⏎    source: samples.tpch.region⏎    on: n_regionkey = r_regionkey⏎fields:⏎  - expr: source.*⏎  - expr: source.n_name⏎measures:⏎  - expr: COUNT(*)⏎$$
+   ERROR [METRIC_VIEW_INVALID_COLUMN_DEFINITIONS] Metric view definition contains 1 invalid column:
+     `n_name` (line 10): [INVALID_METRIC_VIEW_YAML] Failed to parse metric view YAML: The name "n_name" is there twice. Leave the column out of the wildcard with EXCEPT. SQLSTATE: 42K0E; line 10 pos 2
+
+=== metric views: parameters
+> CREATE TEMPORARY VIEW par WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎parameters:⏎  - name: since⏎    data_type: date⏎  - name: discount⏎    data_type: double⏎    default: 0⏎  - name: n_days⏎    data_type: int⏎    default: 7⏎    comment: length of the window⏎filter: o_orderdate >= since⏎fields:⏎  - name: status⏎    expr: o_orderstatus⏎  - name: date⏎    expr: o_orderdate⏎measures:⏎  - name: revenue⏎    expr: SUM(o_totalprice * (1 - discount))⏎  - name: orders⏎    expr: COUNT(1)⏎  - name: moving⏎    expr: COUNT(1)⏎    window:⏎      - order: date⏎        range: trailing n_days day⏎$$
+   OK
+> SELECT status, MEASURE(orders) o, ROUND(MEASURE(revenue), 2) r FROM par(DATE'1998-01-01') GROUP BY status
+   status:string | o:bigint | r:double
+   O | 126 | 1.06804842E7
+> SELECT status, MEASURE(orders) o, ROUND(MEASURE(revenue), 2) r FROM par(since => DATE'1998-01-01', discount => 0.1) GROUP BY status
+   status:string | o:bigint | r:double
+   O | 126 | 9612435.78
+> SELECT COUNT(*), ROUND(SUM(o_totalprice), 2), ROUND(SUM(o_totalprice) * 0.9, 2) FROM samples.tpch.orders WHERE o_orderdate >= '1998-01-01'
+   count(1):bigint | round(sum(o_totalprice), 2):decimal(28,2) | round((sum(o_totalprice) * 0.9), 2):decimal(30,2)
+   126 | 10680484.20 | 9612435.78
+> SELECT MEASURE(moving) m7 FROM par('1998-01-01')
+   m7:bigint
+   5
+> SELECT MEASURE(moving) m30 FROM par('1998-01-01', n_days => 30)
+   m30:bigint
+   16
+> SELECT COUNT_IF(o_orderdate >= m - INTERVAL 7 DAY) m7, COUNT_IF(o_orderdate >= m - INTERVAL 30 DAY) m30 FROM (SELECT o_orderdate, MAX(o_orderdate) OVER () m FROM samples.tpch.orders) WHERE o_orderdate < m
+   m7:bigint | m30:bigint
+   5 | 16
+> SELECT MEASURE(orders) FROM par
+   ERROR [METRIC_VIEW_REQUIRED_PARAMETER_NOT_FOUND] Cannot invoke metric view `par` because the parameter named `since` is required, but the metric view call did not supply a value. Please update the metric view call to supply an argument value (either positionally at index 0 or by name) and retry the query again. SQLSTATE: 4274K; line 1 pos 28
+> SELECT MEASURE(orders) FROM par(discount => 0.1)
+   ERROR [METRIC_VIEW_REQUIRED_PARAMETER_NOT_FOUND] Cannot invoke metric view `par` because the parameter named `since` is required, but the metric view call did not supply a value. Please update the metric view call to supply an argument value (either positionally at index 0 or by name) and retry the query again. SQLSTATE: 4274K; line 1 pos 28
+> SELECT MEASURE(orders) FROM par(DATE'1998-01-01', 0, 1, 2)
+   ERROR [METRIC_VIEW_WRONG_NUM_ARGS] The `par` requires 3 parameters but the actual number is 4. SQLSTATE: 42605; line 1 pos 56
+> SELECT MEASURE(orders) FROM par(DATE'1998-01-01', since => DATE'1997-01-01')
+   ERROR [METRIC_VIEW_DUPLICATE_PARAMETER_ASSIGNMENT] Call to metric view `par` is invalid because it includes multiple argument assignments to the same parameter name `since`. An argument with this name was referred to both positionally and by name. SQLSTATE: 4274K; line 1 pos 59
+> SELECT MEASURE(orders) FROM par(DATE'1998-01-01', dicount => 0.5)
+   ERROR [METRIC_VIEW_UNRECOGNIZED_PARAMETER_NAME] Cannot invoke metric view `par` because the metric view call included a named argument reference for the argument named `dicount`, but this metric view does not include any signature containing an argument with this name. Did you mean one of the following? [`discount`, `since`, `n_days`]. SQLSTATE: 4274K; line 1 pos 61
+> SELECT MEASURE(orders) FROM par(discount => 0.5, DATE'1998-01-01')
+   ERROR [METRIC_VIEW_UNEXPECTED_POSITIONAL_ARGUMENT] Cannot invoke metric view `par` because it contains positional argument(s) following the named argument assigned to `discount`; please rearrange them so the positional arguments come first and then retry the query again. SQLSTATE: 4274K; line 1 pos 49
+> SELECT MEASURE(orders) FROM par(o_orderdate)
+   ERROR [METRIC_VIEW_ARGUMENT_NOT_CONSTANT] The metric view `par` includes a parameter `since` at position 1 that requires a constant argument. Please compute the argument `o_orderdate` separately and pass the result as a constant. SQLSTATE: 42K08; line 1 pos 32
+> SELECT MEASURE(orders) FROM par(DATE'1998-01-01', n_days => 'x')
+   ERROR [CAST_INVALID_INPUT] The value 'x' of the type "STRING" cannot be cast to "INT" because it is malformed. Correct the value as per the syntax, or change its target type. Use `try_cast` to tolerate malformed input and return NULL instead. SQLSTATE: 22018
+> DESCRIBE par
+   col_name:string | data_type:string | comment:string
+   status | string |
+   date | date |
+   revenue | double measure |
+   orders | bigint measure |
+   moving | bigint measure |
+   # Parameters |  |
+   since | date |
+   discount | double |
+   ... 9 rows
+
+=== metric views: as a source
+> CREATE VIEW bestrun_ml.default.parent WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎filter: o_orderdate >= '1997-01-01'⏎fields:⏎  - name: Order Date⏎    expr: o_orderdate⏎  - name: Order Month⏎    expr: date_trunc('MONTH', `Order Date`)⏎  - name: status⏎    expr: o_orderstatus⏎measures:⏎  - name: net⏎    expr: SUM(o_totalprice)⏎  - name: orders⏎    expr: COUNT(1)⏎  - name: to_date⏎    expr: SUM(o_totalprice)⏎    window:⏎      - order: Order Date⏎        range: cumulative⏎$$
+   OK
+> CREATE VIEW bestrun_ml.default.child WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: bestrun_ml.default.parent⏎filter: status <> 'F'⏎fields:⏎  # all fields of the parent⏎  - expr: source.*⏎  - name: Order Year⏎    expr: year(`Order Month`)⏎measures:⏎  - expr: source.*⏎  - name: per_order⏎    expr: MEASURE(source.net) / MEASURE(source.orders)⏎  - name: last_month⏎    expr: MAX(`Order Month`)⏎$$
+   OK
+> DESCRIBE bestrun_ml.default.child
+   col_name:string | data_type:string | comment:string
+   Order Date | date |
+   Order Month | timestamp |
+   status | string |
+   Order Year | int |
+   net | decimal(28,2) measure |
+   orders | bigint measure |
+   to_date | decimal(28,2) measure |
+   per_order | decimal(38,12) measure |
+   ... 9 rows
+> SELECT `Order Year` y, status, MEASURE(net) r, MEASURE(orders) o, ROUND(MEASURE(per_order), 2) a, MEASURE(last_month) l, MEASURE(to_date) t FROM bestrun_ml.default.child GROUP BY ALL ORDER BY ALL
+   y:int | status:string | r:decimal(28,2) | o:bigint | a:decimal(29,2) | l:timestamp | t:decimal(28,2)
+   1997 | O | 21278166.16 | 251 | 84773.57 | 1997-12-01 00:00:00 | 21278166.16
+   1998 | O | 10680484.20 | 126 | 84765.75 | 1998-07-01 00:00:00 | 31958650.36
+> SELECT year(o_orderdate) y, o_orderstatus, SUM(o_totalprice) r, COUNT(*) o, ROUND(AVG(o_totalprice), 2) a FROM samples.tpch.orders WHERE o_orderdate >= '1997-01-01' AND o_orderstatus <> 'F' GROUP BY ALL ORDER BY ALL
+   y:int | o_orderstatus:string | r:decimal(28,2) | o:bigint | a:decimal(19,2)
+   1997 | O | 21278166.16 | 251 | 84773.57
+   1998 | O | 10680484.20 | 126 | 84765.75
+> SELECT MEASURE(m.net) FROM bestrun_ml.default.child AS m WHERE m.`Order Month` = '1998-07-01'
+   measure(net):decimal(28,2)
+   1432131.76
+> CREATE TABLE bestrun_ml.default.monthly AS SELECT `Order Month` AS month, MEASURE(net) AS revenue FROM bestrun_ml.default.parent GROUP BY ALL
+   num_affected_rows:bigint | num_inserted_rows:bigint
+   19 | 19
+> SELECT COUNT(*), SUM(revenue) FROM bestrun_ml.default.monthly
+   count(1):bigint | sum(revenue):decimal(38,2)
+   19 | 31958650.36
+> CREATE VIEW bestrun_ml.default.usual AS SELECT status, MEASURE(orders) AS n FROM bestrun_ml.default.parent GROUP BY status
+   OK
+> SELECT * FROM bestrun_ml.default.usual ORDER BY ALL
+   status:string | n:bigint
+   O | 377
+> SELECT status, MEASURE(orders) n FROM bestrun_ml.default.parent GROUP BY status UNION ALL SELECT 'all', MEASURE(orders) FROM bestrun_ml.default.parent ORDER BY n
+   status:string | n:bigint
+   O | 377
+   all | 377
+> SELECT p.status, MEASURE(p.orders) n, MEASURE(c.orders) m FROM bestrun_ml.default.parent p JOIN bestrun_ml.default.child c ON p.status = c.status GROUP BY p.status
+   status:string | n:bigint | m:bigint
+   O | 377 | 377
+> ALTER TABLE bestrun_ml.default.monthly ADD COLUMN x INT
+   OK
+> DROP VIEW bestrun_ml.default.parent
+   OK
+> SELECT MEASURE(orders) FROM bestrun_ml.default.child
+   ERROR [TABLE_OR_VIEW_NOT_FOUND] The table or view `bestrun_ml`.`default`.`parent` cannot be found. Verify the spelling and correctness of the schema and catalog.
+   If you did not qualify the name with a schema, verify the current_schema() output, or qualify the name with the correct schema and catalog.
+   To tolerate the error on drop use DROP VIEW IF EXISTS or DROP TABLE IF EXISTS. SQLSTATE: 42P01
+
+=== metric views: wrong uses, windows and groups
+> CREATE TEMPORARY VIEW m WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎fields:⏎  - name: status⏎    expr: o_orderstatus⏎  - name: day⏎    expr: o_orderdate⏎measures:⏎  - name: revenue⏎    expr: SUM(o_totalprice)⏎  - name: orders⏎    expr: COUNT(1)⏎$$
+   OK
+> SELECT revenue FROM m
+   ERROR [METRIC_VIEW_MISSING_MEASURE_FUNCTION] The usage of measure column `revenue` of a metric view requires a MEASURE() (or AGG()) function to produce results. SQLSTATE: 42K0E; line 1 pos 7
+> SELECT status, revenue FROM m GROUP BY ALL
+   ERROR [METRIC_VIEW_MEASURE_IN_GROUP_BY] `revenue` measure columns cannot be used in GROUP BY clause or as categorical values. We recommend wrapping them with an aggregate function such as SUM() for the expected behavior. SQLSTATE: 42K0E; line 1 pos 15
+> SELECT SUM(revenue) FROM m
+   ERROR [METRIC_VIEW_MISSING_MEASURE_FUNCTION] The usage of measure column `revenue` of a metric view requires a MEASURE() (or AGG()) function to produce results. SQLSTATE: 42K0E; line 1 pos 11
+> SELECT MEASURE(status) FROM m
+   ERROR [METRIC_VIEW_INVALID_MEASURE_FUNCTION_INPUT] The MEASURE() (or AGG()) function only takes a measure as input, but got the field `status` SQLSTATE: 42K0E; line 1 pos 15
+> SELECT MEASURE(revenue + 1) FROM m
+   ERROR [METRIC_VIEW_INVALID_MEASURE_FUNCTION_INPUT] The MEASURE() (or AGG()) function only takes an attribute as input, but got `(revenue + 1)` SQLSTATE: 42K0E; line 1 pos 23
+> SELECT MEASURE(revenu) FROM m
+   ERROR [UNRESOLVED_COLUMN.WITH_SUGGESTION] A column, variable, or function parameter with name `revenu` cannot be resolved. Did you mean one of the following? [`revenue`, `day`, `orders`, `status`]. SQLSTATE: 42703; line 1 pos 15
+> SELECT status, MEASURE(revenue) FROM m
+   ERROR [MISSING_GROUP_BY] The query does not include a GROUP BY clause. Add GROUP BY or turn it into the window functions using OVER clauses. SQLSTATE: 42803; line 1 pos 0
+> SELECT status FROM m WHERE revenue > 5
+   ERROR [METRIC_VIEW_MISSING_MEASURE_FUNCTION] The usage of measure column `revenue` of a metric view requires a MEASURE() (or AGG()) function to produce results. SQLSTATE: 42K0E; line 1 pos 27
+> SELECT status FROM m WHERE MEASURE(revenue) > 5
+   ERROR [INVALID_WHERE_CONDITION] The WHERE condition "(measure(revenue) > 5)" contains invalid expressions: measure(revenue).
+   Rewrite the query to avoid window functions, aggregate functions, and generator functions in the WHERE clause. SQLSTATE: 42903; line 1 pos 27
+> SELECT MEASURE(revenue) r FROM m GROUP BY r
+   ERROR [GROUP_BY_AGGREGATE] Aggregate functions are not allowed in GROUP BY, but found measure(revenue). SQLSTATE: 42903; line 1 pos 7
+> SELECT MEASURE(o_totalprice) FROM samples.tpch.orders
+   ERROR [METRIC_VIEW_MEASURE_OUTSIDE_METRIC_VIEW] The MEASURE() (or AGG()) function can only be used when querying a metric view, but `o_totalprice` does not come from a metric view. SQLSTATE: 42K0E; line 1 pos 15
+> SELECT * FROM m a JOIN m b ON a.revenue = b.revenue
+   ERROR [METRIC_VIEW_MISSING_MEASURE_FUNCTION] The usage of measure column `revenue` of a metric view requires a MEASURE() (or AGG()) function to produce results. SQLSTATE: 42K0E; line 1 pos 30
+> INSERT INTO m VALUES (1)
+   ERROR [EXPECT_TABLE_NOT_VIEW.NO_ALTERNATIVE] 'INSERT INTO' expects a table but `m` is a view. SQLSTATE: 42809; line 1 pos 12
+> SELECT status, MEASURE(orders) FILTER (WHERE day >= '1998-01-01') n, MEASURE(orders) o FROM m GROUP BY status ORDER BY status
+   status:string | n:bigint | o:bigint
+   F | 0 | 709
+   O | 126 | 764
+   P | 0 | 27
+> SELECT status, COUNT(*) c, MEASURE(orders) o FROM m GROUP BY status HAVING MEASURE(orders) < 100
+   status:string | c:bigint | o:bigint
+   P | 27 | 27
+> SELECT * FROM (SELECT status, MEASURE(orders) o FROM m GROUP BY status) WHERE o > 100 ORDER BY o
+   status:string | o:bigint
+   F | 709
+   O | 764
+> SELECT date_trunc('YEAR', day) y, MEASURE(orders) o, MEASURE(revenue) / MEASURE(orders) a FROM m GROUP BY 1 QUALIFY row_number() OVER (ORDER BY o DESC) <= 2 ORDER BY y
+   y:timestamp | o:bigint | a:decimal(38,12)
+   1996-01-01 00:00:00 | 245 | 85055.140163265300
+   1997-01-01 00:00:00 | 251 | 84773.570358565730
+> SELECT (SELECT MEASURE(orders) FROM m) AS a, (SELECT MEASURE(orders) FROM m WHERE status = 'P') AS b
+   a:bigint | b:bigint
+   1500 | 27
+> SELECT x.status, (SELECT MEASURE(orders) FROM m WHERE m.status = x.status) n FROM (VALUES ('F'), ('P')) AS x(status)
+   status:string | n:bigint
+   F | 709
+   P | 27
+> SELECT status, CASE WHEN MEASURE(orders) > 100 THEN 'many' ELSE 'few' END w FROM m GROUP BY status ORDER BY 1
+   status:string | w:string
+   F | many
+   O | many
+   P | few
+> SELECT status, day, MEASURE(orders) FROM m GROUP BY GROUPING SETS ((status), ()) ORDER BY 1
+   ERROR [MISSING_AGGREGATION] The non-aggregating expression "day" is based on columns which are not participating in the GROUP BY clause.
+   Add the columns or the expression to the GROUP BY, aggregate the expression, or use "any_value(day)" if you do not care which of the values within a group is returned. SQLSTATE: 42803; line 1 pos 15
+> SELECT status, grouping(status) g, MEASURE(orders) o FROM m GROUP BY CUBE (status) ORDER BY 1 NULLS LAST
+   status:string | g:tinyint | o:bigint
+   F | 0 | 709
+   O | 0 | 764
+   P | 0 | 27
+    | 1 | 1500
+> EXPLAIN SELECT status, MEASURE(orders) FROM m WHERE day > '1998-01-01' GROUP BY status
+   plan:string
+   == Physical Plan ==
+   AdaptiveSparkPlan isFinalPlan=false
+   +- == Initial Plan ==
+      ColumnarToRow
+      +- PhotonResultStage
+         +- PhotonColumnarToRow
+            PhotonProject [status, measure(orders)]
+            +- PhotonGroupingAgg
+               +- PhotonFilter [(day > 1998-01-01)]
+                  +- MetricView [m]
+                     +- PhotonScan [samples.tpch.orders]
+   
+   == Photon Explanation ==
+   The query is fully supported by Photon.
+   
+> CREATE TEMPORARY VIEW w WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.orders⏎fields:⏎  - name: status⏎    expr: o_orderstatus⏎  - name: day⏎    expr: o_orderdate⏎measures:⏎  - name: revenue⏎    expr: SUM(o_totalprice)⏎  - name: orders⏎    expr: COUNT(1)⏎  - name: buyers⏎    expr: COUNT(DISTINCT o_custkey)⏎  - name: per_buyer⏎    expr: MEASURE(revenue) / MEASURE(buyers)⏎  - name: mid⏎    expr: MEDIAN(o_totalprice)⏎  - name: running⏎    expr: COUNT(1)⏎    window: [{order: day, range: cumulative}]⏎$$
+   OK
+> SELECT DISTINCT status, MEASURE(revenue) OVER (PARTITION BY status) r, MEASURE(orders) OVER () n, MEASURE(mid) OVER (PARTITION BY status) md FROM w ORDER BY status
+   status:string | r:decimal(28,2) | n:bigint | md:double
+   F | 58819017.42 | 1500 | 80222.97
+   O | 65324825.85 | 1500 | 81796.955
+   P | 2595813.71 | 1500 | 98863.05
+> SELECT day, MEASURE(orders) OVER (ORDER BY day) n FROM w WHERE day <= '1992-01-08' ORDER BY day
+   day:date | n:bigint
+   1992-01-01 | 1
+   1992-01-03 | 2
+   1992-01-05 | 3
+   1992-01-06 | 4
+   1992-01-08 | 5
+> SELECT o_orderdate, COUNT(1) OVER (ORDER BY o_orderdate) n FROM samples.tpch.orders WHERE o_orderdate <= '1992-01-08' ORDER BY o_orderdate
+   o_orderdate:date | n:bigint
+   1992-01-01 | 1
+   1992-01-03 | 2
+   1992-01-05 | 3
+   1992-01-06 | 4
+   1992-01-08 | 5
+> SELECT MEASURE(buyers) OVER () FROM w
+   ERROR [METRIC_VIEW_UNSUPPORTED_MEASURE_OVER.DISTINCT] Cannot apply OVER to `MEASURE(buyers)`. The measure `buyers` uses a `DISTINCT` aggregate. SQLSTATE: 0A000; line 1 pos 7
+> SELECT MEASURE(per_buyer) OVER () FROM w
+   ERROR [METRIC_VIEW_UNSUPPORTED_MEASURE_OVER.DISTINCT] Cannot apply OVER to `MEASURE(per_buyer)`. The measure `buyers` uses a `DISTINCT` aggregate. SQLSTATE: 0A000; line 1 pos 7
+> SELECT MEASURE(running) OVER () FROM w
+   ERROR [METRIC_VIEW_UNSUPPORTED_MEASURE_OVER.WINDOW_MEASURE] Cannot apply OVER to `MEASURE(running)`. The measure `running` is a window measure. SQLSTATE: 0A000; line 1 pos 7
+> SELECT MEASURE(mid) OVER (ORDER BY day) FROM w
+   ERROR [METRIC_VIEW_UNSUPPORTED_MEASURE_OVER.WINDOW_SPEC] Cannot apply OVER to `MEASURE(mid)`. The aggregate `median` in the measure `mid` cannot take `ORDER BY` or a window frame. SQLSTATE: 0A000; line 1 pos 7
+> SELECT * FROM w PIVOT (MEASURE(orders) FOR status IN ('F', 'O'))
+   ERROR [METRIC_VIEW_MEASURE_IN_GROUP_BY] `revenue`, `buyers`, `per_buyer`, `mid`, `running` measure columns cannot be used in GROUP BY clause or as categorical values. We recommend wrapping them with an aggregate function such as SUM() for the expected behavior. SQLSTATE: 42K0E; line 1 pos 16
+> SELECT * FROM (SELECT status, day, orders FROM w)
+   ERROR [METRIC_VIEW_MISSING_MEASURE_FUNCTION] The usage of measure column `orders` of a metric view requires a MEASURE() (or AGG()) function to produce results. SQLSTATE: 42K0E; line 1 pos 35
+> CREATE TEMPORARY VIEW fan WITH METRICS LANGUAGE YAML AS $$⏎version: 1.1⏎source: samples.tpch.customer⏎joins:⏎  - name: orders⏎    source: samples.tpch.orders⏎    on: orders.o_custkey = source.c_custkey⏎    cardinality: one_to_many⏎fields:⏎  - name: segment⏎    expr: c_mktsegment⏎measures:⏎  - name: orders⏎    expr: COUNT(orders.o_orderkey)⏎$$
+   OK
+> SELECT f.segment, MEASURE(f.orders) FROM fan f JOIN samples.tpch.region r ON true GROUP BY 1
+   ERROR [METRIC_VIEW_JOIN_NOT_SUPPORTED] The metric view is not allowed to use joins. plan: `MetricView fan` SQLSTATE: 42K0E; line 1 pos 47
+> SELECT f.segment, o FROM (SELECT segment, MEASURE(orders) o FROM fan GROUP BY segment) f ORDER BY 1 LIMIT 2
+   segment:string | o:bigint
+   AUTOMOBILE | 347
+   BUILDING | 256
+> SELECT * FROM fan CROSS JOIN fan
+   ERROR [METRIC_VIEW_JOIN_NOT_SUPPORTED] The metric view is not allowed to use joins. plan: `MetricView fan` SQLSTATE: 42K0E; line 1 pos 18
+
 === questions in words
 ? samples.bakehouse.sales_transactions: total sales per product
    SELECT product, SUM(totalPrice) AS total_price FROM samples.bakehouse.sales_transactions GROUP BY product ORDER BY total_price DESC
