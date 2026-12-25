@@ -220,7 +220,9 @@ const DXSQL_SRC = function (L, X, U, Q, G, MV) {
     const run = (src, o = {}) => { const t0 = T0(); if (C.py) C.py.again(); C.reads = new Set(); C.writes = null; C.fns = null; C.vol = false; C.guard = null; C.tree = null; C.n = zero(); if (o.params) C.params = o.params; XS.now = C.now || now(); XS.ansi = String(C.conf.ansi_mode) !== 'false'; XS.tz = C.conf.timezone; XS.user = C.user; let st; try { st = L.parse(src); plain(st); const r = exec(st, src); if (C.py) C.py.flush(); if (C.hide && r.rows) r.rows = veil(r.rows); r.node = r.node || C.tree || undefined; r.type = TYPE(st); r.kind = st.s; r.reads = [...C.reads]; r.writes = C.writes; r.fns = C.fns ? [...C.fns] : []; r.m = { ...C.n, ms: T0() - t0, out: r.rows.length }; r.guard = C.guard ? [...C.guard] : null; r.vol = C.vol || undefined; return r; } catch (e) { if (e.need || e.cls === 'NEED_PYTHON') throw e; if (C.hide && e.sql) ['msg', 'message'].forEach(k => { if (e[k]) e[k] = veil(e[k]); }); throw e.sql ? L.finish(e, src) : e; } };
     // columns of a query without running it (for suggestions and views)
     const columns = src => { const st = L.parse(src); if (st.s !== 'query') return null; C.reads = new Set(); const p = plan(st.q, null); return { cols: vis(p.cols).map(c => ({ n: c.n, t: c.t, o: c.o })), reads: [...C.reads] }; };
-    return { C, E, run, exec, columns, ddl, save, text, target, rowsNow, evolve, mkCols, badName, TYPE };
+    // a metric view that is not saved yet: its columns with their types, and the errors of single columns
+    const metricOf = (yaml, o = {}) => { C.reads = new Set(); C.fns = null; C.guard = null; C.n = zero(); XS.user = C.user; return { ...C.metric.make(yaml, E, C, { soft: true, ...o }), reads: [...C.reads] }; };
+    return { C, E, run, exec, columns, metric: metricOf, ddl, save, text, target, rowsNow, evolve, mkCols, badName, TYPE };
   };
   return { make, PROPS };
 };

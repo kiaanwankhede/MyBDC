@@ -27,6 +27,7 @@ const DXDFS_SRC = function (L, X, U, DF) {
       if (s.n || f === 'delta') {
         const p = s.n ? parts(s.n) : ['delta', s.paths[0] || fail('DELTA_PATH_DOES_NOT_EXIST', "'path' is not specified", null, '42K03')];
         const r = uc.table(p, C, null); uc.need('SELECT', 'TABLE', r.p, null); C.reads.add(r.full);
+        if (r.t.metric) fail('STREAMING_FROM_METRIC_VIEW', `Cannot stream from Metric View ${r.p.map(q1).join('.')}. Streaming from Metric Views is not supported.`, null, '0A000');
         if (r.t.type === 'VIEW' || r.t.type === 'MATERIALIZED_VIEW') fail('STREAMING_FROM_MATERIALIZED_VIEW', `Cannot stream from ${r.t.type === 'VIEW' ? 'view' : 'materialized view'} ${r.p.map(q1).join('.')}. Streaming from ${r.t.type === 'VIEW' ? 'views' : 'materialized views'} is not supported.`, null, '0A000');
         s.t = r.t; s.p = r.p; s.kind = 'table'; return s.open = { cols: r.t.cols.map(c => ({ n: c.n, t: c.t, nn: false, o: [`${r.full}.${c.n}`] })), desc: `DeltaSource[${r.t.loc || r.full}]` };
       }

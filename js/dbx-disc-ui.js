@@ -14,7 +14,7 @@
   /* ---------- cards ---------- */
   const tile = DC.tile = (d, s = 18, cls = '') => `<i class="djt ${cls}" style="--dj:${esc(d.col)}">${svg(DC.ICONS[d.ic] || 'book-user', s)}</i>`;
   DC.opts = w => DC.seen(w).map(d => ({ v: d.tag, l: DC.path(w, d.tag), d: DC.draft(w, d) ? 'Draft' : '', icon: DC.ICONS[d.ic] || 'book-user' }));
-  const kind = x => (x.t === 'table' && x.kind === 'VIEW' ? 'View' : (DX.types[x.t] || { l: x.t }).l); const popular = x => (x.pop || 0) >= 4;
+  const kind = x => ((x.t === 'table' && { VIEW: 'View', METRIC: 'Metric view' }[x.kind]) || (DX.types[x.t] || { l: x.t }).l); const popular = x => (x.pop || 0) >= 4;
   const all = (w, f) => F.run({ ws: w }, f || NONE); const flat = A => Object.values(A).flat(); const best = L => [...L].sort((a, b) => b.s - a.s || (b.pop || 0) - (a.pop || 0) || DX.cmp(a.n, b.n));
   const where = x => (x.loc ? `<div class="djl">${svg(F.UC.includes(x.t) ? (x.t === 'schema' ? 'cat-own' : 'schema') : 'folder', 14)}<span>${esc(x.loc)}</span></div>` : '');
   const chips = x => { const L = Object.entries(x.$t || {}).filter(([k]) => k !== CERT && !k.startsWith('sap.')).map(([k, v]) => [k === DC.GEN ? 'General' : k, v]); return L.length ? `<div class="djk">${L.slice(0, 2).map(([k, v]) => tag(esc(v ? `${k}: ${v}` : k))).join('')}${L.length > 2 ? `<span class="dtag" data-tip="${esc(L.slice(2).map(([k, v]) => (v ? `${k}: ${v}` : k)).join(', '))}">+${L.length - 2}</span>` : ''}</div>` : ''; };
