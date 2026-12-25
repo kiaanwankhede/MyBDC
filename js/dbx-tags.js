@@ -119,6 +119,7 @@ za_tax_id|South African tax reference number|1|South Africa`;
   const SAP = 'sap.PersonalData.';
   const SYS = {
     'system.certification_status': { d: 'Shows whether an object is ready for use or out of date', vals: ['certified', 'deprecated'] },
+    'system.general_domain': { d: 'Puts an object into the domain "General" of the Discover page', vals: [] },
     'system.data_classification_scan_strategy': { d: 'Leaves tables and columns out of data classification', vals: ['skip'] },
     [SAP + 'entitySemantics']: { d: 'What the entity describes: a person, details about a person or something else', vals: ['DATA_SUBJECT', 'DATA_SUBJECT_DETAILS', 'OTHER'], sap: true },
     [SAP + 'fieldSemantics']: { d: 'The role of the field in the handling of personal data', vals: ['DATA_SUBJECT_ID', 'DATA_SUBJECT_ID_TYPE', 'CONSENT_ID', 'PURPOSE_ID', 'CONTRACT_RELATED_ID', 'LEGAL_ENTITY_ID', 'DATA_CONTROLLER_ID', 'USER_ID', 'END_OF_BUSINESS_DATE', 'BLOCKING_DATE', 'END_OF_RETENTION_DATE'], sap: true },

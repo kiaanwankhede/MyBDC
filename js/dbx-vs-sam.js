@@ -189,6 +189,6 @@ for name, value in sorted(result.metrics.items()):
       if (!(w.vs || {})[EP]) (w.vs = w.vs || {})[EP] = { id: crypto.randomUUID(), n: EP, type: 'STANDARD', by: me, at: day(14) + 6e5, on: day(14) + 8e5, upd: day(14) + 6e5, updBy: me, acl: [], pol: '', tags: {}, qps: null, qon: 0, ix: [I], ev: [[day(14) + 6e5, 'PROVISIONING']], mt: Date.now() };
     }
     const at = new Date(day(14)).toISOString(); if (OB.all(w)[ID.id]) return; const d0 = new Date(Date.now() - 105 * 864e5).toISOString(); const fid = OB.sid(w, 'Project_Artifacts'); const f = OB.all(w)[fid] || OB.mk(w, 'folder', { id: fid, n: 'Project_Artifacts', p: '0', own: me, by: me, at: d0, upd: d0, acl: [{ who: 'users', l: 'RUN' }] }); const y = DX.nbio.parse(`${NAME}.py`, TEXT);
-    OB.mk(w, 'notebook', { id: ID.id, n: NAME, p: OB.binned(w, f) ? OB.home(w, me).id : f.id, own: me, by: me, at, upd: at, lang: y.lang, fmt: 'ipynb', com: '', cm: [], prm: [], cells: y.cells.map(c => ({ id: DX.nb.cid(), ...c })) });
+    OB.mk(w, 'notebook', { id: ID.id, n: NAME, p: OB.binned(w, f) ? OB.home(w, me).id : f.id, own: me, by: me, at, upd: at, tg: { 'system.general_domain': '' }, lang: y.lang, fmt: 'ipynb', com: '', cm: [], prm: [], cells: y.cells.map(c => ({ id: DX.nb.cid(), ...c })) });
   });
 })();

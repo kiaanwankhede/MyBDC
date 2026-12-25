@@ -56,7 +56,9 @@
   OB.icon = o => o.role === 'shared' ? 'file-text' : o.role === 'users' ? 'users' : o.home ? 'house' : K[o.t].iconOf ? K[o.t].iconOf(o) : K[o.t].icon;
   // the kind of an object in words
   OB.tl = o => o.git ? 'Git folder' : K[o.t].l;
-  const item = (w, o) => { const d = K[o.t]; return { id: o.id, n: o.n, href: href(w, o), loc: o.vol ? o.vol.split('/').slice(0, -1).join('/') : short(w, up(w, o)), owner: o.own, at: o.upd, made: o.at, text: o.d || '', tags: Object.fromEntries((o.tags || []).map(t => [t, ''])), icon: OB.icon(o), ...(d.body ? { body: () => d.body(o) } : {}), ...(d.pop ? { pop: d.pop(w, o) } : {}) }; };
+  const item = (w, o) => { const d = K[o.t]; return { id: o.id, n: o.n, href: href(w, o), loc: o.vol ? o.vol.split('/').slice(0, -1).join('/') : short(w, up(w, o)), owner: o.own, at: o.upd, made: o.at, text: o.d || '', tags: { ...Object.fromEntries((o.tags || []).map(t => [t, ''])), ...(o.tg || {}) }, icon: OB.icon(o), ...(d.body ? { body: () => d.body(o) } : {}), ...(d.pop ? { pop: d.pop(w, o) } : {}) }; };
+  // tags with a key and a value (notebooks): governed tags follow their rules as they do on tables
+  OB.tagSet = (w, o, tags) => { if (lvl(w, o) < 3) throw DX.net.fail('PERMISSION_DENIED', `You need the permission Can Edit for "${o.n}".`, 403); DX.uc(w).tagsNew(o.tg, tags); if (Object.keys(tags).length) o.tg = tags; else delete o.tg; DX.audit(w, 'notebook', 'updateNotebookTags', { notebookId: o.id, path: OB.path(w, o) }); };
   OB.kind = (t, def) => { K[t] = { t, ...def };
     DX.type(t, { l: def.l, pl: def.pl, icon: def.icon, list: w => Object.values(all(w)).filter(o => o.t === t && !o.sys && !o.role && !binned(w, o) && see(w, o)).map(o => item(w, o)), get: (w, id) => { const o = get(w, id); return o && o.t === t && !binned(w, o) && see(w, o) ? item(w, o) : null; },
       trash: w => Object.values(all(w)).filter(o => o.t === t && o.del && lvl(w, o) >= 4).map(o => ({ ...item(w, o), restore: () => OB.restore(w, o), purge: () => OB.kill(w, o), bin: DX.href('workspace/trash', w) })) }); };

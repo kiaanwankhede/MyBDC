@@ -272,6 +272,14 @@ Use tags
 - **Certification**: *Assign certification* marks a table as *Certified* or *Deprecated*. The search ranks certified tables higher.
 
 Policies can use governed tags to mask columns or filter rows.
+# domains | a:uc-semantics/domains, a:discover/discover-page | discover:Open Discover | domain domains subdomain discover business area group organize assets curate curator section
+Group assets by business area
+1. Open **Discover** and choose **Create domain**. You need the permission *MANAGE DISCOVER*, admins have it.
+2. Choose an icon, a name and a short subtitle. The domain stands on a governed tag with the same name.
+3. Open the domain and click **Add to domain**. An asset gets the tag, and everything in a tagged schema or catalog belongs to the domain too.
+4. A new domain is a draft. **Edit > Edit sections**, then **Publish** shows it to everybody.
+
+A subdomain has the tag \`Finance/Invoices\`: the tag of its parent, a slash and its own name, up to five levels.
 # lineage | s:data-lineage, s:catalog-explorer | explore:Open the Catalog | lineage upstream downstream dependency dependencies where come from uses impact
 See where data comes from and who uses it
 1. Open the table in the **Catalog** and go to the tab **Lineage**.
@@ -832,6 +840,8 @@ a:delta/merge=Upsert into a Delta Lake table using merge
 a:dev-tools/auth/pat=Authenticate with Databricks personal access tokens
 a:discover/databricks-datasets=Sample datasets
 a:discover/table-insights=View table insights and popularity
+a:uc-semantics/domains=Domains and subdomains
+a:discover/discover-page=Discover page
 a:generative-ai/agent-bricks/multi-agent-supervisor=Create a coordinated multi-agent system
 a:generative-ai/mcp=MCPs
 a:genie-code/features-capabilities=Genie Code features and capabilities

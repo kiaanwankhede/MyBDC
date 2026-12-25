@@ -1,22 +1,23 @@
 'use strict';
 /* SAP Databricks: search. The quick search opens over the search field in the header (Ctrl + P), the page
    "Search results" shows all matches with filters. The filters are part of the query text, for example
-   type:table owner:me tag:region certificationStatus:certified trashed:true
+   type:table owner:me tag:region certificationStatus:certified trashed:true domain:"Finance/Tax"
    Every object type comes from DX.type (js/dbx-core.js); optional functions of a type: trash(ws) = the
    deleted objects with restore() and purge(). */
 (() => {
   const { on, svg, btn, link, sel, box, empty, note } = DX; const CAT = DX.cat; const lc = s => String(s || '').toLowerCase();
   const CERT = 'system.certification_status'; const UC = ['table', 'model', 'volume', 'function', 'schema', 'catalog']; const TAGGED = ['table', 'model', 'volume', 'function', 'notebook'];
   const ORDER = ['table', 'notebook', 'query', 'alert', 'job', 'pipeline', 'experiment', 'model', 'endpoint', 'agent', 'function', 'volume', 'file', 'folder', 'schema', 'catalog'];
+  const SEP = '\u0001'; // between several domains: any of them counts
   const types = () => Object.values(DX.types).filter(d => !d.hid).sort((a, b) => (ORDER.indexOf(a.t) + 99) % 99 - (ORDER.indexOf(b.t) + 99) % 99);
 
   /* ---------- the query text ---------- */
   const TW = {}; const typeWord = w => { if (!Object.keys(TW).length || TW.$ !== Object.keys(DX.types).length) { TW.$ = Object.keys(DX.types).length; Object.values(DX.types).filter(d => !d.hid).forEach(d => { TW[lc(d.t)] = d.t; TW[lc(d.l)] = d.t; TW[lc(d.pl)] = d.t; }); TW.view = TW.views = 'table'; } return TW[lc(w)]; };
   const STOP = new Set('show me find list all about with for from the a an of in on which what should i use my our data some any that contain contains containing have has please can you get where is are there to and or need want look looking search give us we do does by per each'.split(' '));
   const parse = q => {
-    const f = { type: '', bad: '', owner: '', tag: '', cert: '', trashed: false, loc: '', mod: '', words: [], exact: '', nl: false };
-    let s = String(q || '').replace(/(^|\s)(type|owner|tag|certificationStatus|trashed|location|lastModified):("[^"]*"|\S+)/gi, (m, a, k, v) => {
-      v = v.replace(/^"|"$/g, ''); k = lc(k); if (k === 'type') { f.type = typeWord(v) || ''; if (!f.type) f.bad = v; } else if (k === 'owner') f.owner = v; else if (k === 'tag') f.tag = v; else if (k === 'certificationstatus') f.cert = lc(v); else if (k === 'trashed') f.trashed = lc(v) === 'true'; else if (k === 'location') f.loc = v; else f.mod = v; return ' ';
+    const f = { type: '', bad: '', owner: '', tag: '', dom: '', cert: '', trashed: false, loc: '', mod: '', words: [], exact: '', nl: false };
+    let s = String(q || '').replace(/(^|\s)(type|owner|tag|domain|certificationStatus|trashed|location|lastModified):("[^"]*"|\S+)/gi, (m, a, k, v) => {
+      v = v.replace(/^"|"$/g, ''); k = lc(k); if (k === 'type') { f.type = typeWord(v) || ''; if (!f.type) f.bad = v; } else if (k === 'owner') f.owner = v; else if (k === 'tag') f.tag = v; else if (k === 'domain') f.dom = f.dom ? f.dom + SEP + v : v; else if (k === 'certificationstatus') f.cert = lc(v); else if (k === 'trashed') f.trashed = lc(v) === 'true'; else if (k === 'location') f.loc = v; else f.mod = v; return ' ';
     }).trim();
     const e = s.match(/^"((?:[^"\\]|\\.)*)"$/); if (e) { f.exact = e[1].replace(/\\"/g, '"'); f.text = s; return f; }
     f.text = s; const w = s.split(/[\s,;?!]+/).filter(Boolean); f.words = w.map(lc);
@@ -25,7 +26,7 @@
     return f;
   };
   const enc = v => /\s/.test(v) ? `"${v}"` : v;
-  const text = f => [f.text, f.type && !f.told && 'type:' + f.type, f.owner && 'owner:' + enc(f.owner), f.mod && 'lastModified:' + f.mod, f.loc && 'location:' + enc(f.loc), f.tag && 'tag:' + enc(f.tag), f.cert && 'certificationStatus:' + f.cert, f.trashed && 'trashed:true'].filter(Boolean).join(' ');
+  const text = f => [f.text, f.type && !f.told && 'type:' + f.type, f.owner && 'owner:' + enc(f.owner), f.mod && 'lastModified:' + f.mod, f.loc && 'location:' + enc(f.loc), f.dom && f.dom.split(SEP).map(x => 'domain:' + enc(x)).join(' '), f.tag && 'tag:' + enc(f.tag), f.cert && 'certificationStatus:' + f.cert, f.trashed && 'trashed:true'].filter(Boolean).join(' ');
   const open = f => { DX.go('search' + (text(f) ? '?q=' + encodeURIComponent(text(f)) : '')); };
 
   /* ---------- matching ---------- */
@@ -45,14 +46,16 @@
   const snip = (b, w) => { const i = lc(b).indexOf(w); const a = Math.max(0, i - 30); return (a ? '...' : '') + b.slice(a, i + w.length + 40).replace(/\s+/g, ' ') + (i + w.length + 40 < b.length ? '...' : ''); };
   const find = (c, f) => {
     const u = DX.uc(c.ws); const out = {}; const R = f.words.map(w => [w, f.nl || f.words.length > 1 || w.length > 4 ? related(w) : null]); const seen = new Map(DX.recents(c.ws).map(r => [r.t + r.id, r.seen]));
+    const DT = f.dom ? f.dom.split(SEP).flatMap(x => { const D = DX.disc.byText(c.ws, x); return D ? DX.disc.tags(c.ws, D.tag) : []; }) : [];
     types().forEach(d => {
-      if (f.type && f.type !== d.t || f.bad) return; if (f.trashed && !d.trash) return; if (f.tag && !TAGGED.includes(d.t)) return;
+      if (f.type && f.type !== d.t || f.bad) return; if (f.dom && !DX.disc.TAG.includes(d.t)) return; if (f.trashed && !d.trash) return; if (f.tag && !TAGGED.includes(d.t)) return;
       const L = (f.trashed ? d.trash(c.ws) : d.list(c.ws)).map(x => ({ t: d.t, icon: d.icon, ...x, $w: DXNL.wordsOf(x.n).map(DXNL.stem), $t: tagsOf(u, d.t, x), seen: seen.get(d.t + x.id) }));
       out[d.t] = L.filter(x => {
         if (f.owner) { const o = f.owner === 'me' ? DX.me() : f.owner; if (lc(x.owner) !== lc(o) && lc(DX.userName(x.owner)) !== lc(o)) return false; }
         if (f.loc && !(x.loc === f.loc || String(x.loc).startsWith(f.loc + (UC.includes(d.t) ? '.' : '/')) || (UC.includes(d.t) && x.id === f.loc))) return false;
         if (f.mod && DAYS[f.mod] && Date.now() - new Date(x.at) > DAYS[f.mod] * 864e5) return false;
         if (f.cert && lc((x.tags || {})[CERT]) !== f.cert) return false;
+        if (f.dom && !DT.some(k => k in x.$t)) return false;
         if (f.tag) { const [k, ...v] = f.tag.split(':'); if (!Object.entries(x.$t).some(([a, b]) => a === k && (!v.length || String(b) === v.join(':')) || a === f.tag)) return false; }
         x.why = []; x.s = 0; if (f.exact) { const e = lc(f.exact); const F = [x.n, x.id, x.text, x.ctext, (x.cols || []).join(' '), x.body ? x.body() : '']; if (!F.some(y => lc(y).includes(e))) return false; x.s = 50; if (x.body && lc(x.body()).includes(e)) x.why.push(['Text', [snip(x.body(), e)]]); return true; }
         if (!R.length) { x.s = 1; return true; } const H = R.map(([w, r]) => hit(x, w, d.t === 'table' ? r : null)); if (f.nl ? !H.some(h => h.s) : H.some(h => !h.s)) return false;
@@ -66,32 +69,35 @@
   };
   const SORT = { rel: ['Relevance', (a, b) => b.s - a.s || DX.cmp(a.n, b.n)], pop: ['Popularity', (a, b) => (b.pop || 0) - (a.pop || 0) || b.s - a.s], mod: ['Last modified', (a, b) => new Date(b.at) - new Date(a.at)], name: ['Name', (a, b) => DX.cmp(a.n, b.n)] };
 
+  DX.srch = { parse, text, run: find, SORT, types, UC };
+
   /* ---------- the page ---------- */
   let sort = 'rel'; let more = {}; let vote = {};
   const mark = (s, f) => { const w = (f.exact ? [f.exact] : f.words).filter(x => x.length > 1).sort((a, b) => b.length - a.length); if (!w.length) return esc(s); const re = new RegExp('(' + w.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig'); return String(s).split(re).map((p, i) => i % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join(''); };
   const row = (c, f, x) => { const d = DX.types[x.t]; const tg = Object.entries(x.tags || {}).slice(0, 6); const k = x.t + x.id;
     return `<article class="dsrow" data-k="sr-${esc(k)}"><div class="dsrt">${f.trashed ? `<b>${mark(x.n, f)}</b>` : `<a href="${esc(x.href)}">${mark(x.n, f)}</a>`}${CAT.cert({ tags: x.tags })}${x.pop ? CAT.bars(x.pop, d.l.toLowerCase()) : ''}<span class="grow"></span>${f.trashed ? `${btn('Restore', () => { x.restore(); note(`${d.l} restored`); render(); }, { sm: 1 })}${DX.kebab([{ l: "Go to user's trash folder", fn: () => { location.hash = x.bin; } }, { l: 'Permanently delete', danger: true, fn: () => DX.ask('Permanently delete', `Do you want to delete <b class="i">${esc(x.n)}</b> permanently? This cannot be undone.`, 'Delete', () => { x.purge(); note(`${d.l} deleted`); render(); }, { danger: true }) }])}` : ''}</div>
-      <div class="dsrm"><span class="dtag">${svg(x.icon, 14)} ${esc(d.l === 'Table' && x.kind === 'VIEW' ? 'View' : d.l)}</span>${x.loc ? `<i>·</i><span>${svg(UC.includes(x.t) ? x.t === 'schema' ? 'cat-own' : 'schema' : 'folder', 14)} ${esc(x.loc)}</span>` : ''}</div>
+      <div class="dsrm"><span class="dtag">${svg(x.icon, 14)} ${esc(d.l === 'Table' && x.kind === 'VIEW' ? 'View' : d.l)}</span>${x.loc ? `<i>·</i><span>${svg(UC.includes(x.t) ? x.t === 'schema' ? 'cat-own' : 'schema' : 'folder', 14)} ${esc(x.loc)}</span>` : ''}${DX.pages.discover ? DX.disc.ofTags(c.ws, x.$t).map(y => `<i>·</i><a href="${esc(DX.disc.href(y.tag))}" data-tip="Domain">${svg('shapes', 14)} ${esc(DX.disc.path(c.ws, y.tag, ' › '))}</a>`).join('') : ''}</div>
       ${tg.length ? `<div class="dsrg">${tg.map(([a, b]) => CAT.chip(DX.uc(c.ws), a, b)).join(' ')}</div>` : ''}${x.text ? `<p>${mark(x.text.length > 220 ? x.text.slice(0, 217) + '...' : x.text, f)}</p>` : ''}${x.why.map(([a, L]) => `<div class="dsry">${a}: ${L.map(y => `<code>${mark(y, f)}</code>`).join(' ')}</div>`).join('')}
       <small>${x.owner ? esc(CAT.pname(x.owner)) + ' · ' : ''}Last updated on ${DX.day(x.at)}${x.seen ? ` · Viewed ${DX.ago(x.seen)}` : ''}</small></article>`; };
   // the best table as a card with its description
   const card = (c, f, x) => { const u = DX.uc(c.ws); const p = String(x.id).split('.'); const t = u.get('TABLE', p); const d = x.text && x.text.length > 60 ? x.text : DX.describe(u, 'TABLE', p, t); const v = vote[x.id];
     return `<section class="dsrk" data-k="sk"><header><a href="${esc(x.href)}">${esc(x.n)}</a>${CAT.cert({ tags: x.tags })}<span class="grow"></span>${['up', 'down'].map(y => btn('', () => { vote[x.id] = v === y ? '' : y; render(); if (vote[x.id]) note('Thank you for your feedback'); }, { icon: 'thumbs-' + y, k: 'ghost', tip: y === 'up' ? 'Helpful' : 'Not helpful', on: v === y })).join('')}</header><span class="dtag">${svg('schema', 14)} ${esc(x.loc)}</span><p>${esc(d.replace(/[`*]/g, ''))}</p><div class="dbar">${btn(x.n, () => { location.hash = x.href; }, { icon: 'tbl' })}${DX.copyB(x.id, 'Name', { tip: 'Copy the full name' })}</div></section>`; };
   const filters = (c, f, all) => {
-    const set = o => { more = {}; const n = { ...f, ...o }; if (o.type !== undefined) { delete n.told; if (f.told && f.nl) n.text = f.words.join(' '); if (!TAGGED.includes(o.type)) { n.tag = ''; } if (!UC.includes(o.type)) n.cert = ''; n.loc = ''; } open(n); }; const L = f.type ? all[f.type] || [] : Object.values(all).flat(); const src = f.type && DX.types[f.type] ? DX.types[f.type].list(c.ws) : [];
+    const set = o => { more = {}; const n = { ...f, ...o }; if (o.type !== undefined) { delete n.told; if (f.told && f.nl) n.text = f.words.join(' '); if (!TAGGED.includes(o.type)) { n.tag = ''; } if (!UC.includes(o.type)) n.cert = ''; if (!DX.disc.TAG.includes(o.type)) n.dom = ''; n.loc = ''; } open(n); }; const L = f.type ? all[f.type] || [] : Object.values(all).flat(); const src = f.type && DX.types[f.type] ? DX.types[f.type].list(c.ws) : [];
     const locs = [...new Set(src.flatMap(x => UC.includes(f.type) ? [String(x.loc).split('.')[0], x.loc] : [x.loc]).filter(Boolean))].sort(DX.cmp); const u = DX.uc(c.ws); const tags = f.type && TAGGED.includes(f.type) ? [...new Set(src.flatMap(x => Object.keys(tagsOf(u, f.type, x))))].sort(DX.cmp) : []; const any = text({ ...f, text: '' }) || f.told; const me = f.owner && lc(f.owner) === lc(DX.me()) ? 'me' : f.owner; void L;
     return `<div class="dbar dsrf">${sel({ v: f.type, pre: 'Type', ph: 'Type', filter: true, clear: true, id: 'srType', opts: types().map(d => ({ v: d.t, l: d.pl, icon: d.icon })), on: v => set({ type: v || '' }) })}
       ${sel({ v: me, pre: 'Owner', ph: 'Owner', filter: true, clear: true, search: true, id: 'srOwner', opts: () => [{ v: 'me', l: 'Me', icon: 'user' }, ...CAT.prins(c.ws, { all: false }).filter(x => x.v !== DX.me())], on: v => set({ owner: v || '' }) })}
       ${sel({ v: f.mod, pre: 'Last modified', ph: 'Last modified', filter: true, clear: true, id: 'srMod', opts: [['1d', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['365d', 'Last year']].map(([v, l]) => ({ v, l })), on: v => set({ mod: v || '' }) })}
       ${f.type && f.type !== 'catalog' ? sel({ v: f.loc, pre: 'Location', ph: 'Location', filter: true, clear: true, search: true, id: 'srLoc', opts: locs.map(l => ({ v: l, l, icon: UC.includes(f.type) ? l.includes('.') ? 'schema' : 'cat-own' : 'folder' })), on: v => set({ loc: v || '' }) }) : ''}
       ${f.type && TAGGED.includes(f.type) ? sel({ v: f.tag.split(':')[0], pre: 'Tag', ph: 'Tag', filter: true, clear: true, search: true, id: 'srTag', none: 'No tags in use', opts: tags.map(k => ({ v: k, l: k, icon: 'tag' })), on: v => set({ tag: v || '' }) }) : ''}
+      ${(!f.type || DX.disc.TAG.includes(f.type)) && DX.pages.discover ? sel({ v: (DX.disc.byText(c.ws, f.dom) || {}).tag || '', pre: 'Domain', ph: 'Domain', filter: true, clear: true, search: true, id: 'srDom', opts: () => DX.disc.opts(c.ws), on: v => set({ dom: v || '' }) }) : ''}
       ${f.type && UC.includes(f.type) ? sel({ v: f.cert, pre: '', ph: 'Certified', filter: true, clear: true, id: 'srCert', opts: [{ v: 'certified', l: 'Certified', icon: 'badge' }, { v: 'deprecated', l: 'Deprecated', icon: 'nope' }], on: v => set({ cert: v || '' }) }) : ''}
       ${DX.isAdmin(c.ws) && types().some(d => d.trash && (!f.type || f.type === d.t)) ? `<button type="button" class="dsel dsrx ${f.trashed ? 'on' : ''}" id="srTrash" ${on.click(() => set({ trashed: !f.trashed }))}>${f.trashed ? svg('check', 14) : ''}<span>Trashed</span></button>` : ''}
       ${f.loc && (!f.type || !UC.includes(f.type)) && f.loc.startsWith('/') && !(f.type && locs.includes(f.loc)) ? `<span class="dqsd">${svg('folder', 14)}<b>${esc(f.loc)}</b><button type="button" id="srDir" aria-label="Search the whole workspace" ${on.click(() => set({ loc: '' }))}>${svg('x', 12)}</button></span>` : ''}
       ${any ? btn('Reset filters', () => { more = {}; open({ text: f.nl && f.told ? f.words.join(' ') : f.text }); }, { k: 'link', id: 'srReset' }) : ''}</div>`;
   };
   DX.page('search', { title: 'Search results', draw(c) {
-    const f = parse(c.q.q); const all = find(c, f); const keys = types().filter(d => (all[d.t] || []).length); const total = keys.reduce((a, d) => a + all[d.t].length, 0); const s = SORT[sort] || SORT.rel; const list = f.type ? [...(all[f.type] || [])].sort(s[1]) : []; const top = !f.trashed && f.words.length && (!f.type || f.type === 'table') ? [...(all.table || [])].sort(SORT.rel[1]).find(x => x.top && x.kind !== 'VIEW') : null; const counts = f.type ? find(c, { ...f, type: '', told: '', loc: '', cert: '', tag: '' }) : all;
+    const f = parse(c.q.q); const all = find(c, f); const keys = types().filter(d => (all[d.t] || []).length); const total = keys.reduce((a, d) => a + all[d.t].length, 0); const s = SORT[sort] || SORT.rel; const list = f.type ? [...(all[f.type] || [])].sort(s[1]) : []; const top = !f.trashed && f.words.length && (!f.type || f.type === 'table') ? [...(all.table || [])].sort(SORT.rel[1]).find(x => x.top && x.kind !== 'VIEW') : null; const counts = f.type ? find(c, { ...f, type: '', told: '', loc: '', cert: '', tag: '', dom: '' }) : all;
     const go1 = t => { more = {}; open({ ...f, type: t, told: '', loc: '', text: f.told ? f.words.join(' ') : f.text }); }; const nav = `<nav class="dsrn" aria-label="Types">${[['', 'All results', 'search'], ...types().filter(d => d.t === f.type || (counts[d.t] || []).length).map(d => [d.t, d.pl, d.icon, (counts[d.t] || []).length])].map(([t, l, i, n]) => `<button type="button" class="${t === f.type ? 'on' : ''}" ${on.click(() => go1(t))}>${svg(i)}<span>${l}</span>${n ? `<small>${n}</small>` : ''}</button>`).join('')}</nav>`;
     const none = f.bad ? empty('search', 'Unknown type', `"${esc(f.bad)}" is no type. Use one of these: ${types().map(d => `<code>type:${d.t}</code>`).join(' ')}`) : empty('search', 'No results', `Nothing found${f.text ? ` for "${esc(f.text)}"` : ''}. Check the spelling, or reset the filters.`);
     const n = more[f.type] || 20; const body = f.type ? `${f.type === 'table' ? `<p class="dsri">${svg('info', 14)} Search with natural language is supported in tables.</p>` : ''}${top ? card(c, f, top) : ''}${list.length ? `<div class="dsrs"><span class="dmut">${plural(list.length, 'result')}</span><span class="grow"></span>${sel({ v: sort, pre: 'Sort', id: 'srSort', opts: Object.entries(SORT).filter(([k]) => k !== 'pop' || f.type === 'table').map(([v, y]) => ({ v, l: y[0] })), on: v => { sort = v; render(); } })}</div>${list.slice(0, n).map(x => row(c, f, x)).join('')}${list.length > n ? btn('Show more', () => { more[f.type] = n + 20; render(); }, { id: 'srMore' }) : ''}` : none}`

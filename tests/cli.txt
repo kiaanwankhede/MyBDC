@@ -2185,3 +2185,64 @@ Error: IP access list <uuid> does not exist
 > databricks service-principal-secrets-proxy create $P --lifetime 99999999s
 Error: The lifetime of a secret can be at most 730 days (63072000s).
 [exit code 1]
+
+=== domains of the Discover page
+> databricks api get '/api/2.0/domains?page_size=1000' | grep '"tag_key"'
+      "tag_key": "Finance",
+      "tag_key": "Finance/Cash Management",
+      "tag_key": "Finance/Invoices",
+      "tag_key": "system.general_domain",
+      "tag_key": "IT Services",
+      "tag_key": "Procurement",
+> databricks api get '/api/2.0/domains?parent_domain_id=5b0c2f1e-7a43-4d7e-9f0b-1c6de2a90a11' | grep -E '"(tag_key|parent_domain_id|draft)"'
+      "draft": false,
+      "parent_domain_id": "<uuid>",
+      "tag_key": "Finance/Cash Management",
+      "draft": false,
+      "parent_domain_id": "<uuid>",
+      "tag_key": "Finance/Invoices",
+> databricks api post '/api/2.0/domains?domain_id=sales' --json '{"tag_key":"Sales"}'
+Error: The governed tag "Sales" does not exist. Create the tag first.
+[exit code 1]
+> databricks tag-policies create-tag-policy Sales | grep tag_key
+  "tag_key": "Sales",
+> databricks api post '/api/2.0/domains?domain_id=sales' --json '{"tag_key":"Sales","subtitle":"Orders and customers","icon":{"name":"ROCKET","color":"#1C8A5B"},"technical_owner_ids":[1151550151062411]}'
+{
+  "business_owner_ids": [],
+  "create_time": "<time>",
+  "domain_id": "sales",
+  "draft": true,
+  "effective_draft": true,
+  "icon": {
+    "color": "#1C8A5B",
+    "name": "ROCKET"
+  },
+  "name": "domains/sales",
+  "subtitle": "Orders and customers",
+  "tag_key": "Sales",
+  "technical_owner_ids": [
+    <id>
+  ],
+  "update_time": "<time>"
+}
+> databricks api patch '/api/2.0/domains/sales?update_mask=draft,icon.color' --json '{"draft":false,"icon":{"color":"#CF7A00"}}' | grep -E '"(draft|color|name)"'
+  "draft": false,
+    "color": "#CF7A00",
+    "name": "ROCKET"
+  "name": "domains/sales",
+> databricks api patch /api/2.0/domains/sales --json '{"draft":true}'
+Error: The query parameter update_mask is missing. It names the fields to change, for example subtitle,icon.
+[exit code 1]
+> databricks api patch '/api/2.0/domains/sales?update_mask=tag_key' --json '{"tag_key":"Orders"}'
+Error: update_mask: tag_key cannot be changed. Use subtitle, description, draft, icon, technical_owner_ids, business_owner_ids.
+[exit code 1]
+> databricks api delete /api/2.0/domains/general
+Error: The default domain cannot be removed.
+[exit code 1]
+> databricks api delete /api/2.0/domains/sales
+{}
+> databricks api get /api/2.0/domains/sales
+Error: Domain 'domains/sales' does not exist.
+[exit code 1]
+> databricks tag-policies get-tag-policy Sales | grep tag_key
+  "tag_key": "Sales",

@@ -160,6 +160,7 @@
   // { id, t, ph: phase, d, on: at the start, doc }; DX.preview(w, id) tells whether it is on
   DX.pv = [
     { id: 'dfcache', t: 'DataFrame caching on serverless compute', ph: 'Public Preview', on: false, doc: 'compute/serverless/limitations', d: 'The methods cache(), persist() and unpersist() of a DataFrame work in notebooks and jobs on serverless compute with environment version 5 or newer.' },
+    { id: 'discover', t: 'Discover page', ph: 'Public Preview', on: true, doc: 'discover/discover-page', d: 'Browse tables, notebooks and models by business area. Curators group them in domains and arrange the sections of the page.' },
     { id: 'rbac', t: 'Role-based access control (RBAC)', ph: 'Generally Available', on: true, doc: 'security/auth/rbac/', d: 'Users can assume a role from the menu of the workspace. A role is a group: while it is active, only its permissions count, not the ones of the user.' },
     { id: 'patScope', t: 'Personal access tokens auto-scoping', ph: 'Generally Available', on: true, doc: 'dev-tools/auth/pat', d: 'SAP Databricks watches for 30 days which APIs a new token uses and then removes all other permissions from it.' },
     { id: 'hookOauth', t: 'Destination Type Generic Webhook Oauth', ph: 'Generally Available', on: true, doc: 'admin/workspace-settings/notification-destinations', d: 'Notification destinations of the type Webhook can use OAuth with a client ID and a client secret.' },

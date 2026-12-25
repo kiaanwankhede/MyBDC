@@ -545,9 +545,9 @@ print("Unpublished. The share itself is still in Unity Catalog")`);
   };
   OB.seed('notebook', w => {
     if (!w.sample) return; const { who, folder, mk, project } = kit(w);
-    if (w.name === 'bestrun-ml') { const p = project(); mk('clu', CLUSTER, p, S.me.email, 104, 21); mk('cash', CASH, p, S.me.email, 77, 12); }
+    if (w.name === 'bestrun-ml') { const p = project(); mk('clu', CLUSTER, p, S.me.email, 104, 21, { tg: { Finance: '' } }); mk('cash', CASH, p, S.me.email, 77, 12, { tg: { 'Finance/Cash Management': '' } }); }
     if (w.name === 'bestrun-finance') { const f = folder('Cost_Planning', 'Cost_Planning', who('dana'), [{ who: 'users', l: 'RUN' }], 90); mk('plan', PLAN, f.id, who('dana'), 88, 4, { prm: [{ n: 'tolerance', l: '', w: 'text', t: 'DECIMAL', v: '20', d: '20', opts: [] }] }); }
   });
-  OB.seed('notebook-forecast', w => { if (!w.sample || w.name !== 'bestrun-ml') return; const { mk, project } = kit(w); mk('fcst', FORECAST, project(), S.me.email, 70, 11); });
+  OB.seed('notebook-forecast', w => { if (!w.sample || w.name !== 'bestrun-ml') return; const { mk, project } = kit(w); mk('fcst', FORECAST, project(), S.me.email, 70, 11, { tg: { 'Finance/Cash Management': '' } }); });
   OB.seed('notebook-publish', w => { if (!w.sample || w.name !== 'bestrun-ml') return; const { mk, project } = kit(w); mk('pub', PUBLISH, project(), S.me.email, 9, 9); });
 })();
