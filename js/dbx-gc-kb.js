@@ -141,15 +141,19 @@ Work with a Git folder
 3. Create a branch, look at the changes, write a message and click **Commit & Push**. **Pull** gets the changes of others, *Merge* and *Rebase* are in the kebab menu.
 
 For private repositories add your Git account under *Settings > Linked accounts*.
-# secret | a:security/secrets | | secret secrets password token key scope credential hide store
+# secret | a:security/secrets/unity-catalog-secrets, a:security/secrets | explore:Open the catalog | secret secrets create password token key scope credential hide store vault
 Keep passwords out of notebooks
-Store them as **secrets** and read them with \`dbutils.secrets\`:
+Store them as **secrets**. A secret of Unity Catalog belongs to a schema, like a table:
+1. Open the schema in the catalog, click **Create** and choose **Secret**. Enter a name, the value and, if you like, the date on which it expires.
+2. On the tab **Permissions** give **READ SECRET** to the people and jobs that need the value. They also need *USE CATALOG* and *USE SCHEMA*.
+3. Read it in a notebook:
 \`\`\`python
-password = dbutils.secrets.get(scope="sap-connections", key="s4-password")
+token = dbutils.secrets.get(catalog="bestrun_ml", schema="cash_flow", key="fx_api_key")
 \`\`\`
-- A scope and its secrets are created with the \`databricks secrets\` command or the REST API.
 - The value never appears in results: it is shown as \`[REDACTED]\`.
-- Give others **READ** on the scope, not the value.
+- A Python function can use a secret that its callers cannot read: name it in the clause **SECRETS** of the function.
+- A connection takes a secret in place of a token: \`{{secrets/bestrun_ml.cash_flow.fx_api_key}}\`.
+- The older **secret scopes** of a workspace still work, for example \`dbutils.secrets.get(scope="sap-connections", key="s4-password")\`. The \`databricks secrets\` command creates them, and environment variables of serving endpoints use them.
 # upload | a:volumes/volume-files, a:ingestion/create-or-modify-table, s:database-objects | add:Open Add data | upload file files csv excel json parquet import data load table volume
 Upload a file
 **As a table**:
@@ -893,6 +897,7 @@ a:repos/git-operations-with-repos=Create and manage Git folders
 a:repos/repos-setup=Configure Git integration for Git folders
 a:schemas/create-schema=Create schemas
 a:security/secrets=Secret management
+a:security/secrets/unity-catalog-secrets=Secrets in Unity Catalog
 a:sql/user/alerts=Databricks SQL alerts
 a:sql/user/queries/query-history=Query history
 a:sql/user/queries/query-parameters=Use named parameter markers

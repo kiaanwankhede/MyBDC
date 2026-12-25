@@ -2813,3 +2813,130 @@ alex.archer@bestrun.example
 
 TABLE destination:string | access_type:string
 example.com | DROP
+
+=== secrets of Unity Catalog, functions with a handler, batches and packages
+--- cell
+token = dbutils.secrets.get(catalog="bestrun_ml", schema="cash_flow", key="fx_api_key")
+print(token, len(token), token[:8])
+print(dbutils.secrets.list(catalog="bestrun_ml", schema="cash_flow"))
+def attempt(f):
+    try:
+        return f()
+    except Exception as e:
+        return str(e)
+print(attempt(lambda: dbutils.secrets.get(catalog="bestrun_ml", schema="gateway", key="service_desk_token")))
+print(attempt(lambda: dbutils.secrets.get(catalog="bestrun_ml", key="x")))
+print(attempt(lambda: dbutils.secrets.get(catalog="bestrun_ml", schema="cash_flow", key="nope")))
+--- result
+ok
+[REDACTED] 29 practice
+[SecretMetadata(key='bestrun_ml.cash_flow.fx_api_key')]
+Insufficient privileges:
+User does not have READ SECRET on Secret 'bestrun_ml.gateway.service_desk_token'.
+A secret of Unity Catalog needs schema.
+Secret `bestrun_ml`.`cash_flow`.`nope` does not exist. Use 'SHOW SECRETS' to list available secrets.
+--- cell
+%sql
+CREATE OR REPLACE FUNCTION bestrun_ml.cash_flow.sign_text(value STRING)
+RETURNS STRING
+LANGUAGE PYTHON
+SECRETS (bestrun_ml.cash_flow.fx_api_key)
+ENVIRONMENT (environment_version = '6')
+AS $$
+import hashlib, hmac
+from databricks.secrets import get
+
+if value == "other":
+    get(catalog="bestrun_ml", schema="cash_flow", key="other")
+if value == "raise":
+    raise ValueError("the key is " + get("bestrun_ml", "cash_flow", "fx_api_key"))
+if value == "leak":
+    return "the key is " + get("bestrun_ml", "cash_flow", "fx_api_key")
+return hmac.new(get("bestrun_ml", "cash_flow", "fx_api_key").encode(), value.encode(), hashlib.sha256).hexdigest()
+$$
+--- result
+ok
+OK
+--- cell
+import hashlib, hmac
+sign = lambda s: spark.sql("SELECT bestrun_ml.cash_flow.sign_text(:s) AS s", args={"s": s}).first().s
+print(sign("Invoice 4711") == hmac.new(token.encode(), b"Invoice 4711", hashlib.sha256).hexdigest())
+print(sign("leak"))
+print(attempt(lambda: sign("other")))
+print(attempt(lambda: sign("raise")))
+--- result
+ok
+True
+the key is [REDACTED]
+[UDF_USER_CODE_ERROR.GENERIC] Execution of function bestrun_ml.cash_flow.sign_text(other) failed.
+== Error ==
+AnalysisException: [UC_SECRET_NOT_FOUND] The function bestrun_ml.cash_flow.sign_text does not declare the secret bestrun_ml.cash_flow.other. Add it to the SECRETS clause of the function. SQLSTATE: 42704
+== Stacktrace ==
+  File "<udfbody>", line 5, in main SQLSTATE: 39000
+[UDF_USER_CODE_ERROR.GENERIC] Execution of function bestrun_ml.cash_flow.sign_text(raise) failed.
+== Error ==
+ValueError: the key is [REDACTED]
+== Stacktrace ==
+  File "<udfbody>", line 7, in main SQLSTATE: 39000
+--- cell
+%sql
+SELECT secret('sap-connections', 's4-user') AS u, length(secret('sap-connections', 's4-user')) AS n, try_secret('sap-connections', 'x') AS x
+--- result
+ok
+TABLE u:string | n:int | x:string
+[REDACTED] | 18 | null
+--- cell
+%sql
+CREATE OR REPLACE FUNCTION bestrun_ml.default.size_text(x BIGINT)
+RETURNS STRING
+LANGUAGE PYTHON
+PARAMETER STYLE PANDAS
+HANDLER 'sizes'
+ENVIRONMENT (dependencies = '["humanize==4.9.0"]', environment_version = 'None')
+AS $$
+import humanize
+import pandas as pd
+from typing import Iterator
+
+def sizes(batches: Iterator[pd.Series]) -> Iterator[pd.Series]:
+    for s in batches:
+        yield s.map(humanize.naturalsize)
+$$
+--- result
+ok
+OK
+--- cell
+%sql
+SELECT id, bestrun_ml.default.size_text(id * 1000) AS s FROM range(12000) WHERE id IN (0, 1, 11999) ORDER BY id
+--- result
+ok
+TABLE id:bigint | s:string
+0 | 0 Bytes
+1 | 1.0 kB
+11999 | 12.0 MB
+--- cell
+%sql
+CREATE OR REPLACE FUNCTION bestrun_ml.default.next_ten(x BIGINT)
+RETURNS BIGINT
+LANGUAGE PYTHON
+HANDLER 'go'
+ENVIRONMENT (dependencies = '["no-such-package-abc==1.0"]', environment_version = '6')
+AS $$
+def go(x):
+    return x + 10
+$$
+--- result
+ok
+OK
+--- cell
+print(attempt(lambda: spark.sql("SELECT bestrun_ml.default.next_ten(1)").show()))
+print(spark.sql("DESCRIBE FUNCTION EXTENDED bestrun_ml.default.next_ten").where("function_desc LIKE '%ANDLER%' OR function_desc LIKE 'ENV%'").collect())
+--- result
+ok
+[UDF_ENVIRONMENT_USER_ERROR.NO_MATCHING_DISTRIBUTION] Failed to install UDF dependencies for bestrun_ml.default.next_ten.
+Could not find a version of a library satisfying the requirement 'no-such-package-abc==1.0'.
+Installation logs:
+Collecting no-such-package-abc==1.0
+ERROR: Could not find a version that satisfies the requirement no-such-package-abc==1.0 (from versions: none)
+ERROR: No matching distribution found for no-such-package-abc==1.0 SQLSTATE: 39000
+[Row(function_desc="HANDLER 'go'"), Row(function_desc='ENVIRONMENT ( dependencies = \'["no-such-package-abc==1.0"]\', environment_version = \'6\' )')]

@@ -60,13 +60,21 @@
   /* ---------- Python functions inside of a statement ----------
      While Python waits for the statement, the work goes back as the answer of its question. Otherwise the session gets a message. */
   const back = (K, L) => new Promise(res => { K.pyw = res; K.deliver({ py: L }); });
-  const inPy = async (ses, L) => {
-    let K = [...KS.values()].find(k => k.ses === ses); if (K && K.asking) return back(K, L);
-    if (!K || K.st !== 'on' || (DX.dbg && DX.dbg.find(K.o))) K = spare(ses.C.ws); try { await K.up; } catch (e) { return L.map(() => ({ err: { cls: 'PYTHON_NOT_AVAILABLE', msg: e.message, state: '58000' } })); }
-    const r = await send(K, { t: 'py', b: L }); return Array.isArray(r) ? r : L.map(() => ({ err: r.err || { cls: 'INTERNAL_ERROR', msg: r.m || 'Python stopped.', state: 'XX000' } }));
+  const inPy = async (ses, L, far) => {
+    let K = [...KS.values()].find(k => k.ses === ses); if (K && K.asking && !far) return back(K, L);
+    if (!K || K.st !== 'on' || far || (DX.dbg && DX.dbg.find(K.o))) K = spare(ses.C.ws); try { await K.up; } catch (e) { return L.map(() => ({ err: { cls: 'PYTHON_NOT_AVAILABLE', msg: e.message, state: '58000' } })); }
+    const pip = {}; L.forEach(b => ((b.uc || {}).deps || []).forEach(x => { (pip[x] = pip[x] || []).push(b.uc.n); })); const src = L.map(b => (b.uc || {}).body || '').join('\n'); const r = await send(K, { t: 'py', b: L, src: src.trim() ? src : '', pip }); return Array.isArray(r) ? r : L.map(() => ({ err: r.err || { cls: 'INTERNAL_ERROR', msg: r.m || 'Python stopped.', state: 'XX000' } }));
   };
+  // A cell that waits for its statement cannot load packages. A function of the catalog that needs some works in the session for SQL functions, it has its own environment anyway
+  const HERE = new Set('abc array ast base64 binascii bisect calendar collections colorsys copy csv dataclasses datetime decimal difflib enum fractions functools hashlib heapq hmac html inspect io itertools json locale logging math numbers numpy operator os pandas pathlib pickle random re secrets statistics string struct sys tempfile textwrap time traceback types typing unicodedata urllib uuid warnings xml zipfile zlib zoneinfo __future__ databricks'.split(' '));
+  const apart = b => !!b.uc && (!!b.uc.deps || [...b.uc.body.matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+([\w., \t]+))/gm)].flatMap(m => (m[1] || m[2]).split(',')).some(x => !HERE.has(x.trim().split(/[\s.]/)[0])));
+  // On a warehouse packages come from the internet only while the preview for it is on
+  const shut = (ses, b) => { const x = ses.C.wh && !DX.preview(ses.C.ws, 'udfnet') && b.uc && (b.uc.deps || []).find(z => !/^\/Volumes\//.test(z)); return x ? { err: { cls: 'UDF_ENVIRONMENT_USER_ERROR.NETWORK_UNREACHABLE', state: '39000', msg: `Failed to install UDF dependencies for ${b.uc.n}.\nCannot download dependencies. Check your compute network configuration.\nInstallation logs:\nERROR: No matching distribution found for ${x}` } } : null; };
+  const calls = async (ses, L) => {
+    const out = L.map(b => shut(ses, b)); for (const far of [true, false]) { const ix = L.map((b, i) => i).filter(i => !out[i] && apart(L[i]) === far); if (ix.length) (await inPy(ses, ix.map(i => L[i]), far)).forEach((r, j) => { out[ix[j]] = r; }); }
+    return out.map((r, i) => (r.v && (L[i].uc || {}).sec ? { ...r, v: DX.usec.hush(r.v) } : r)); };
   // functions with run are answered by the page, the other ones by Python
-  DX.pyHook = ses => DXDF.hook(ses.C, async L => { const out = []; const rest = []; for (let i = 0; i < L.length; i++) { if (L[i].run) out[i] = await L[i].run(L[i].vs).then(v => ({ v }), err => ({ err })); else rest.push(i); } if (rest.length) (await inPy(ses, rest.map(i => L[i]))).forEach((r, j) => { out[rest[j]] = r; }); return out; });
+  DX.pyHook = ses => DXDF.hook(ses.C, async L => { const out = []; const rest = []; for (let i = 0; i < L.length; i++) { if (L[i].run) out[i] = await L[i].run(L[i].vs).then(v => ({ v }), err => ({ err })); else rest.push(i); } if (rest.length) (await calls(ses, rest.map(i => L[i]))).forEach((r, j) => { out[rest[j]] = r; }); return out; });
 
   /* ---------- questions of Python ---------- */
   const answer = (K, b) => {
@@ -91,7 +99,7 @@
      Names of scopes and keys are saved, values never: a value that somebody puts here stays in the memory of this tab. After a reload a made-up value takes its place. */
   const SV = new Map(); const SEC = DX.sec = {
     all: w => { if (!w.sec) { w.sec = w.sample && w.name === 'bestrun-ml' ? { 'sap-connections': { by: 'sam.ito@bestrun.example', at: w.at, keys: { 's4-user': w.at, 's4-password': w.at } } } : {}; save(); } return w.sec; },
-    value: (w, s, k) => { const id = `${w.id}|${s}|${k}`; if (!SV.has(id)) { const r = DX.rng(id); SV.set(id, /user$/.test(k) ? 'practice-user-' + DX.num(4, r) : 'practice-' + DX.hex(20, r)); } return SV.get(id); }, put: (w, s, k, v) => { const x = SEC.all(w)[s]; x.keys[k] = now(); SV.set(`${w.id}|${s}|${k}`, v); save(); },
+    value: (w, s, k) => { const id = `${w.id}|${s}|${k}`; if (!SV.has(id)) { const r = DX.rng(id); SV.set(id, /user$/.test(k) ? 'practice-user-' + DX.num(4, r) : 'practice-' + DX.hex(20, r)); } return SV.get(id); }, put: (w, s, k, v) => { const x = SEC.all(w)[s]; x.keys[k] = now(); SV.set(`${w.id}|${s}|${k}`, v); DX.usec.typed.add(v); save(); },
   };
   /* ---------- MLflow and requests ---------- */
   // every session has a token of its own for the REST API of its workspace. It is never shown and never saved
@@ -117,7 +125,7 @@
         case 'all': return { v: { ...Object.fromEntries(L.map(p => [p.n, textV(p)])), ...A } };
         case 'remove': if (!L.some(x => x.n === n)) noW(n); o.prm = L.filter(x => x.n !== n); save(); return {};
         default: o.prm = []; save(); return {}; } },
-    secret: m => { const S0 = SEC.all(K.w); if (m.f === 'scopes') return { v: Object.keys(S0).sort() }; const s = m.cat ? `${m.cat}.${m.sch}` : m.scope; const x = S0[s]; if (m.f === 'list') { if (!x) fail('RESOURCE_DOES_NOT_EXIST', `Scope ${s} does not exist!`, '42704'); return { v: Object.keys(x.keys).sort() }; } if (!x || !x.keys[m.key]) fail('RESOURCE_DOES_NOT_EXIST', `Secret does not exist with scope: ${s} and key: ${m.key}`, '42704'); const v = SEC.value(K.w, s, m.key); K.hide.add(v); DX.audit(K.w, 'secrets', 'getSecret', { scope: s, key: m.key }); return { v }; },
+    secret: m => { if (m.f === 'udf' || (m.cat ?? null) !== null || (m.sch ?? null) !== null) return DX.usec.ask(K, m); const S0 = SEC.all(K.w); if (m.f === 'scopes') return { v: Object.keys(S0).sort() }; const s = m.scope; const x = S0[s]; if (m.f === 'list') { if (!x) fail('RESOURCE_DOES_NOT_EXIST', `Scope ${s} does not exist!`, '42704'); return { v: Object.keys(x.keys).sort() }; } if (!x || !x.keys[m.key]) fail('RESOURCE_DOES_NOT_EXIST', `Secret does not exist with scope: ${s} and key: ${m.key}`, '42704'); const v = SEC.value(K.w, s, m.key); K.hide.add(v); DX.audit(K.w, 'secrets', 'getSecret', { scope: s, key: m.key }); return { v }; },
     taskval: m => { const J = K.o.job; if (!J || !J.val) return { job: false }; if (m.f === 'set') { J.val.set(m.k, m.v); return {}; } return { job: true, ...J.val.get(m.t, m.k) }; },
     sh: async m => { const s = DX.shell(K.w, K.o, { cwd: m.cwd, env: m.env, py: K }); const X = K.X; const stop = X && X.run.stop; if (X) X.run.stop = () => { s.cut = true; stop(); }; const r = await DX.sh(s, m.c, { stdin: m.stdin }); if (X) X.run.stop = stop; return r; },
     dbg: m => DX.dbg.ask(K, m), http: m => http(K, m), art: m => art(K, m), feat: m => DX.feat.look(K.w, m), automl: m => DX.fc.report(K.w, m), tool: m => DX.tool.ask(K, m), bdc: m => DX.bdc.call(K.w, m, K.o.ras || DX.me(K.w)), judge: m => DX.fm.judge(K.w, m.n, m.a),

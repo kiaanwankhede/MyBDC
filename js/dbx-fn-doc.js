@@ -469,6 +469,7 @@ ai_similarity|expr1, expr2|How close two texts are, up to 1
 ai_summarize|content [, max_words]|Short version of a text
 ai_translate|content, to_lang|Text in another language
 vector_search|index => name, query_text => text [, num_results => n]|Rows of an AI Search index that fit a question
+list_secrets|[scope]|Scopes and keys of the workspace secrets that you can see
 `;
   const KIND = ['', 'aggregate', 'window', 'table', 'ai']; const D = {}; let k = 0;
   SRC.trim().split('\n').forEach(l => { if (l === '@') { k++; return; } const [n, a, d] = l.split('|'); D[n] = { n, a: a.replace(/&vert;/g, '|'), d, k: KIND[k] }; });

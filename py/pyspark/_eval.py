@@ -7,6 +7,7 @@ from pyspark import _rt
 from pyspark.sql.types import BinaryType, BooleanType, FractionalType, IntegralType, StringType, StructField, StructType, _from_wire, _parse, _reader, _same, _text, _writer
 
 _uc = {}
+now = None  # the function of Unity Catalog that runs at the moment (databricks/secrets.py asks)
 
 
 class _Convert(Exception):
@@ -25,7 +26,19 @@ def _trace(e):
     return "".join(traceback.format_exception(type(e), e, tb))
 
 
+def _read():
+    """The module that gives secrets to functions, when one of them has loaded it."""
+    return sys.modules.get("databricks.secrets")
+
+
 def _error(e, uc=None, call=""):
+    r = _error1(e, uc, call)
+    for v in (_read()._kept.values() if _read() else ()):
+        r = {k: x.replace(v, "[REDACTED]") if v and isinstance(x, str) else x for k, x in r.items()}
+    return r
+
+
+def _error1(e, uc=None, call=""):
     if hasattr(e, "getErrorClass") and getattr(e, "_page", False):
         return {"cls": e.getErrorClass() or "", "msg": e._message, "state": e.getSqlState() or ""}
     if uc is not None:
@@ -67,7 +80,7 @@ def _arrow(t):
 
 def _body(uc):
     """The function of the Unity Catalog: its text is the body of a function."""
-    key = uc["n"] + "\0" + uc["body"]
+    key = "\0".join([uc["n"], uc["body"], uc.get("h") or "", *(uc.get("sec") or [])])  # after a change of a secret the function starts again
     f = _uc.get(key)
     if f is None:
         lines = uc["body"].strip("\n").split("\n")
@@ -75,7 +88,9 @@ def _body(uc):
         g = {"__name__": "udf"}
         if uc.get("h"):
             exec(compile("\n".join(x[pad:] for x in lines), "<udfbody>", "exec"), g)
-            f = g[uc["h"]]
+            f = g.get(uc["h"])
+            if not callable(f):
+                raise NameError(f"name '{uc['h']}' is not defined. The HANDLER clause must name a function of the body.")
         else:
             uc["off"] = 1
             exec(compile(f"def _main({', '.join(uc['ps'])}):\n" + "\n".join(" " + x[pad:] for x in lines), "<udfbody>", "exec"), g)
@@ -99,7 +114,21 @@ def _batch(b):
     if b.get("table"):
         return _table(b, kind)
     uc = b.get("uc")
-    f = _body(uc) if uc else _rt.fns[b["id"]][1]
+    if uc:
+        global now
+        old, now = now, uc
+        try:
+            return _calls(b, kind, uc, _body(uc))
+        except _rt.Stop:
+            raise
+        except Exception as e:
+            return {"err": _error(e, uc)}
+        finally:
+            now = old
+    return _calls(b, kind, None, _rt.fns[b["id"]][1])
+
+
+def _calls(b, kind, uc, f):
     ts = [_from_wire(t) for t in b["ts"]]
     ret = _from_wire(b["ret"])
     nm = b.get("nm") or []
@@ -121,13 +150,15 @@ def _batch(b):
     if kind == "agg":
         # one call for each group: the arguments are lists of values
         return {"v": [out(_plain(f(*[series(t, col) for t, col in zip(ts, group)]))) for group in b["vs"]]}
-    cols = [series(t, [r[i] for r in b["vs"]]) for i, t in enumerate(ts)]
     n = len(b["vs"])
     if kind == "iter":
-        r = list(f(iter([cols[0] if len(cols) == 1 else tuple(cols)])))
+        # an iterator of batches with up to 10,000 rows
+        parts = [[series(t, [r[i] for r in b["vs"][a:a + 10000]]) for i, t in enumerate(ts)] for a in range(0, n, 10000)]
+        r = list(f(iter([c[0] if len(c) == 1 else tuple(c) for c in parts])))
         import pandas as pd
         r = r[0] if len(r) == 1 else pd.concat(r)
     else:
+        cols = [series(t, [r[i] for r in b["vs"]]) for i, t in enumerate(ts)]
         r = f(*cols[:cut], **dict(zip(nm, cols[cut:])))
     if not hasattr(r, "__len__") or isinstance(r, str):
         raise TypeError(f"[UDF_RETURN_TYPE] Return type of the user-defined function should be pandas.{'DataFrame' if isinstance(ret, StructType) else 'Series'}, but is {type(r).__name__}.")
@@ -205,6 +236,8 @@ def _udtf(info, b, out):
 def run(batches):
     """One answer for each batch: {v: values} or {err: ...}."""
     res = []
+    if _read():
+        _read()._kept.clear()
     old = sys.stdout
     sys.stdout = _Null()  # the output of functions stays in the workers of Spark, and the debugger does not reach them
     trace = sys.gettrace()

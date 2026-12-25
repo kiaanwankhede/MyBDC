@@ -35,5 +35,6 @@
     pol('no-harmful-content', 'MODEL_SERVICE', DX.SAM.gw.chat.f, { builtin: { llm_judge: { guardrail: 'UNSAFE_CONTENT', model_service_name: 'model-services/system.ai.claude-haiku-4-5' } }, phases: ['PRE_CALL'] }, day(20, 9, 15), 'Stops requests with violence, hate or other harmful content');
     pol('confirm-new-tickets', 'MCP_SERVICE', DX.SAM.gw.desk.f, { custom: { sql_function: { function_name: 'functions/bestrun_ml.gateway.ask_before_changes' } }, phases: ['PRE_CALL', 'POST_CALL'], rank: 1 }, day(19, 13, 45), 'A person confirms each change of a ticket');
     pol('hide-personal-data', 'MCP_SERVICE', DX.SAM.gw.desk.f, { builtin: { sensitive_data: { classifiers: ['iban_code', 'email_address', 'phone_number'].map(x => ({ classifier_name: `classifiers/system.data_classification.${x}` })), action: 'MASK' } }, phases: ['POST_CALL'], rank: 2 }, day(19, 14, 5), 'Tickets can contain bank accounts and phone numbers of employees');
+    DX.usec.samples(w);
   });
 })();

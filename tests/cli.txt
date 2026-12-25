@@ -66,6 +66,7 @@ Unity Catalog:
   policies                         Policies of Unity Catalog: guardrails of services, row filters and column masks
   registered-models                Machine learning models in Unity Catalog
   schemas                          Schemas, the second level of the names, inside a catalog
+  secrets-uc                       Secrets in the schemas of Unity Catalog
   storage-credentials              Credentials that open cloud storage
   system-schemas                   Schemas with system tables, for example billing and access
   tables                           Tables and views, the third level of the names
@@ -2246,3 +2247,177 @@ Error: Domain 'domains/sales' does not exist.
 [exit code 1]
 > databricks tag-policies get-tag-policy Sales | grep tag_key
   "tag_key": "Sales",
+
+=== secrets of Unity Catalog
+> databricks secrets-uc -h
+Secrets in the schemas of Unity Catalog.
+
+Usage:
+  databricks secrets-uc [command]
+
+Available Commands:
+  create-secret  Create a secret in a schema
+  delete-secret  Delete a secret
+  get-secret     Show a secret without its value
+  list-secrets   List the secrets of a schema, or all that you can see
+  update-secret  Change the fields of a secret that UPDATE_MASK names
+
+Flags:
+  -h, --help   help for secrets-uc
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+
+Use "databricks secrets-uc [command] --help" for more information about a command.
+> databricks secrets-uc list-secrets
+[
+  {
+    "catalog_name": "bestrun_ml",
+    "comment": "Key of the service for exchange rates. The treasury team renews it every three months",
+    "create_time": "<time>",
+    "created_by": "alex.archer@bestrun.example",
+    "effective_owner": "alex.archer@bestrun.example",
+    "expire_time": "<time>",
+    "full_name": "bestrun_ml.cash_flow.fx_api_key",
+    "metastore_id": "<uuid>",
+    "name": "fx_api_key",
+    "schema_name": "cash_flow",
+    "update_time": "<time>",
+    "updated_by": "alex.archer@bestrun.example"
+  },
+  {
+    "catalog_name": "bestrun_ml",
+    "comment": "Token of the technical user in the ticket system, for the nightly export",
+    "create_time": "<time>",
+    "created_by": "sam.ito@bestrun.example",
+    "effective_owner": "sam.ito@bestrun.example",
+    "expire_time": "<time>",
+    "full_name": "bestrun_ml.gateway.service_desk_token",
+    "metastore_id": "<uuid>",
+    "name": "service_desk_token",
+    "schema_name": "gateway",
+    "update_time": "<time>",
+    "updated_by": "sam.ito@bestrun.example"
+  }
+]
+> databricks secrets-uc create-secret db_password bestrun_ml cash_flow 'practice value' --comment 'Password of the orders database' --expire-time 2027-01-01T00:00:00Z
+{
+  "catalog_name": "bestrun_ml",
+  "comment": "Password of the orders database",
+  "create_time": "<time>",
+  "created_by": "alex.archer@bestrun.example",
+  "effective_owner": "alex.archer@bestrun.example",
+  "expire_time": "<time>",
+  "full_name": "bestrun_ml.cash_flow.db_password",
+  "metastore_id": "<uuid>",
+  "name": "db_password",
+  "schema_name": "cash_flow",
+  "update_time": "<time>",
+  "updated_by": "alex.archer@bestrun.example"
+}
+> databricks secrets-uc create-secret DB_password bestrun_ml cash_flow other
+Error: Secret 'bestrun_ml.cash_flow.DB_password' already exists
+[exit code 1]
+> databricks secrets-uc create-secret --json '{"name":"token","catalog_name":"bestrun_ml","schema_name":"cash_flow","value":""}'
+Error: Missing required field: value
+[exit code 1]
+> databricks secrets-uc create-secret --json '{"name":"token","catalog_name":"bestrun_ml","schema_name":"cash_flow","value":"x","owner":"sam.ito@bestrun.example"}'
+Error: owner cannot be set when a secret is created. The creator owns the secret; change the owner afterwards.
+[exit code 1]
+> databricks secrets-uc get-secret bestrun_ml.cash_flow.db_password | grep -c value
+0
+[exit code 1]
+> databricks api get '/api/2.1/unity-catalog/secrets/bestrun_ml.cash_flow.db_password?include_value=true' | grep value
+  "effective_value": "practice value",
+> databricks secrets-uc update-secret bestrun_ml.cash_flow.db_password value,comment --json '{"value":"second value","comment":"New since today"}'
+{
+  "catalog_name": "bestrun_ml",
+  "comment": "New since today",
+  "create_time": "<time>",
+  "created_by": "alex.archer@bestrun.example",
+  "effective_owner": "alex.archer@bestrun.example",
+  "expire_time": "<time>",
+  "full_name": "bestrun_ml.cash_flow.db_password",
+  "metastore_id": "<uuid>",
+  "name": "db_password",
+  "schema_name": "cash_flow",
+  "update_time": "<time>",
+  "updated_by": "alex.archer@bestrun.example"
+}
+> databricks api get '/api/2.1/unity-catalog/secrets/bestrun_ml.cash_flow.db_password?include_value=true' | grep value
+  "effective_value": "second value",
+> databricks secrets-uc update-secret bestrun_ml.cash_flow.db_password name
+Error: accepts 6 arg(s), received 2
+
+Usage:
+  databricks secrets-uc update-secret FULL_NAME UPDATE_MASK NAME CATALOG_NAME SCHEMA_NAME VALUE [flags]
+
+Flags:
+      --comment string       Text that describes the object
+      --expire-time string   When it expires, for example <time>
+  -h, --help                 help for update-secret
+      --json JSON            either inline JSON string or @path/to/file.json with request body
+      --owner string         New owner: a user, a group or the application ID of a service principal
+
+Global Flags:
+      --debug            enable debug logging
+  -o, --output type      output type: text or json (default text)
+  -p, --profile string   ~/.databrickscfg profile
+  -t, --target string    bundle target to use (if applicable)
+[exit code 1]
+> databricks api patch '/api/2.1/unity-catalog/secrets/bestrun_ml.cash_flow.db_password' --json '{"value":"x"}'
+Error: update_mask is missing. Use * or a list of these fields: value, comment, owner, expire_time.
+[exit code 1]
+> databricks api get '/api/2.1/unity-catalog/secrets/bestrun_ml.gateway.service_desk_token?include_value=true'
+Error: User does not have READ SECRET on Secret 'bestrun_ml.gateway.service_desk_token'.
+[exit code 1]
+> databricks api get '/api/2.1/unity-catalog/secrets?catalog_name=bestrun_ml'
+Error: catalog_name and schema_name must be given together.
+[exit code 1]
+> databricks grants update secret bestrun_ml.cash_flow.db_password --json '{"changes":[{"principal":"finance-analysts","add":["READ_SECRET"]}]}'
+{
+  "privilege_assignments": [
+    {
+      "principal": "finance-analysts",
+      "privileges": [
+        "READ_SECRET"
+      ]
+    }
+  ]
+}
+> databricks entity-tag-assignments create --json '{"entity_type":"secrets","entity_name":"bestrun_ml.cash_flow.db_password","tag_key":"team","tag_value":"treasury"}'
+{
+  "entity_name": "bestrun_ml.cash_flow.db_password",
+  "entity_type": "secrets",
+  "tag_key": "team",
+  "tag_value": "treasury"
+}
+> databricks entity-tag-assignments list secrets bestrun_ml.cash_flow.db_password
+[
+  {
+    "entity_name": "bestrun_ml.cash_flow.db_password",
+    "entity_type": "secrets",
+    "tag_key": "team",
+    "tag_value": "treasury"
+  }
+]
+> databricks connections create --json '{"name":"rooms","connection_type":"HTTP","options":{"host":"https://mcp.bestrun.example","base_path":"/rooms","bearer_token":"{{secrets/bestrun_ml.cash_flow.db_password}}"},"parent":"schemas/bestrun_ml.gateway"}' | grep -E '"(name|full_name|credential_type)"'
+  "credential_type": "BEARER_TOKEN",
+  "full_name": "bestrun_ml.gateway.rooms",
+  "name": "rooms",
+> databricks connections create --json '{"name":"rooms2","connection_type":"HTTP","options":{"host":"https://mcp.bestrun.example","base_path":"/rooms","bearer_token":"{{secrets/bestrun_ml.gateway.service_desk_token}}"},"parent":"schemas/bestrun_ml.gateway"}'
+Error: alex.archer@bestrun.example does not have READ SECRET on Secret 'bestrun_ml.gateway.service_desk_token'.
+[exit code 1]
+> databricks secrets-uc delete-secret bestrun_ml.cash_flow.db_password
+Error: Secret 'bestrun_ml.cash_flow.db_password' cannot be deleted because it is used by 1 connection(s): bestrun_ml.gateway.rooms. Use the force option to delete anyway.
+[exit code 1]
+> databricks connections delete bestrun_ml.gateway.rooms
+> databricks secrets-uc delete-secret bestrun_ml.cash_flow.db_password
+> databricks secrets-uc get-secret bestrun_ml.cash_flow.db_password
+Error: Secret 'bestrun_ml.cash_flow.db_password' does not exist.
+[exit code 1]
+> databricks secrets-uc list-secrets --catalog-name bestrun_ml --schema-name cash_flow | grep full_name
+    "full_name": "bestrun_ml.cash_flow.fx_api_key",

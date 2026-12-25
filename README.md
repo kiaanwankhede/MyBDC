@@ -43,6 +43,7 @@ These areas are ready:
 | Catalog Explorer | Find the data products of the cockpit as catalogs. Create catalogs, schemas, tables, views, volumes and functions, upload files, turn files into tables, read comments, history, lineage and insights, profile data quality |
 | Sample data | Ask questions about a table in plain English, see the SQL statement and the answer, sort, filter, profile and download the rows |
 | Permissions and governance | Grant and revoke privileges, request access, row filters and column masks, governed tags, policies by tag, data classification |
+| Secrets | Keep passwords, tokens and keys as objects of a schema: create, renew and delete them, set an expiration date, give the privilege to read. Notebooks read them with `dbutils.secrets`, Python functions with their `SECRETS` clause, HTTP connections by reference. A value stays in the memory of the browser tab and is never saved |
 | Sharing | Create shares and recipients, look at providers, mount a share as a catalog |
 | External data | External locations with a dummy AWS console (CloudFormation quickstart, IAM role), credentials, external metadata |
 | Search | Quick search (Ctrl + P) and a results page with filters |

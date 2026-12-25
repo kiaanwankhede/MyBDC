@@ -4,7 +4,7 @@
    Files under /Volumes and /Workspace are those of the page: a small file system passes on every access. */
 'use strict';
 /* global importScripts, loadPyodide */
-const FILES = ['_wks.py', '_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', '_mlf.py', '_srv.py', '_automl.py', 'automl_forecast.py', 'psutil.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'databricks/connect/__init__.py', 'dbruntime/__init__.py', 'dbruntime/databricks_repl_context.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
+const FILES = ['_wks.py', '_mybdc.py', '_dbg.py', '_proc.py', '_tty.py', '_tune.py', '_mlf.py', '_srv.py', '_automl.py', 'automl_forecast.py', 'psutil.py', 'IPython/__init__.py', 'IPython/display.py', ...['__init__', 'display', 'display_functions', 'getipython', 'interactiveshell', 'magic', 'pylabtools'].map(n => `IPython/core/${n}.py`), 'mpl/fontlist.json', 'databricks/connect/__init__.py', 'databricks/secrets.py', 'dbruntime/__init__.py', 'dbruntime/databricks_repl_context.py', 'dbruntime/dbutils.py', 'dbruntime/display.py', 'dbruntime/mpl.py', 'delta/__init__.py', 'delta/tables.py',
   'pyspark/__init__.py', 'pyspark/_eval.py', 'pyspark/_rt.py', 'pyspark/dbutils.py', 'pyspark/errors.py', 'pyspark/ml/__init__.py', 'pyspark/ml/linalg.py', 'pyspark/ml/param/__init__.py', 'pyspark/pandas/__init__.py', 'pyspark/rdd.py',
   ...['__init__', '_pandas', 'functions', 'observation', 'types', 'udtf', 'window'].map(n => `pyspark/sql/${n}.py`),
   ...['__init__', 'catalog', 'column', 'dataframe', 'group', 'merge', 'readwriter', 'session', 'streaming', 'udf'].map(n => `pyspark/sql/connect/${n}.py`),
@@ -111,6 +111,7 @@ const needs = (src, seen = new Set()) => {
   const ml = src.replace(/mlflow\.(openai|langchain|anthropic)\.autolog|genai\.evaluate/g, ''); // these need no libraries of classic machine learning
   if (/\bmlflow\b/.test(src) || KER_ML()) { if (/load_model|spark_udf|score_batch|autolog|evaluate|\bsklearn\b/.test(ml)) l.push('sklearn', 'scipy', ...models); else if (/log_model|save_model|input_example|infer_signature|log_input|mlflow\.data|load_delta/.test(src)) l.push('scipy'); ['xgboost', 'lightgbm', 'statsmodels'].forEach(n => { if (new RegExp(`mlflow\\.${n}`).test(src)) l.push(n); }); if (/autolog|evaluate/.test(ml)) l.push('matplotlib'); if (/MlflowClient\(|mlflow\.genai|deployments/.test(src)) l.push('mlflow'); } // an own file that the cell imports, or that becomes the code of a model, brings its imports along
   if (KER) [...l.filter(n => !LIBS[n]), ...[...src.matchAll(/python_model\s*=\s*["']([^"']+\.py)["']/g)].map(m => m[1])].forEach(n => { if (seen.has(n)) return; seen.add(n); JSON.parse(KER.own_files(n)).forEach(t => l.push(...needs(t, seen))); });
+  if (/\bdatabricks\b/.test(src) && !/\bdatabricks(?!\.(secrets|connect)\b)[.\s]/.test(src.replace(/from\s+databricks\s+import\s+secrets\b/g, ''))) l = l.filter(n => n !== 'databricks'); // these two are here without the SDK
   return [...new Set(l)].filter(n => LIBS[n]);
 };
 // %pip install: packages for this session. The text is like the one of pip
@@ -176,13 +177,18 @@ const cell = async m => {
   } catch (e) { if (e && e.type === 'KeyboardInterrupt') res = { st: 'stop' }; else { console.error(e); res = { st: 'err', n: e.name || 'Error', m: String(e.message || e) }; } }
   flush(); post({ t: 'done', n: m.n, res: { ...res, df }, pkgs: extra, got: [...added.values()] });
 };
+const udeps = new Set();
 const work = {
   init: m => init(m).catch(e => { console.error(e); post({ t: 'dead', m: String((e && e.message) || e) }); }), run: cell,
   pip: async m => { let ok = false; try { ok = await pip(m.line); } catch (e) { say('err', `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`); } flush(); post({ t: 'done', n: m.n, res: { ok }, pkgs: extra, got: [...added.values()] }); },
   // python in the web terminal (py/_tty.py): m.f is its function, m.src a text with the imports that it needs
   tty: async m => { let r = null; try { if (m.src) { const N = needs(m.src); if (N.length) { await load(N).catch(e => console.warn(e)); P.pyimport('_tune').before(N.join(' ')); } } running = true; chk = performance.now(); r = JSON.parse(P.pyimport('_tty')[m.f](...m.a)); } catch (e) { if (e && e.type === 'KeyboardInterrupt') r = 130; else { console.error(e); say('err', String(e.message || e) + '\n'); r = 1; } } finally { running = false; } flush(); post({ t: 'ret', n: m.n, r }); },
   // Python functions that a SQL statement needs while no cell runs
-  py: async m => { let r; if (m.src) { const N = needs(m.src); if (N.length) await load(N).catch(e => console.warn(e)); } try { r = JSON.parse(P.pyimport('pyspark._eval').run_json(JSON.stringify(m.b))); } catch (e) { r = { err: { cls: 'INTERNAL_ERROR', msg: String(e.message || e), state: 'XX000' } }; } flush(); post({ t: 'pyres', n: m.n, r }); },
+  py: async m => { let r; if (m.src) { const N = needs(m.src); if (N.length) await load(N).catch(e => console.warn(e)); }
+    // packages of the ENVIRONMENT clause of functions, once for each session: { package: names of the functions }
+    const bad = {}; for (const [x, L] of Object.entries(m.pip || {})) { if (udeps.has(x)) continue; logs = ''; let ok = false; try { ok = await pip(`pip install "${x}"`); } catch (e) { logs += `ERROR: ${String(e.message || e).trim().split('\n').pop()}\n`; } const log = logs.replace(/^Note: you may need to restart[^\n]*\n/m, '').trim(); logs = null; if (ok) udeps.add(x); else L.forEach(f => { bad[f] = bad[f] || { x, log }; }); }
+    if (Object.keys(bad).length) { const no = f => { const { x, log } = bad[f]; const vol = /^\/Volumes\//.test(x); const far = /Name or service not known|Failed to establish/.test(log); return { cls: `UDF_ENVIRONMENT_USER_ERROR.${far ? 'NETWORK_UNREACHABLE' : vol ? 'UC_VOLUME_NO_MATCHING_DISTRIBUTION' : 'NO_MATCHING_DISTRIBUTION'}`, state: '39000', msg: `Failed to install UDF dependencies for ${f}.\n${far ? 'Cannot download dependencies. Check your compute network configuration.' : vol ? `Could not find a library file at '${x}'. Please check that the file exists and that you have permission to access the Volume.` : `Could not find a version of a library satisfying the requirement '${x}'.`}\nInstallation logs:\n${log}` }; }; flush(); post({ t: 'pyres', n: m.n, r: m.b.map(b => ({ err: no(b.uc && bad[b.uc.n] ? b.uc.n : Object.keys(bad)[0]) })) }); return; }
+    try { r = JSON.parse(P.pyimport('pyspark._eval').run_json(JSON.stringify(m.b))); } catch (e) { r = { err: { cls: 'INTERNAL_ERROR', msg: String(e.message || e), state: 'XX000' } }; } flush(); post({ t: 'pyres', n: m.n, r }); },
   // the debugger at the error of a cell
   after: m => { let r = false; running = true; chk = performance.now(); try { r = KER.after(m.cell, JSON.stringify(m.dbg)); } catch (e) { console.error(e); } finally { running = false; } flush(); post({ t: 'ret', n: m.n, r }); },
   // the model server of the serving endpoints (py/_srv.py): m.f is its function, m.pip installs packages first, m.req are the packages that a model needs

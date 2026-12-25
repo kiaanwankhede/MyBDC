@@ -274,9 +274,9 @@ class _Jobs:
 class SecretsHandler(_Tool):
     _about = "dbutils.secrets reads secrets without showing them in a notebook."
     _cmds = {
-        "get": ("get(scope: String, key: String): String", "Gets the string representation of a secret value with scope and key"),
-        "getBytes": ("getBytes(scope: String, key: String): byte[]", "Gets the bytes representation of a secret value with scope and key"),
-        "list": ("list(scope: String): Seq", "Lists secret metadata for secrets within a scope"),
+        "get": ("get(scope: String, key: String): String", "Gets the string representation of a secret value with scope and key, or with catalog, schema, and key"),
+        "getBytes": ("getBytes(scope: String, key: String): byte[]", "Gets the bytes representation of a secret value with scope and key, or with catalog, schema, and key"),
+        "list": ("list(scope: String): Seq", "Lists secret metadata for secrets within a scope, or within a catalog and schema"),
         "listScopes": ("listScopes: Seq", "Lists secret scopes"),
     }
 
